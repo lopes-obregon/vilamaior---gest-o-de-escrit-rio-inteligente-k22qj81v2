@@ -58,12 +58,19 @@ export default function Usuarios() {
 
   const renderWhatsApp = (phone: string) => {
     const url = buildWhatsAppUrl(phone)
-    if (!url) return <span className="text-xs text-slate-400">Sem telefone</span>
+    if (!url) {
+      return (
+        <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+          <MessageCircle size={14} className="opacity-40" /> Sem telefone
+        </span>
+      )
+    }
     return (
       <a
         href={url}
         target="_blank"
         rel="noopener noreferrer"
+        title={`Abrir conversa no WhatsApp: ${phone}`}
         className="inline-flex items-center gap-1 text-green-600 hover:text-green-700 text-sm font-medium transition-colors"
       >
         <MessageCircle size={16} /> WhatsApp
