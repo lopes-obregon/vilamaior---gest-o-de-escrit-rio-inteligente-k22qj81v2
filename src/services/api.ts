@@ -30,4 +30,21 @@ export const api = {
       .collection('notifications')
       .getFullList({ filter: `user_id = "${userId}"`, sort: '-created' }),
   markNotificationRead: (id: string) => pb.collection('notifications').update(id, { read: true }),
+
+  getWhatsAppConfig: () => pb.collection('whatsapp_config').getFullList({ sort: '-created' }),
+  createWhatsAppConfig: (data: any) => pb.collection('whatsapp_config').create(data),
+  updateWhatsAppConfig: (id: string, data: any) =>
+    pb.collection('whatsapp_config').update(id, data),
+
+  getWhatsAppMessages: (clientId: string) =>
+    pb
+      .collection('whatsapp_messages')
+      .getFullList({ filter: `client_id = "${clientId}"`, sort: '-created', expand: 'sender_id' }),
+
+  sendWhatsAppMessage: (clientId: string, content: string) =>
+    pb.send('/backend/v1/whatsapp/send', {
+      method: 'POST',
+      body: JSON.stringify({ client_id: clientId, content }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
 }

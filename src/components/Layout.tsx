@@ -63,7 +63,7 @@ export default function Layout() {
       icon: MessageSquare,
       roles: ['admin', 'employee', 'client'],
     },
-    { name: 'WhatsApp', href: '/whatsapp', icon: Settings, roles: ['admin'] },
+    { name: 'WhatsApp', href: '/configuracoes/whatsapp', icon: Settings, roles: ['admin'] },
   ]
 
   const filteredNav = nav.filter((item) => item.roles.includes(user?.role || 'client'))
@@ -75,7 +75,7 @@ export default function Layout() {
         className={`fixed inset-y-0 left-0 z-50 w-64 bg-blue-900 text-white transform transition-transform duration-300 md:relative md:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex items-center justify-between p-4 border-b border-blue-800">
-          <span className="text-xl font-bold tracking-tight">Mei.Office</span>
+          <span className="text-xl font-bold tracking-tight">Gestor Office</span>
           <Button
             variant="ghost"
             size="icon"

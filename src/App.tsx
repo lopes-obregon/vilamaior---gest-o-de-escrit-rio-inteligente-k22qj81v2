@@ -34,7 +34,7 @@ const App = () => (
             <Route path="/usuarios" element={<Usuarios />} />
             <Route path="/conhecimento" element={<Conhecimento />} />
             <Route path="/chat" element={<Chat />} />
-            <Route path="/whatsapp" element={<WhatsApp />} />
+            <Route path="/configuracoes/whatsapp" element={<WhatsApp />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

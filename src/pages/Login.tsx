@@ -28,9 +28,9 @@ export default function Login() {
       <div className="max-w-md w-full p-8 bg-white rounded-2xl shadow-elevation border border-slate-100 animate-fade-in-up">
         <div className="text-center mb-8">
           <div className="w-12 h-12 bg-blue-900 text-white rounded-xl mx-auto flex items-center justify-center text-xl font-bold mb-4 shadow-sm">
-            M
+            GO
           </div>
-          <h1 className="text-2xl font-bold text-blue-900">Gestão Inteligente</h1>
+          <h1 className="text-2xl font-bold text-blue-900">Gestor Office</h1>
           <p className="text-slate-500 mt-2 text-sm">Acesse sua conta para continuar</p>
         </div>
         <form onSubmit={handleSubmit} className="space-y-5">
