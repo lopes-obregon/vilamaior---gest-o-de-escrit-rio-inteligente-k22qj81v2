@@ -39,15 +39,15 @@ export default function Layout() {
     return <div className="min-h-screen flex items-center justify-center">Carregando...</div>
   if (!isAuthenticated) return <Navigate to="/login" state={{ from: location }} replace />
 
+  if (user?.role === 'client' && location.pathname !== '/portal') {
+    return <Navigate to="/portal" replace />
+  }
+
   const nav = [
-    { name: 'Dashboard', href: '/', icon: LayoutDashboard, roles: ['admin', 'employee', 'client'] },
-    { name: 'Agenda', href: '/agenda', icon: Calendar, roles: ['admin', 'employee', 'client'] },
-    {
-      name: 'Documentos',
-      href: '/documentos',
-      icon: FileText,
-      roles: ['admin', 'employee', 'client'],
-    },
+    { name: 'Dashboard', href: '/', icon: LayoutDashboard, roles: ['admin', 'employee'] },
+    { name: 'Meu Portal', href: '/portal', icon: LayoutDashboard, roles: ['client'] },
+    { name: 'Agenda', href: '/agenda', icon: Calendar, roles: ['admin', 'employee'] },
+    { name: 'Documentos', href: '/documentos', icon: FileText, roles: ['admin', 'employee'] },
     { name: 'Tarefas', href: '/tarefas', icon: CheckSquare, roles: ['admin', 'employee'] },
     { name: 'Resultados', href: '/resultados', icon: BarChart, roles: ['admin'] },
     { name: 'Clientes & Equipe', href: '/usuarios', icon: Users, roles: ['admin', 'employee'] },
@@ -57,12 +57,7 @@ export default function Layout() {
       icon: BookOpen,
       roles: ['admin', 'employee'],
     },
-    {
-      name: 'Chat Mei',
-      href: '/chat',
-      icon: MessageSquare,
-      roles: ['admin', 'employee', 'client'],
-    },
+    { name: 'Chat Mei', href: '/chat', icon: MessageSquare, roles: ['admin', 'employee'] },
     { name: 'WhatsApp', href: '/configuracoes/whatsapp', icon: Settings, roles: ['admin'] },
   ]
 

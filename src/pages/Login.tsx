@@ -17,9 +17,11 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    const { error } = await signIn(email, password)
+    const isEmail = email.includes('@')
+    const identity = isEmail ? email : email.replace(/\D/g, '')
+    const { error } = await signIn(identity, password)
     setLoading(false)
-    if (error) toast.error('Credenciais inválidas. Verifique seu email e senha.')
+    if (error) toast.error('Credenciais inválidas. Verifique seus dados.')
     else toast.success('Bem-vindo!')
   }
 
@@ -35,14 +37,14 @@ export default function Login() {
         </div>
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="email">Email ou Telefone</Label>
             <Input
               id="email"
-              type="email"
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              placeholder="exemplo@email.com"
+              placeholder="exemplo@email.com ou 11999999999"
               className="focus-visible:ring-teal-600"
             />
           </div>

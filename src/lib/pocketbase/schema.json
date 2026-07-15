@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-15T18:35:34.962Z",
+  "generatedAt": "2026-07-15T18:57:53.168Z",
   "collections": [
     {
       "name": "users",
@@ -79,9 +79,9 @@
       "name": "appointments",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
         "update": "@request.auth.id != ''",
         "delete": "@request.auth.id != ''"
       },
@@ -146,15 +146,15 @@
           "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_appointments_client` ON `appointments` (client_id)"]
     },
     {
       "name": "documents",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
         "update": "@request.auth.id != ''",
         "delete": "@request.auth.id != ''"
       },
@@ -212,14 +212,14 @@
           "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_documents_client` ON `documents` (client_id)"]
     },
     {
       "name": "tasks",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
+        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id)",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
         "delete": "@request.auth.id != ''"
@@ -279,7 +279,7 @@
           "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_tasks_assignee` ON `tasks` (assignee_id)"]
     },
     {
       "name": "notifications",

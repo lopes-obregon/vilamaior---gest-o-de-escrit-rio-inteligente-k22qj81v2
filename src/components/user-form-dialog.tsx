@@ -69,6 +69,9 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
         tax_id: form.tax_id,
         description: form.description,
       }
+      if (form.phone) {
+        data.username = form.phone.replace(/\D/g, '')
+      }
       if (form.pass) {
         data.password = form.pass
         data.passwordConfirm = form.pass

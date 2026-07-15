@@ -15,6 +15,7 @@ import Usuarios from './pages/Usuarios'
 import Conhecimento from './pages/KnowledgeBase'
 import Chat from './pages/Chat'
 import WhatsApp from './pages/WhatsApp'
+import Portal from './pages/Portal'
 import NotFound from './pages/NotFound'
 
 const App = () => (
@@ -27,6 +28,7 @@ const App = () => (
           <Route path="/login" element={<Login />} />
           <Route element={<Layout />}>
             <Route path="/" element={<Index />} />
+            <Route path="/portal" element={<Portal />} />
             <Route path="/agenda" element={<Agenda />} />
             <Route path="/documentos" element={<Documentos />} />
             <Route path="/tarefas" element={<Tarefas />} />
