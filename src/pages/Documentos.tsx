@@ -111,7 +111,7 @@ export default function Documentos() {
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
-              <TableHeader>Cliente</TableHeader>
+              <TableHead>Cliente</TableHead>
               <TableHead>Nome</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead>Validade</TableHead>
