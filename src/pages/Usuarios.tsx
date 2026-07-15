@@ -1,23 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '@/services/api'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { toast } from 'sonner'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
   Table,
   TableBody,
@@ -26,119 +10,169 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { toast } from 'sonner'
+import { useRealtime } from '@/hooks/use-realtime'
+import { UserFormDialog } from '@/components/user-form-dialog'
+import { buildWhatsAppUrl } from '@/lib/whatsapp'
+import { MessageCircle, Pencil, Plus } from 'lucide-react'
+
+const roleLabel: Record<string, string> = {
+  admin: 'Administrador',
+  employee: 'Funcionário',
+  client: 'Cliente',
+}
+
+const roleColor: Record<string, string> = {
+  admin: 'bg-purple-100 text-purple-700',
+  employee: 'bg-blue-100 text-blue-700',
+  client: 'bg-teal-100 text-teal-700',
+}
 
 export default function Usuarios() {
   const [users, setUsers] = useState<any[]>([])
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ name: '', email: '', pass: '', role: 'client' })
+  const [editUser, setEditUser] = useState<any | null>(null)
 
-  const load = () => api.getUsers().then(setUsers)
+  const load = () =>
+    api
+      .getUsers()
+      .then(setUsers)
+      .catch(() => toast.error('Erro ao carregar usuários'))
+
   useEffect(() => {
     load()
   }, [])
+  useRealtime('users', load)
 
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault()
-    try {
-      await api.createUser({
-        name: form.name,
-        email: form.email,
-        password: form.pass,
-        passwordConfirm: form.pass,
-        role: form.role,
-      })
-      toast.success('Usuário criado')
-      setOpen(false)
-      load()
-    } catch {
-      toast.error('Erro ao criar usuário')
-    }
+  const team = users.filter((u) => u.role === 'admin' || u.role === 'employee')
+  const clients = users.filter((u) => u.role === 'client')
+
+  const openCreate = () => {
+    setEditUser(null)
+    setOpen(true)
+  }
+  const openEdit = (u: any) => {
+    setEditUser(u)
+    setOpen(true)
+  }
+
+  const renderWhatsApp = (phone: string) => {
+    const url = buildWhatsAppUrl(phone)
+    if (!url) return <span className="text-xs text-slate-400">Sem telefone</span>
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 text-green-600 hover:text-green-700 text-sm font-medium transition-colors"
+      >
+        <MessageCircle size={16} /> WhatsApp
+      </a>
+    )
   }
 
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-slate-800">Equipe e Clientes</h1>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-teal-600 hover:bg-teal-700 shadow-sm">+ Novo</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Novo Cadastro</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={save} className="space-y-4">
-              <div>
-                <Label>Nome</Label>
-                <Input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Email</Label>
-                <Input
-                  type="email"
-                  required
-                  value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Senha</Label>
-                <Input
-                  type="password"
-                  required
-                  value={form.pass}
-                  onChange={(e) => setForm({ ...form, pass: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Papel</Label>
-                <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="client">Cliente</SelectItem>
-                    <SelectItem value="employee">Funcionário</SelectItem>
-                    <SelectItem value="admin">Administrador</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button type="submit" className="w-full bg-blue-900">
-                Salvar
-              </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <h1 className="text-3xl font-bold text-slate-800">Clientes & Equipe</h1>
+        <Button onClick={openCreate} className="bg-teal-600 hover:bg-teal-700 shadow-sm">
+          <Plus size={18} className="mr-1" /> Novo
+        </Button>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <Table>
-          <TableHeader className="bg-slate-50">
-            <TableRow>
-              <TableHead>Nome</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Papel</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((u) => (
-              <TableRow key={u.id} className="hover:bg-slate-50/50">
-                <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
-                <TableCell className="text-slate-500">{u.email}</TableCell>
-                <TableCell>
-                  <span className="px-2 py-1 bg-slate-100 rounded text-xs font-semibold uppercase">
-                    {u.role || 'client'}
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <Tabs defaultValue="clients">
+        <TabsList>
+          <TabsTrigger value="clients">Clientes ({clients.length})</TabsTrigger>
+          <TabsTrigger value="team">Equipe ({team.length})</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="clients">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <Table>
+              <TableHeader className="bg-slate-50">
+                <TableRow>
+                  <TableHead>Nome</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Telefone</TableHead>
+                  <TableHead>CPF/CNPJ</TableHead>
+                  <TableHead>Descrição</TableHead>
+                  <TableHead>Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {clients.map((u) => (
+                  <TableRow key={u.id} className="hover:bg-slate-50/50">
+                    <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
+                    <TableCell className="text-slate-500">{u.email}</TableCell>
+                    <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
+                    <TableCell className="text-slate-500">{u.tax_id || '-'}</TableCell>
+                    <TableCell className="text-slate-500 max-w-xs truncate">
+                      {u.description || '-'}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        {renderWhatsApp(u.phone)}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEdit(u)}
+                          className="h-8 w-8"
+                        >
+                          <Pencil size={14} className="text-slate-500" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="team">
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <Table>
+              <TableHeader className="bg-slate-50">
+                <TableRow>
+                  <TableHead>Nome</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Telefone</TableHead>
+                  <TableHead>Papel</TableHead>
+                  <TableHead>Ações</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {team.map((u) => (
+                  <TableRow key={u.id} className="hover:bg-slate-50/50">
+                    <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
+                    <TableCell className="text-slate-500">{u.email}</TableCell>
+                    <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
+                    <TableCell>
+                      <span
+                        className={`px-2 py-1 rounded text-xs font-semibold ${roleColor[u.role] || 'bg-slate-100'}`}
+                      >
+                        {roleLabel[u.role] || u.role}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => openEdit(u)}
+                        className="h-8 w-8"
+                      >
+                        <Pencil size={14} className="text-slate-500" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      <UserFormDialog open={open} onOpenChange={setOpen} user={editUser} onSaved={load} />
     </div>
   )
 }

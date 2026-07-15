@@ -23,6 +23,7 @@ export const api = {
 
   getUsers: () => pb.collection('users').getFullList({ sort: 'name' }),
   createUser: (data: any) => pb.collection('users').create(data),
+  updateUser: (id: string, data: any) => pb.collection('users').update(id, data),
 
   getNotifications: (userId: string) =>
     pb

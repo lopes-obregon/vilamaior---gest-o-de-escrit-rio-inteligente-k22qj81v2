@@ -50,7 +50,7 @@ export default function Layout() {
     },
     { name: 'Tarefas', href: '/tarefas', icon: CheckSquare, roles: ['admin', 'employee'] },
     { name: 'Resultados', href: '/resultados', icon: BarChart, roles: ['admin'] },
-    { name: 'Clientes & Equipe', href: '/usuarios', icon: Users, roles: ['admin'] },
+    { name: 'Clientes & Equipe', href: '/usuarios', icon: Users, roles: ['admin', 'employee'] },
     {
       name: 'Base de Conhecimento',
       href: '/conhecimento',
