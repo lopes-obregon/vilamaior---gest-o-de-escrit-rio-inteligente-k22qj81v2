@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-15T20:28:37.415Z",
+  "generatedAt": "2026-07-15T20:39:43.184Z",
   "collections": [
     {
       "name": "users",
@@ -210,6 +210,13 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
       "indexes": ["CREATE INDEX `idx_documents_client` ON `documents` (client_id)"]

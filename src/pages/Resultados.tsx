@@ -1,192 +1,125 @@
-import { useEffect, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Line, LineChart } from 'recharts'
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { useEffect, useState, useCallback } from 'react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Card, CardContent } from '@/components/ui/card'
+import { Users, Award, AlertTriangle, BarChart3 } from 'lucide-react'
+import { useRealtime } from '@/hooks/use-realtime'
+import { api } from '@/services/api'
+import { getProductivityData, type ProductivityData, type DateRange } from '@/services/productivity'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Trophy, CheckCircle2, Calendar, FileText } from 'lucide-react'
-import {
-  getProductivityRanking,
-  getFinancialChart,
-  getOperationalChart,
-  type ProductivityRow,
-} from '@/services/productivity'
-
-interface FinancialChartRow {
-  month: string
-  entradas: number
-  saidas: number
-}
-
-interface OperationalChartRow {
-  month: string
-  tasks: number
-  appointments: number
-}
+  DateRangePicker,
+  getDefaultDateRange,
+  type DateRangeValue,
+} from '@/components/productivity/date-range-picker'
+import { RankingChart } from '@/components/productivity/ranking-chart'
+import { CategoryBreakdown } from '@/components/productivity/category-breakdown'
+import { TrendChart } from '@/components/productivity/trend-chart'
 
 export default function Resultados() {
-  const [ranking, setRanking] = useState<ProductivityRow[]>([])
-  const [finChart, setFinChart] = useState<FinancialChartRow[]>([])
-  const [opChart, setOpChart] = useState<OperationalChartRow[]>([])
+  const [dateRange, setDateRange] = useState<DateRangeValue>(getDefaultDateRange())
+  const [data, setData] = useState<ProductivityData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [employees, setEmployees] = useState<Array<{ id: string; name: string }>>([])
+
+  const loadData = useCallback(() => {
+    const range: DateRange = { start: dateRange.start, end: dateRange.end }
+    setLoading(true)
+    getProductivityData(range)
+      .then(setData)
+      .finally(() => setLoading(false))
+  }, [dateRange.start, dateRange.end])
 
   useEffect(() => {
-    Promise.all([getProductivityRanking(), getFinancialChart(), getOperationalChart()])
-      .then(([r, f, o]) => {
-        setRanking(r)
-        setFinChart(f)
-        setOpChart(o)
-      })
-      .finally(() => setLoading(false))
+    loadData()
+  }, [loadData])
+
+  useRealtime('tasks', loadData)
+  useRealtime('appointments', loadData)
+  useRealtime('documents', loadData)
+
+  useEffect(() => {
+    api.getUsers().then((users) => {
+      setEmployees(
+        users
+          .filter((u: any) => u.role === 'admin' || u.role === 'employee')
+          .map((u: any) => ({ id: u.id, name: u.name || u.email })),
+      )
+    })
   }, [])
 
-  const finConfig = {
-    entradas: { label: 'Entradas', color: 'hsl(var(--chart-1))' },
-    saidas: { label: 'Saídas', color: 'hsl(var(--chart-2))' },
-  }
-
-  const opConfig = {
-    tasks: { label: 'Tarefas', color: 'hsl(var(--chart-1))' },
-    appointments: { label: 'Agendamentos', color: 'hsl(var(--chart-3))' },
-  }
-
-  const maxTotal = ranking.length > 0 ? ranking[0].total : 1
+  const needsTrainingCount = data?.ranking.filter((r) => r.needsTraining).length || 0
+  const topPerformer = data?.ranking[0]
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <h1 className="text-3xl font-bold text-slate-800">Resultados e Métricas</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold text-slate-800">Resultados e Métricas</h1>
+        <DateRangePicker value={dateRange} onChange={setDateRange} />
+      </div>
 
-      <div className="grid gap-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="shadow-sm border border-slate-200">
-          <CardHeader>
-            <CardTitle>Fluxo Financeiro</CardTitle>
-            <CardDescription>Entradas e saídas dos últimos meses</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-[400px] w-full" />
-            ) : (
-              <ChartContainer config={finConfig} className="h-[400px] w-full">
-                <BarChart accessibilityLayer data={finChart}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                  <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={10} />
-                  <YAxis tickLine={false} axisLine={false} tickMargin={10} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="entradas" fill="var(--color-entradas)" radius={4} />
-                  <Bar dataKey="saidas" fill="var(--color-saidas)" radius={4} />
-                </BarChart>
-              </ChartContainer>
-            )}
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5 text-blue-700" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500">Colaboradores</p>
+              <p className="text-xl font-bold text-slate-800">{data?.ranking.length || 0}</p>
+            </div>
           </CardContent>
         </Card>
-
         <Card className="shadow-sm border border-slate-200">
-          <CardHeader>
-            <CardTitle>Volume Operacional</CardTitle>
-            <CardDescription>Tarefas e agendamentos ao longo do tempo</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-[300px] w-full" />
-            ) : (
-              <ChartContainer config={opConfig} className="h-[300px] w-full">
-                <LineChart accessibilityLayer data={opChart}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                  <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={10} />
-                  <YAxis tickLine={false} axisLine={false} tickMargin={10} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <Line
-                    type="monotone"
-                    dataKey="tasks"
-                    stroke="var(--color-tasks)"
-                    strokeWidth={2}
-                    dot={{ r: 4 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="appointments"
-                    stroke="var(--color-appointments)"
-                    strokeWidth={2}
-                    dot={{ r: 4 }}
-                  />
-                </LineChart>
-              </ChartContainer>
-            )}
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-teal-100 flex items-center justify-center shrink-0">
+              <BarChart3 className="w-5 h-5 text-teal-700" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500">Média da Equipe</p>
+              <p className="text-xl font-bold text-slate-800">
+                {data?.teamAverage.toFixed(1) || '0.0'}
+              </p>
+            </div>
           </CardContent>
         </Card>
-
         <Card className="shadow-sm border border-slate-200">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-yellow-500" />
-              Ranking de Produtividade
-            </CardTitle>
-            <CardDescription>
-              Membros mais ativos com base em tarefas concluídas, agendamentos e documentos
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <Skeleton className="h-[200px] w-full" />
-            ) : (
-              <div className="space-y-4">
-                {ranking.map((row, idx) => (
-                  <div key={row.userId} className="flex items-center gap-4">
-                    <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
-                        idx === 0
-                          ? 'bg-yellow-100 text-yellow-700'
-                          : idx === 1
-                            ? 'bg-slate-200 text-slate-700'
-                            : idx === 2
-                              ? 'bg-orange-100 text-orange-700'
-                              : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {idx + 1}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-medium text-slate-800 truncate">{row.name}</span>
-                        <span className="text-sm font-bold text-slate-700">{row.total} ações</span>
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-green-600" />
-                          {row.tasksCompleted} tarefas
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-blue-600" />
-                          {row.appointmentsCreated} agendamentos
-                        </span>
-                      </div>
-                      <div className="mt-1 w-full bg-slate-100 rounded-full h-2">
-                        <div
-                          className="bg-teal-500 h-2 rounded-full transition-all duration-500"
-                          style={{ width: `${maxTotal > 0 ? (row.total / maxTotal) * 100 : 0}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {ranking.length === 0 && (
-                  <p className="text-center text-slate-400 py-8">
-                    Sem dados de produtividade ainda.
-                  </p>
-                )}
-              </div>
-            )}
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-yellow-100 flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5 text-yellow-700" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500">Destaque</p>
+              <p className="text-lg font-bold text-slate-800 truncate">
+                {topPerformer?.name || '-'}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="shadow-sm border border-slate-200">
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-amber-100 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5 text-amber-700" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs text-slate-500">Precisa Atenção</p>
+              <p className="text-xl font-bold text-slate-800">{needsTrainingCount}</p>
+            </div>
           </CardContent>
         </Card>
       </div>
+
+      <Tabs defaultValue="ranking">
+        <TabsList>
+          <TabsTrigger value="ranking">Ranking & Performance</TabsTrigger>
+          <TabsTrigger value="trends">Tendências</TabsTrigger>
+        </TabsList>
+        <TabsContent value="ranking" className="space-y-6">
+          <RankingChart data={data} loading={loading} />
+          <CategoryBreakdown data={data} loading={loading} />
+        </TabsContent>
+        <TabsContent value="trends">
+          <TrendChart employees={employees} />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

@@ -9,7 +9,11 @@ export const api = {
 
   getDocuments: () =>
     pb.collection('documents').getFullList({ sort: '-created', expand: 'client_id' }),
-  createDocument: (data: FormData) => pb.collection('documents').create(data),
+  createDocument: (data: FormData) => {
+    const userId = pb.authStore.record?.id
+    if (userId) data.append('created_by', userId)
+    return pb.collection('documents').create(data)
+  },
   deleteDocument: (id: string) => pb.collection('documents').delete(id),
 
   getTasks: () => pb.collection('tasks').getFullList({ sort: '-created', expand: 'assignee_id' }),
