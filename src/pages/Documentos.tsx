@@ -111,6 +111,7 @@ export default function Documentos() {
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
+              <TableHeader>Cliente</TableHeader>
               <TableHead>Nome</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead>Validade</TableHead>
@@ -120,6 +121,9 @@ export default function Documentos() {
           <TableBody>
             {docs.map((doc) => (
               <TableRow key={doc.id} className="hover:bg-slate-50/50">
+                <TableCell className="font-medium text-slate-800">
+                  {doc.expand?.client_id?.name || '-'}
+                </TableCell>
                 <TableCell className="font-medium text-slate-800">{doc.name}</TableCell>
                 <TableCell className="text-slate-500">{doc.type}</TableCell>
                 <TableCell className="text-slate-500">
