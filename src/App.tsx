@@ -1,29 +1,46 @@
-/* Main App Component - Handles routing (using react-router-dom), query client and other providers - use this file to add all routes */
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Toaster } from '@/components/ui/toaster'
 import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import Index from './pages/Index'
-import NotFound from './pages/NotFound'
-import Layout from './components/Layout'
+import { AuthProvider } from '@/hooks/use-auth'
 
-// ONLY IMPORT AND RENDER WORKING PAGES, NEVER ADD PLACEHOLDER COMPONENTS OR PAGES IN THIS FILE
-// AVOID REMOVING ANY CONTEXT PROVIDERS FROM THIS FILE (e.g. TooltipProvider, Toaster, Sonner)
+import Layout from './components/Layout'
+import Index from './pages/Index'
+import Login from './pages/Login'
+import Agenda from './pages/Agenda'
+import Documentos from './pages/Documentos'
+import Tarefas from './pages/Tarefas'
+import Resultados from './pages/Resultados'
+import Usuarios from './pages/Usuarios'
+import Conhecimento from './pages/KnowledgeBase'
+import Chat from './pages/Chat'
+import WhatsApp from './pages/WhatsApp'
+import NotFound from './pages/NotFound'
 
 const App = () => (
-  <BrowserRouter>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES MUST BE ADDED HERE */}
-        </Route>
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </TooltipProvider>
-  </BrowserRouter>
+  <AuthProvider>
+    <BrowserRouter>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner position="top-right" />
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route element={<Layout />}>
+            <Route path="/" element={<Index />} />
+            <Route path="/agenda" element={<Agenda />} />
+            <Route path="/documentos" element={<Documentos />} />
+            <Route path="/tarefas" element={<Tarefas />} />
+            <Route path="/resultados" element={<Resultados />} />
+            <Route path="/usuarios" element={<Usuarios />} />
+            <Route path="/conhecimento" element={<Conhecimento />} />
+            <Route path="/chat" element={<Chat />} />
+            <Route path="/whatsapp" element={<WhatsApp />} />
+          </Route>
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </TooltipProvider>
+    </BrowserRouter>
+  </AuthProvider>
 )
 
 export default App

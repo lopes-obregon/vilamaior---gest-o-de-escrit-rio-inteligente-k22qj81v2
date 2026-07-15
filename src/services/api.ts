@@ -1,0 +1,32 @@
+import pb from '@/lib/pocketbase/client'
+
+export const api = {
+  getAppointments: () =>
+    pb.collection('appointments').getFullList({ sort: 'start_date', expand: 'client_id' }),
+  createAppointment: (data: any) => pb.collection('appointments').create(data),
+  updateAppointment: (id: string, data: any) => pb.collection('appointments').update(id, data),
+  deleteAppointment: (id: string) => pb.collection('appointments').delete(id),
+
+  getDocuments: () =>
+    pb.collection('documents').getFullList({ sort: '-created', expand: 'client_id' }),
+  createDocument: (data: FormData) => pb.collection('documents').create(data),
+  deleteDocument: (id: string) => pb.collection('documents').delete(id),
+
+  getTasks: () => pb.collection('tasks').getFullList({ sort: '-created', expand: 'assignee_id' }),
+  createTask: (data: any) => pb.collection('tasks').create(data),
+  updateTask: (id: string, data: any) => pb.collection('tasks').update(id, data),
+  deleteTask: (id: string) => pb.collection('tasks').delete(id),
+
+  getKB: () => pb.collection('knowledge_base').getFullList({ sort: '-created' }),
+  createKB: (data: any) => pb.collection('knowledge_base').create(data),
+  deleteKB: (id: string) => pb.collection('knowledge_base').delete(id),
+
+  getUsers: () => pb.collection('users').getFullList({ sort: 'name' }),
+  createUser: (data: any) => pb.collection('users').create(data),
+
+  getNotifications: (userId: string) =>
+    pb
+      .collection('notifications')
+      .getFullList({ filter: `user_id = "${userId}"`, sort: '-created' }),
+  markNotificationRead: (id: string) => pb.collection('notifications').update(id, { read: true }),
+}
