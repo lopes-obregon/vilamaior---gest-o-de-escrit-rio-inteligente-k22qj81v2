@@ -14,17 +14,40 @@ import {
   LogOut,
   Menu,
   DollarSign,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
 import { useRealtime } from '@/hooks/use-realtime'
 import { api } from '@/services/api'
+import { cn } from '@/lib/utils'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+
+const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed'
 
 export default function Layout() {
   const { user, isAuthenticated, signOut, loading } = useAuth()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [notifs, setNotifs] = useState(0)
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const toggleCollapsed = () => {
+    const next = !collapsed
+    setCollapsed(next)
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next))
+    } catch {
+      // ignore
+    }
+  }
 
   const loadNotifs = () => {
     if (user)
@@ -64,15 +87,61 @@ export default function Layout() {
   ]
 
   const filteredNav = nav.filter((item) => item.roles.includes(user?.role || 'client'))
+  const currentName = filteredNav.find((n) => n.href === location.pathname)?.name || ''
+
+  const sidebarWidth = collapsed ? 'w-16' : 'w-64'
+  const showText = !collapsed
+
+  const renderNavLink = (item: (typeof nav)[number]) => {
+    const isActive = location.pathname === item.href
+    const linkContent = (
+      <Link
+        key={item.name}
+        to={item.href}
+        onClick={() => setMenuOpen(false)}
+        className={cn(
+          'flex items-center gap-3 p-3 rounded-lg hover:bg-blue-800 transition-colors duration-200',
+          'animate-fade-in',
+          isActive ? 'bg-blue-800 text-teal-400 font-medium' : 'text-slate-300',
+          collapsed && 'justify-center',
+        )}
+      >
+        <item.icon size={20} className="shrink-0" />
+        {showText && <span className="truncate">{item.name}</span>}
+      </Link>
+    )
+
+    if (collapsed) {
+      return (
+        <Tooltip key={item.name} delayDuration={200}>
+          <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
+          <TooltipContent side="right" className="bg-blue-950 text-white border-blue-800">
+            {item.name}
+          </TooltipContent>
+        </Tooltip>
+      )
+    }
+
+    return linkContent
+  }
 
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden">
       {/* Sidebar Desktop */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-blue-900 text-white transform transition-transform duration-300 md:relative md:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 bg-blue-900 text-white transform transition-all duration-300 md:relative md:translate-x-0',
+          sidebarWidth,
+          menuOpen ? 'translate-x-0' : '-translate-x-full',
+        )}
       >
-        <div className="flex items-center justify-between p-4 border-b border-blue-800">
-          <span className="text-xl font-bold tracking-tight">Gestor Office</span>
+        <div
+          className={cn(
+            'flex items-center border-b border-blue-800 h-16 shrink-0',
+            collapsed ? 'justify-center p-2' : 'justify-between p-4',
+          )}
+        >
+          {!collapsed && <span className="text-xl font-bold tracking-tight">Gestor Office</span>}
           <Button
             variant="ghost"
             size="icon"
@@ -82,18 +151,30 @@ export default function Layout() {
             ✕
           </Button>
         </div>
-        <nav className="p-4 space-y-1 overflow-y-auto h-[calc(100vh-4rem)]">
-          {filteredNav.map((item) => (
-            <Link
-              key={item.name}
-              to={item.href}
-              onClick={() => setMenuOpen(false)}
-              className={`flex items-center gap-3 p-3 rounded-lg hover:bg-blue-800 transition-colors ${location.pathname === item.href ? 'bg-blue-800 text-teal-400 font-medium' : 'text-slate-300'}`}
-            >
-              <item.icon size={20} /> {item.name}
-            </Link>
-          ))}
+        <nav
+          className={cn(
+            'space-y-1 overflow-y-auto overflow-x-hidden h-[calc(100vh-8rem)]',
+            collapsed ? 'p-2' : 'p-4',
+          )}
+        >
+          {filteredNav.map(renderNavLink)}
         </nav>
+        {/* Collapse toggle button */}
+        <div
+          className={cn(
+            'absolute bottom-0 left-0 right-0 border-t border-blue-800 h-16 flex items-center',
+            collapsed ? 'justify-center' : 'justify-end px-4',
+          )}
+        >
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleCollapsed}
+            className="text-slate-300 hover:text-white hover:bg-blue-800 transition-colors"
+          >
+            {collapsed ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
+          </Button>
+        </div>
       </aside>
 
       {/* Main Content */}
@@ -107,9 +188,7 @@ export default function Layout() {
           >
             <Menu className="w-5 h-5 text-slate-700" />
           </Button>
-          <div className="hidden md:block text-slate-800 font-medium">
-            {filteredNav.find((n) => n.href === location.pathname)?.name || ''}
-          </div>
+          <div className="hidden md:block text-slate-800 font-medium">{currentName}</div>
           <div className="flex items-center gap-4 ml-auto">
             <div className="relative cursor-pointer">
               <Bell className="w-5 h-5 text-slate-500 hover:text-slate-800 transition-colors" />
