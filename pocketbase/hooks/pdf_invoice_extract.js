@@ -25,11 +25,6 @@ routerAdd(
       raw += chunk
     }
 
-    let inflateFn = null
-    try {
-      inflateFn = require('pako').inflate
-    } catch (_) {}
-
     function decodeStr(s) {
       return s
         .replace(/\\n/g, '\n')
@@ -67,16 +62,7 @@ routerAdd(
       const sc = match[1]
       const before = raw.substring(Math.max(0, match.index - 300), match.index)
       const isFlate = before.indexOf('FlateDecode') !== -1
-      if (isFlate && inflateFn) {
-        try {
-          const c = new Uint8Array(sc.length)
-          for (let i = 0; i < sc.length; i++) c[i] = sc.charCodeAt(i) & 0xff
-          const inf = inflateFn(c)
-          let s = ''
-          for (let i = 0; i < inf.length; i++) s += String.fromCharCode(inf[i])
-          text += extractText(s)
-        } catch (_) {}
-      } else if (!isFlate) {
+      if (!isFlate) {
         text += extractText(sc)
       }
     }
@@ -87,7 +73,7 @@ routerAdd(
       return e.json(200, {
         success: false,
         error:
-          'Não foi possível extrair texto do PDF. O arquivo pode ser uma imagem escaneada. OCR não é suportado — favor inserir os dados manualmente.',
+          'Não foi possível extrair texto do PDF. O arquivo pode ser uma imagem escaneada ou estar compactado. Tente inserir os dados manualmente.',
       })
     }
 
