@@ -5,7 +5,8 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
 import pb from '@/lib/pocketbase/client'
 import { toast } from 'sonner'
-import { Upload, FileText, File } from 'lucide-react'
+import { Upload, FileText, File, Trash2 } from 'lucide-react'
+import { DocumentDeleteDialog } from '@/components/finance/document-delete-dialog'
 
 interface DocRecord {
   id: string
@@ -18,6 +19,7 @@ export function DocumentUploadCenter() {
   const { user } = useAuth()
   const [docs, setDocs] = useState<DocRecord[]>([])
   const [uploading, setUploading] = useState(false)
+  const [deleteDoc, setDeleteDoc] = useState<DocRecord | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const load = async () => {
@@ -100,7 +102,7 @@ export function DocumentUploadCenter() {
             {docs.map((doc) => (
               <div
                 key={doc.id}
-                className="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-50"
+                className="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-50 group"
               >
                 {getFileIcon(doc.name)}
                 <div className="flex-1 min-w-0">
@@ -109,6 +111,14 @@ export function DocumentUploadCenter() {
                     {new Date(doc.created).toLocaleDateString('pt-BR')}
                   </p>
                 </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                  onClick={() => setDeleteDoc(doc)}
+                >
+                  <Trash2 className="w-4 h-4 text-red-500" />
+                </Button>
               </div>
             ))}
           </div>
@@ -119,6 +129,14 @@ export function DocumentUploadCenter() {
           </p>
         )}
       </CardContent>
+
+      <DocumentDeleteDialog
+        open={!!deleteDoc}
+        onOpenChange={(v) => !v && setDeleteDoc(null)}
+        docId={deleteDoc?.id ?? null}
+        docName={deleteDoc?.name ?? ''}
+        onDeleted={load}
+      />
     </Card>
   )
 }
