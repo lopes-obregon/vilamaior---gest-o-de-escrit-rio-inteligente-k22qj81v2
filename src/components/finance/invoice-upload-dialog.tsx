@@ -70,7 +70,7 @@ export function InvoiceUploadDialog({ open, onOpenChange, userId, onSaved }: Pro
       await createTransaction({
         description: form.description,
         amount: Number(form.amount),
-        type: form.type,
+        type: 'saida',
         date: form.date,
         category: form.category,
         created_by: userId || '',
