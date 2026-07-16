@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { useRealtime } from '@/hooks/use-realtime'
+import { WhatsAppButton } from '@/components/whatsapp-button'
 
 export default function Tarefas() {
   const [tasks, setTasks] = useState<any[]>([])
@@ -54,6 +55,14 @@ export default function Tarefas() {
                   <CardContent className="p-4 pt-0 space-y-4">
                     {task.description && (
                       <p className="text-sm text-slate-500">{task.description}</p>
+                    )}
+                    {task.expand?.assignee_id && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-slate-500">
+                          {task.expand.assignee_id.name || task.expand.assignee_id.email}
+                        </span>
+                        <WhatsAppButton client={task.expand.assignee_id} variant="icon" />
+                      </div>
                     )}
                     <div className="flex justify-between items-center gap-2">
                       <Badge

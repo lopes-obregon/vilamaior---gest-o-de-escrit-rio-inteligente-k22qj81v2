@@ -13,8 +13,8 @@ import {
 import { toast } from 'sonner'
 import { useRealtime } from '@/hooks/use-realtime'
 import { UserFormDialog } from '@/components/user-form-dialog'
-import { WhatsAppMessageDialog } from '@/components/whatsapp-message-dialog'
-import { MessageCircle, Pencil, Plus } from 'lucide-react'
+import { WhatsAppButton } from '@/components/whatsapp-button'
+import { Pencil, Plus } from 'lucide-react'
 
 const roleLabel: Record<string, string> = {
   admin: 'Administrador',
@@ -32,8 +32,6 @@ export default function Usuarios() {
   const [users, setUsers] = useState<any[]>([])
   const [open, setOpen] = useState(false)
   const [editUser, setEditUser] = useState<any | null>(null)
-  const [waClient, setWaClient] = useState<any | null>(null)
-  const [waOpen, setWaOpen] = useState(false)
 
   const load = () =>
     api
@@ -56,28 +54,6 @@ export default function Usuarios() {
   const openEdit = (u: any) => {
     setEditUser(u)
     setOpen(true)
-  }
-
-  const renderWhatsApp = (u: any) => {
-    if (!u.phone) {
-      return (
-        <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-          <MessageCircle size={14} className="opacity-40" /> Sem telefone
-        </span>
-      )
-    }
-    return (
-      <button
-        onClick={() => {
-          setWaClient(u)
-          setWaOpen(true)
-        }}
-        title={`Enviar WhatsApp para ${u.name || u.phone}`}
-        className="inline-flex items-center gap-1 text-green-600 hover:text-green-700 text-sm font-medium transition-colors"
-      >
-        <MessageCircle size={16} /> WhatsApp
-      </button>
-    )
   }
 
   return (
@@ -120,7 +96,7 @@ export default function Usuarios() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        {renderWhatsApp(u)}
+                        <WhatsAppButton client={u} />
                         <Button
                           variant="ghost"
                           size="icon"
@@ -182,7 +158,6 @@ export default function Usuarios() {
       </Tabs>
 
       <UserFormDialog open={open} onOpenChange={setOpen} user={editUser} onSaved={load} />
-      <WhatsAppMessageDialog open={waOpen} onOpenChange={setWaOpen} client={waClient} />
     </div>
   )
 }

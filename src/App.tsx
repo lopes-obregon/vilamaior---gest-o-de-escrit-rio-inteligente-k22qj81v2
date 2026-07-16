@@ -3,6 +3,7 @@ import { Toaster } from '@/components/ui/toaster'
 import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/hooks/use-auth'
+import { WhatsAppProvider } from '@/hooks/use-whatsapp-config'
 
 import Layout from './components/Layout'
 import Index from './pages/Index'
@@ -21,29 +22,31 @@ import NotFound from './pages/NotFound'
 
 const App = () => (
   <AuthProvider>
-    <BrowserRouter>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner position="top-right" />
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route element={<Layout />}>
-            <Route path="/" element={<Index />} />
-            <Route path="/portal" element={<Portal />} />
-            <Route path="/agenda" element={<Agenda />} />
-            <Route path="/documentos" element={<Documentos />} />
-            <Route path="/tarefas" element={<Tarefas />} />
-            <Route path="/resultados" element={<Resultados />} />
-            <Route path="/usuarios" element={<Usuarios />} />
-            <Route path="/conhecimento" element={<Conhecimento />} />
-            <Route path="/chat" element={<Chat />} />
-            <Route path="/financeiro" element={<Financeiro />} />
-            <Route path="/configuracoes/whatsapp" element={<WhatsApp />} />
-          </Route>
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </TooltipProvider>
-    </BrowserRouter>
+    <WhatsAppProvider>
+      <BrowserRouter>
+        <TooltipProvider>
+          <Toaster />
+          <Sonner position="top-right" />
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route element={<Layout />}>
+              <Route path="/" element={<Index />} />
+              <Route path="/portal" element={<Portal />} />
+              <Route path="/agenda" element={<Agenda />} />
+              <Route path="/documentos" element={<Documentos />} />
+              <Route path="/tarefas" element={<Tarefas />} />
+              <Route path="/resultados" element={<Resultados />} />
+              <Route path="/usuarios" element={<Usuarios />} />
+              <Route path="/conhecimento" element={<Conhecimento />} />
+              <Route path="/chat" element={<Chat />} />
+              <Route path="/financeiro" element={<Financeiro />} />
+              <Route path="/configuracoes/whatsapp" element={<WhatsApp />} />
+            </Route>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </TooltipProvider>
+      </BrowserRouter>
+    </WhatsAppProvider>
   </AuthProvider>
 )
 
