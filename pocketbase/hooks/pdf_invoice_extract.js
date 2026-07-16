@@ -1,4 +1,3 @@
-// @deps pako@2.1.0
 routerAdd(
   'POST',
   '/backend/v1/extract-invoice',
