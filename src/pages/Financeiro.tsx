@@ -26,7 +26,17 @@ import { TransactionFormDialog } from '@/components/finance/transaction-form-dia
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
 import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
 import { DocumentUploadCenter } from '@/components/finance/document-upload-center'
-import { TrendingUp, TrendingDown, Wallet, Plus, Upload, Pencil, Trash2 } from 'lucide-react'
+import { InvoiceUploadDialog } from '@/components/finance/invoice-upload-dialog'
+import {
+  TrendingUp,
+  TrendingDown,
+  Wallet,
+  Plus,
+  Upload,
+  Pencil,
+  Trash2,
+  FileText,
+} from 'lucide-react'
 
 export default function Financeiro() {
   const { user } = useAuth()
@@ -35,6 +45,7 @@ export default function Financeiro() {
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
   const [csvOpen, setCsvOpen] = useState(false)
+  const [invoiceOpen, setInvoiceOpen] = useState(false)
   const [filterType, setFilterType] = useState('all')
   const [filterStart, setFilterStart] = useState('')
   const [filterEnd, setFilterEnd] = useState('')
@@ -96,6 +107,9 @@ export default function Financeiro() {
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setCsvOpen(true)}>
             <Upload className="w-4 h-4 mr-1" /> Importar CSV
+          </Button>
+          <Button variant="outline" onClick={() => setInvoiceOpen(true)}>
+            <FileText className="w-4 h-4 mr-1" /> Processar Fatura
           </Button>
           <Button
             className="bg-teal-600 hover:bg-teal-700 text-white shadow-sm"
@@ -272,6 +286,12 @@ export default function Financeiro() {
         onOpenChange={setCsvOpen}
         userId={user?.id}
         onImported={load}
+      />
+      <InvoiceUploadDialog
+        open={invoiceOpen}
+        onOpenChange={setInvoiceOpen}
+        userId={user?.id}
+        onSaved={load}
       />
     </div>
   )
