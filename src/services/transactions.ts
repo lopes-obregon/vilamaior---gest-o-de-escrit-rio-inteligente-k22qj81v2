@@ -19,6 +19,7 @@ export interface TransactionFormData {
   type: 'entrada' | 'saida'
   date: string
   category: string
+  created_by?: string
 }
 
 export const getTransactions = () =>
