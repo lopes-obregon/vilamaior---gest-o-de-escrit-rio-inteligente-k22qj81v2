@@ -118,9 +118,15 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
             <>
               <div className="flex gap-4 text-sm items-center">
                 <span className="flex items-center gap-1 text-slate-500">
-                  <Building2 className="w-4 h-4" /> Formato: {result.detectedFormat === 'banco_do_brasil' ? 'Banco do Brasil' : result.detectedFormat === 'generic_brazilian' ? 'Extrato Brasileiro' : result.detectedFormat === 'generic_en' ? 'Padrão Internacional' : 'Desconhecido'}
+                  <Building2 className="w-4 h-4" /> Formato:{' '}
+                  {result.detectedFormat === 'banco_do_brasil'
+                    ? 'Banco do Brasil'
+                    : result.detectedFormat === 'generic_brazilian'
+                      ? 'Extrato Brasileiro'
+                      : result.detectedFormat === 'generic_en'
+                        ? 'Padrão Internacional'
+                        : 'Desconhecido'}
                 </span>
-                <span className="flex items-center gap-1 text-green-600">
                 <span className="flex items-center gap-1 text-green-600">
                   <CheckCircle2 className="w-4 h-4" /> {result.validCount} válidas
                 </span>
