@@ -16,6 +16,7 @@ import pb from '@/lib/pocketbase/client'
 import { toast } from 'sonner'
 import { Upload, FileText, File, Trash2, Eye, Download, Search } from 'lucide-react'
 import { DocumentDeleteDialog } from '@/components/finance/document-delete-dialog'
+import { DocumentPreviewDialog } from '@/components/documents/document-preview-dialog'
 import {
   validateFile,
   getFileExtension,
@@ -39,6 +40,7 @@ export function DocumentUploadCenter() {
   const [docs, setDocs] = useState<DocRecord[]>([])
   const [uploading, setUploading] = useState(false)
   const [deleteDoc, setDeleteDoc] = useState<DocRecord | null>(null)
+  const [previewDoc, setPreviewDoc] = useState<DocRecord | null>(null)
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState('all')
   const [uploadError, setUploadError] = useState('')
@@ -143,7 +145,7 @@ export function DocumentUploadCenter() {
       return
     }
     if (isPreviewable(doc.name)) {
-      window.open(getFileUrl(doc.id, fileName), '_blank')
+      setPreviewDoc(doc)
     } else {
       handleDownload(doc)
     }
@@ -278,6 +280,19 @@ export function DocumentUploadCenter() {
         docId={deleteDoc?.id ?? null}
         docName={deleteDoc?.name ?? ''}
         onDeleted={load}
+      />
+      <DocumentPreviewDialog
+        open={!!previewDoc}
+        onOpenChange={(v) => !v && setPreviewDoc(null)}
+        docId={previewDoc?.id ?? null}
+        fileName={
+          previewDoc
+            ? typeof previewDoc.file === 'string'
+              ? previewDoc.file
+              : previewDoc.file?.file || null
+            : null
+        }
+        displayName={previewDoc?.name ?? ''}
       />
     </Card>
   )

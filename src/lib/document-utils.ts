@@ -1,7 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 
 export const ALLOWED_EXTENSIONS = ['pdf', 'xml', 'csv']
-export const MAX_FILE_SIZE = 52_428_800
+export const MAX_FILE_SIZE = 5_242_880
 
 export function getFileExtension(filename: string): string {
   const parts = filename.split('.')
