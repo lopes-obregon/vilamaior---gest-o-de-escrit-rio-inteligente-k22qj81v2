@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { createTransaction } from '@/services/transactions'
 import { parseTransactionsCSV, type ParsedCSVResult } from '@/lib/csv-parser'
 import { toast } from 'sonner'
-import { Upload, FileSpreadsheet, CheckCircle2, XCircle } from 'lucide-react'
+import { Upload, FileSpreadsheet, CheckCircle2, XCircle, Building2 } from 'lucide-react'
 
 interface Props {
   open: boolean
@@ -100,7 +100,10 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
             <FileSpreadsheet className="w-10 h-10 mx-auto text-slate-400 mb-2" />
             <p className="text-sm text-slate-600">Clique para selecionar um arquivo CSV</p>
             <p className="text-xs text-slate-400 mt-1">
-              Colunas esperadas: description, amount, type, date, category
+              Colunas suportadas: data, valor, descrição/histórico, tipo, categoria
+            </p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Compatível com Banco do Brasil e extratos genéricos (vírgula ou ponto-e-vírgula)
             </p>
             <input
               ref={inputRef}
@@ -113,7 +116,11 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
 
           {result && (
             <>
-              <div className="flex gap-4 text-sm">
+              <div className="flex gap-4 text-sm items-center">
+                <span className="flex items-center gap-1 text-slate-500">
+                  <Building2 className="w-4 h-4" /> Formato: {result.detectedFormat === 'banco_do_brasil' ? 'Banco do Brasil' : result.detectedFormat === 'generic_brazilian' ? 'Extrato Brasileiro' : result.detectedFormat === 'generic_en' ? 'Padrão Internacional' : 'Desconhecido'}
+                </span>
+                <span className="flex items-center gap-1 text-green-600">
                 <span className="flex items-center gap-1 text-green-600">
                   <CheckCircle2 className="w-4 h-4" /> {result.validCount} válidas
                 </span>
@@ -121,6 +128,17 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
                   <span className="flex items-center gap-1 text-red-600">
                     <XCircle className="w-4 h-4" /> {result.invalidCount} inválidas
                   </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-400 bg-slate-50 rounded px-3 py-1.5">
+                <span>Total: {result.rows.length} linhas</span>
+                <span>•</span>
+                <span>Válidas: {result.validCount}</span>
+                {result.invalidCount > 0 && (
+                  <>
+                    <span>•</span>
+                    <span className="text-red-500">Inválidas: {result.invalidCount}</span>
+                  </>
                 )}
               </div>
 

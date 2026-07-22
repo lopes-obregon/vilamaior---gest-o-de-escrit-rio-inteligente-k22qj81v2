@@ -9,6 +9,7 @@ export interface ParsedCSVResult {
   rows: ParsedCSVRow[]
   validCount: number
   invalidCount: number
+  detectedFormat: string
 }
 
 function parseCSVText(text: string): string[][] {
@@ -36,6 +37,9 @@ function parseCSVText(text: string): string[][] {
       } else if (ch === ',') {
         row.push(field)
         field = ''
+      } else if (ch === ';') {
+        row.push(field)
+        field = ''
       } else if (ch === '\n' || ch === '\r') {
         if (ch === '\r' && text[i + 1] === '\n') i++
         row.push(field)
@@ -60,49 +64,138 @@ const FIELD_MAP: Record<string, string> = {
   descrição: 'description',
   historico: 'description',
   histórico: 'description',
+  'histórico/descrição': 'description',
+  'historico/descricao': 'description',
+  lancamento: 'description',
+  lançamento: 'description',
   amount: 'amount',
   valor: 'amount',
   type: 'type',
   tipo: 'type',
   date: 'date',
   data: 'date',
+  'data mov': 'date',
+  'data movimento': 'date',
+  'data lanc': 'date',
+  'data lançamento': 'date',
+  'data balancete': 'date',
   category: 'category',
   categoria: 'category',
+  'categoria mcc': 'category',
+}
+
+function detectFormat(headers: string[]): string {
+  const lower = headers.map((h) => h.trim().toLowerCase())
+  if (
+    lower.some((h) => h.includes('banco do brasil')) ||
+    lower.includes('agência') ||
+    lower.includes('agencia')
+  ) {
+    return 'banco_do_brasil'
+  }
+  if (lower.some((h) => h.includes('histórico')) || lower.some((h) => h.includes('historico'))) {
+    return 'banco_do_brasil'
+  }
+  if (lower.includes('data') && lower.includes('valor')) {
+    return 'generic_brazilian'
+  }
+  if (lower.includes('date') && lower.includes('amount')) {
+    return 'generic_en'
+  }
+  return 'unknown'
+}
+
+function parseBrazilianAmount(raw: string): number | null {
+  let valStr = raw.trim()
+  if (!valStr) return null
+
+  valStr = valStr.replace(/[^\d,.\-()]/g, '')
+
+  let isNegative = false
+  if (valStr.startsWith('-')) {
+    isNegative = true
+    valStr = valStr.slice(1)
+  }
+  if (valStr.startsWith('(') && valStr.endsWith(')')) {
+    isNegative = true
+    valStr = valStr.slice(1, -1)
+  }
+  if (valStr.endsWith('-')) {
+    isNegative = true
+    valStr = valStr.slice(0, -1)
+  }
+
+  valStr = valStr.trim()
+
+  if (valStr.includes(',') && valStr.includes('.')) {
+    valStr = valStr.replace(/\./g, '').replace(',', '.')
+  } else if (valStr.includes(',')) {
+    valStr = valStr.replace(',', '.')
+  }
+
+  const num = parseFloat(valStr)
+  if (isNaN(num)) return null
+  return isNegative ? -Math.abs(num) : Math.abs(num)
+}
+
+function normalizeDate(raw: string): string | null {
+  let dStr = raw.trim()
+  if (!dStr) return null
+
+  if (dStr.includes('/')) {
+    const parts = dStr.split('/')
+    if (parts.length >= 3) {
+      let year = parts[2].trim()
+      let month = parts[1].trim()
+      let day = parts[0].trim()
+      if (year.length === 2) year = '20' + year
+      if (month.length === 1) month = '0' + month
+      if (day.length === 1) day = '0' + day
+      dStr = `${year}-${month}-${day}`
+    }
+  }
+
+  const d = new Date(dStr + 'T00:00:00')
+  if (isNaN(d.getTime())) return null
+  return d.toISOString().slice(0, 10)
 }
 
 export function parseTransactionsCSV(text: string): ParsedCSVResult {
   const rawRows = parseCSVText(text)
   if (rawRows.length < 2) {
-    return { rows: [], validCount: 0, invalidCount: 0 }
+    return { rows: [], validCount: 0, invalidCount: 0, detectedFormat: 'unknown' }
   }
 
   let headerIdx = 0
   for (let i = 0; i < Math.min(rawRows.length, 10); i++) {
     const rowStr = rawRows[i].map((c) => c.trim().toLowerCase())
     if (
+      rowStr.some((h) => FIELD_MAP[h]) ||
       rowStr.includes('data') ||
       rowStr.includes('date') ||
       rowStr.includes('valor') ||
       rowStr.includes('amount') ||
       rowStr.includes('descrição') ||
       rowStr.includes('description') ||
-      rowStr.includes('histórico')
+      rowStr.includes('histórico') ||
+      rowStr.includes('historico')
     ) {
       headerIdx = i
       break
     }
   }
 
-  const headers = rawRows[headerIdx].map(
-    (h) => FIELD_MAP[h.trim().toLowerCase()] || h.trim().toLowerCase(),
-  )
+  const rawHeaders = rawRows[headerIdx].map((h) => h.trim())
+  const detectedFormat = detectFormat(rawHeaders)
+  const headers = rawHeaders.map((h) => FIELD_MAP[h.trim().toLowerCase()] || h.trim().toLowerCase())
   const result: ParsedCSVRow[] = []
 
   for (let i = headerIdx + 1; i < rawRows.length; i++) {
-    if (rawRows[i].length === 0 || (rawRows[i].length === 1 && !rawRows[i][0].trim())) continue
+    const rawRow = rawRows[i]
+    if (rawRow.length === 0 || (rawRow.length === 1 && !rawRow[0].trim())) continue
 
     const data: Record<string, string> = {}
-    rawRows[i].forEach((val, idx) => {
+    rawRow.forEach((val, idx) => {
       if (headers[idx]) data[headers[idx]] = val.trim()
     })
 
@@ -111,12 +204,8 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
     if (!data.amount) {
       errors.push('Valor é obrigatório')
     } else {
-      let valStr = data.amount.replace(/\s/g, '')
-      if (valStr.includes(',')) {
-        valStr = valStr.replace(/\./g, '').replace(',', '.')
-      }
-      const num = parseFloat(valStr)
-      if (isNaN(num)) {
+      const num = parseBrazilianAmount(data.amount)
+      if (num === null) {
         errors.push('Valor inválido')
       } else {
         if (!data.type) {
@@ -129,8 +218,15 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
     if (!data.type) {
       errors.push('Tipo é obrigatório')
     } else {
-      const t = data.type.toLowerCase()
-      if (t === 'entrada' || t === 'entradas' || t === 'c' || t === 'crédito' || t === 'credito') {
+      const t = data.type.toLowerCase().trim()
+      if (
+        t === 'entrada' ||
+        t === 'entradas' ||
+        t === 'c' ||
+        t === 'crédito' ||
+        t === 'credito' ||
+        t === 'receita'
+      ) {
         data.type = 'entrada'
       } else if (
         t === 'saida' ||
@@ -139,7 +235,8 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
         t === 'saídas' ||
         t === 'd' ||
         t === 'débito' ||
-        t === 'debito'
+        t === 'debito' ||
+        t === 'despesa'
       ) {
         data.type = 'saida'
       } else {
@@ -150,24 +247,17 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
     if (!data.date) {
       errors.push('Data é obrigatória')
     } else {
-      let dStr = data.date
-      if (dStr.includes('/')) {
-        const parts = dStr.split('/')
-        if (parts.length >= 3) {
-          let year = parts[2]
-          if (year.length === 2) year = '20' + year
-          dStr = `${year}-${parts[1]}-${parts[0]}`
-        }
-      }
-      const d = new Date(dStr)
-      if (isNaN(d.getTime())) {
+      const normalized = normalizeDate(data.date)
+      if (!normalized) {
         errors.push('Data inválida')
       } else {
-        data.date = d.toISOString().slice(0, 10)
+        data.date = normalized
       }
     }
 
-    if (!data.description) data.description = 'Sem descrição'
+    if (!data.description || !data.description.trim()) {
+      data.description = 'Sem descrição'
+    }
     if (!data.category) data.category = ''
 
     result.push({ rowIndex: i, data, errors, valid: errors.length === 0 })
@@ -177,5 +267,6 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
     rows: result,
     validCount: result.filter((r) => r.valid).length,
     invalidCount: result.filter((r) => !r.valid).length,
+    detectedFormat,
   }
 }

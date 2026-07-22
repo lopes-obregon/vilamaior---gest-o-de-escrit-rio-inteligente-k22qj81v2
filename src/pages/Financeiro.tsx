@@ -27,6 +27,7 @@ import { TransactionDeleteDialog } from '@/components/finance/transaction-delete
 import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
 import { DocumentUploadCenter } from '@/components/finance/document-upload-center'
 import { InvoiceUploadDialog } from '@/components/finance/invoice-upload-dialog'
+import { ResetDataDialog } from '@/components/finance/reset-data-dialog'
 import {
   TrendingUp,
   TrendingDown,
@@ -36,6 +37,7 @@ import {
   Pencil,
   Trash2,
   FileText,
+  RotateCcw,
 } from 'lucide-react'
 
 export default function Financeiro() {
@@ -46,6 +48,7 @@ export default function Financeiro() {
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
   const [csvOpen, setCsvOpen] = useState(false)
   const [invoiceOpen, setInvoiceOpen] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
   const [filterType, setFilterType] = useState('all')
   const [filterStart, setFilterStart] = useState('')
   const [filterEnd, setFilterEnd] = useState('')
@@ -105,8 +108,15 @@ export default function Financeiro() {
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold text-slate-800">Financeiro</h1>
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+            onClick={() => setResetOpen(true)}
+          >
+            <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
+          </Button>
           <Button variant="outline" onClick={() => setCsvOpen(true)}>
-            <Upload className="w-4 h-4 mr-1" /> Importar CSV
+            <Upload className="w-4 h-4 mr-1" /> Importar Dados Reais
           </Button>
           <Button variant="outline" onClick={() => setInvoiceOpen(true)}>
             <FileText className="w-4 h-4 mr-1" /> Processar Fatura
@@ -293,6 +303,7 @@ export default function Financeiro() {
         userId={user?.id}
         onSaved={load}
       />
+      <ResetDataDialog open={resetOpen} onOpenChange={setResetOpen} onReset={load} />
     </div>
   )
 }
