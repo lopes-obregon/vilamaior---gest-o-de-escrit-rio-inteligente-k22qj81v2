@@ -1,0 +1,226 @@
+import { useState, useMemo } from 'react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
+import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
+import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
+import { type Transaction } from '@/services/transactions'
+import { Plus, Upload, Pencil, Trash2 } from 'lucide-react'
+
+interface Props {
+  transactions: Transaction[]
+  userId?: string
+  onReload: () => void
+}
+
+export function BankingMovements({ transactions, userId, onReload }: Props) {
+  const [createOpen, setCreateOpen] = useState(false)
+  const [editTx, setEditTx] = useState<Transaction | null>(null)
+  const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
+  const [csvOpen, setCsvOpen] = useState(false)
+  const [filterAccount, setFilterAccount] = useState('all')
+  const [filterType, setFilterType] = useState('all')
+  const [filterStart, setFilterStart] = useState('')
+  const [filterEnd, setFilterEnd] = useState('')
+
+  const filtered = useMemo(
+    () =>
+      transactions.filter((t) => {
+        if (t.category_group !== 'banking') return false
+        if (filterAccount !== 'all' && t.account_type !== filterAccount) return false
+        if (filterType !== 'all' && t.type !== filterType) return false
+        if (filterStart && new Date(t.date) < new Date(filterStart)) return false
+        if (filterEnd && new Date(t.date) > new Date(filterEnd)) return false
+        return true
+      }),
+    [transactions, filterAccount, filterType, filterStart, filterEnd],
+  )
+
+  const fmt = (v: number) =>
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <Label className="text-xs text-slate-500">Conta</Label>
+            <Select value={filterAccount} onValueChange={setFilterAccount}>
+              <SelectTrigger className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value="pessoal">Pessoal</SelectItem>
+                <SelectItem value="pj">PJ</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Tipo</Label>
+            <Select value={filterType} onValueChange={setFilterType}>
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                <SelectItem value="entrada">Entradas</SelectItem>
+                <SelectItem value="saida">Saídas</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">De</Label>
+            <Input
+              type="date"
+              value={filterStart}
+              onChange={(e) => setFilterStart(e.target.value)}
+              className="w-40"
+            />
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Até</Label>
+            <Input
+              type="date"
+              value={filterEnd}
+              onChange={(e) => setFilterEnd(e.target.value)}
+              className="w-40"
+            />
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setCsvOpen(true)}>
+            <Upload className="w-4 h-4 mr-1" /> Importar CSV
+          </Button>
+          <Button
+            className="bg-teal-600 hover:bg-teal-700 text-white"
+            onClick={() => setCreateOpen(true)}
+          >
+            <Plus className="w-4 h-4 mr-1" /> Nova
+          </Button>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <Table>
+          <TableHeader className="bg-slate-50">
+            <TableRow>
+              <TableHead>Data</TableHead>
+              <TableHead>Descrição</TableHead>
+              <TableHead>Conta</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead className="text-right">Valor</TableHead>
+              <TableHead className="text-center">Ações</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {filtered.map((t) => (
+              <TableRow key={t.id} className="hover:bg-slate-50/50">
+                <TableCell className="text-slate-500">
+                  {new Date(t.date).toLocaleDateString('pt-BR')}
+                </TableCell>
+                <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
+                <TableCell>
+                  <Badge
+                    variant="outline"
+                    className={t.account_type === 'pessoal' ? 'text-purple-700' : 'text-blue-700'}
+                  >
+                    {t.account_type === 'pessoal' ? 'Pessoal' : 'PJ'}
+                  </Badge>
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant="secondary"
+                    className={
+                      t.type === 'entrada'
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-red-100 text-red-800'
+                    }
+                  >
+                    {t.type === 'entrada' ? 'Entrada' : 'Saída'}
+                  </Badge>
+                </TableCell>
+                <TableCell
+                  className={`text-right font-semibold ${t.type === 'entrada' ? 'text-green-700' : 'text-red-700'}`}
+                >
+                  {t.type === 'entrada' ? '+' : '-'} {fmt(t.amount)}
+                </TableCell>
+                <TableCell className="text-center">
+                  <div className="flex justify-center gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      onClick={() => setEditTx(t)}
+                    >
+                      <Pencil className="w-4 h-4 text-slate-500" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      onClick={() => setDeleteTx(t)}
+                    >
+                      <Trash2 className="w-4 h-4 text-red-500" />
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+            {filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="text-center text-slate-400 py-8">
+                  Nenhuma movimentação encontrada.
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <TransactionFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        userId={userId}
+        defaultCategoryGroup="banking"
+        onSaved={onReload}
+      />
+      <TransactionFormDialog
+        open={!!editTx}
+        onOpenChange={(v) => !v && setEditTx(null)}
+        transaction={editTx}
+        userId={userId}
+        onSaved={onReload}
+      />
+      <TransactionDeleteDialog
+        open={!!deleteTx}
+        onOpenChange={(v) => !v && setDeleteTx(null)}
+        transaction={deleteTx}
+        onDeleted={onReload}
+      />
+      <CsvImportDialog
+        open={csvOpen}
+        onOpenChange={setCsvOpen}
+        userId={userId}
+        onImported={onReload}
+      />
+    </div>
+  )
+}

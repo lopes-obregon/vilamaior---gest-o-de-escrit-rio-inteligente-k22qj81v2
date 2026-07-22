@@ -10,7 +10,15 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
-import { createTransaction } from '@/services/transactions'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { upsertTransaction } from '@/services/transactions'
 import { parseTransactionsCSV, type ParsedCSVResult } from '@/lib/csv-parser'
 import { toast } from 'sonner'
 import { Upload, FileSpreadsheet, CheckCircle2, XCircle, Building2 } from 'lucide-react'
@@ -25,6 +33,7 @@ interface Props {
 export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Props) {
   const [result, setResult] = useState<ParsedCSVResult | null>(null)
   const [importing, setImporting] = useState(false)
+  const [accountType, setAccountType] = useState<'pessoal' | 'pj'>('pj')
   const inputRef = useRef<HTMLInputElement>(null)
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -35,11 +44,8 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
       const text = String(reader.result || '')
       const parsed = parseTransactionsCSV(text)
       setResult(parsed)
-      if (parsed.rows.length === 0) {
-        toast.error('CSV vazio ou inválido')
-      } else if (parsed.validCount === 0) {
-        toast.error('Nenhuma linha válida encontrada no CSV')
-      }
+      if (parsed.rows.length === 0) toast.error('CSV vazio ou inválido')
+      else if (parsed.validCount === 0) toast.error('Nenhuma linha válida encontrada no CSV')
     }
     reader.readAsText(file)
   }
@@ -55,12 +61,14 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
     try {
       const results = await Promise.allSettled(
         validRows.map((row) =>
-          createTransaction({
+          upsertTransaction({
             description: row.data.description,
             amount: Number(row.data.amount),
             type: row.data.type as 'entrada' | 'saida',
             date: row.data.date,
             category: row.data.category,
+            category_group: 'banking',
+            account_type: accountType,
             created_by: userId || '',
           }),
         ),
@@ -90,9 +98,24 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Importar CSV</DialogTitle>
+          <DialogTitle>Importar CSV — Movimentações Bancárias</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
+          <div>
+            <Label className="text-xs text-slate-500 mb-1 block">Tipo de Conta</Label>
+            <Select
+              value={accountType}
+              onValueChange={(v) => setAccountType(v as 'pessoal' | 'pj')}
+            >
+              <SelectTrigger className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pessoal">Pessoal</SelectItem>
+                <SelectItem value="pj">PJ (Empresa)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div
             className="border-2 border-dashed border-slate-300 rounded-lg p-8 text-center cursor-pointer hover:border-teal-500 transition-colors"
             onClick={() => inputRef.current?.click()}
@@ -100,10 +123,10 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
             <FileSpreadsheet className="w-10 h-10 mx-auto text-slate-400 mb-2" />
             <p className="text-sm text-slate-600">Clique para selecionar um arquivo CSV</p>
             <p className="text-xs text-slate-400 mt-1">
-              Colunas suportadas: data, valor, descrição/histórico, tipo, categoria
+              Colunas: data, valor, descrição/histórico, tipo, categoria
             </p>
             <p className="text-xs text-slate-400 mt-0.5">
-              Compatível com Banco do Brasil e extratos genéricos (vírgula ou ponto-e-vírgula)
+              Compatível com Banco do Brasil e extratos genéricos
             </p>
             <input
               ref={inputRef}
@@ -113,7 +136,6 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
               onChange={handleFile}
             />
           </div>
-
           {result && (
             <>
               <div className="flex gap-4 text-sm items-center">
@@ -136,18 +158,6 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-400 bg-slate-50 rounded px-3 py-1.5">
-                <span>Total: {result.rows.length} linhas</span>
-                <span>•</span>
-                <span>Válidas: {result.validCount}</span>
-                {result.invalidCount > 0 && (
-                  <>
-                    <span>•</span>
-                    <span className="text-red-500">Inválidas: {result.invalidCount}</span>
-                  </>
-                )}
-              </div>
-
               <div className="border border-slate-200 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
                 <Table>
                   <TableHeader className="bg-slate-50 sticky top-0">
@@ -185,7 +195,6 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
                   </TableBody>
                 </Table>
               </div>
-
               <Button
                 onClick={handleImport}
                 disabled={importing || result.validCount === 0}

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-22T18:50:43.688Z",
+  "generatedAt": "2026-07-22T19:25:45.471Z",
   "collections": [
     {
       "name": "users",
@@ -66,6 +66,31 @@
         {
           "name": "description",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contract_value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contract_billing_day",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contract_status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["ativo", "inativo", "suspenso"]
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
           "required": false,
           "system": false
         }
@@ -564,11 +589,39 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "source_hash",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "category_group",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["banking", "fixed_expense", "contract_revenue"]
+        },
+        {
+          "name": "account_type",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pessoal", "pj"]
+        },
+        {
+          "name": "frequency",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["mensal", "trimestral", "semestral", "anual"]
         }
       ],
       "indexes": [
         "CREATE INDEX idx_transactions_date ON transactions (date)",
-        "CREATE INDEX idx_transactions_type ON transactions (type)"
+        "CREATE INDEX idx_transactions_type ON transactions (type)",
+        "CREATE UNIQUE INDEX `idx_transactions_source_hash` ON `transactions` (source_hash) WHERE source_hash != ''"
       ]
     }
   ]

@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -12,6 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { api } from '@/services/api'
+import { createTransaction } from '@/services/transactions'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 
@@ -19,10 +21,17 @@ interface UserFormDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   user?: any | null
+  currentUserId?: string
   onSaved: () => void
 }
 
-export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDialogProps) {
+export function UserFormDialog({
+  open,
+  onOpenChange,
+  user,
+  currentUserId,
+  onSaved,
+}: UserFormDialogProps) {
   const isEdit = !!user
   const [form, setForm] = useState({
     name: '',
@@ -32,7 +41,13 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
     role: 'client',
     tax_id: '',
     description: '',
+    contract_value: '',
+    contract_billing_day: '5',
+    contract_status: 'ativo',
+    is_active: true,
   })
+  const [autoTask, setAutoTask] = useState(true)
+  const [autoRevenue, setAutoRevenue] = useState(true)
 
   useEffect(() => {
     if (user) {
@@ -44,6 +59,10 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
         role: user.role || 'client',
         tax_id: user.tax_id || '',
         description: user.description || '',
+        contract_value: user.contract_value || '',
+        contract_billing_day: String(user.contract_billing_day || '5'),
+        contract_status: user.contract_status || 'ativo',
+        is_active: user.is_active !== false,
       })
     } else {
       setForm({
@@ -54,8 +73,14 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
         role: 'client',
         tax_id: '',
         description: '',
+        contract_value: '',
+        contract_billing_day: '5',
+        contract_status: 'ativo',
+        is_active: true,
       })
     }
+    setAutoTask(true)
+    setAutoRevenue(true)
   }, [user, open])
 
   const save = async (e: React.FormEvent) => {
@@ -68,24 +93,65 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
         role: form.role,
         tax_id: form.tax_id,
         description: form.description,
+        contract_value: form.contract_value ? Number(form.contract_value) : 0,
+        contract_billing_day: Number(form.contract_billing_day) || 5,
+        contract_status: form.contract_status,
+        is_active: form.is_active,
       }
-      if (form.phone) {
-        data.username = form.phone.replace(/\D/g, '')
-      }
+      if (form.phone) data.username = form.phone.replace(/\D/g, '')
       if (form.pass) {
         data.password = form.pass
         data.passwordConfirm = form.pass
       }
+
+      let savedUser: any
       if (isEdit) {
-        await api.updateUser(user.id, data)
+        savedUser = await api.updateUser(user.id, data)
         toast.success('Usuário atualizado')
       } else {
         if (!form.pass) {
           toast.error('Senha é obrigatória')
           return
         }
-        await api.createUser(data)
+        savedUser = await api.createUser(data)
         toast.success('Usuário criado')
+
+        if (form.role === 'client' && form.contract_value) {
+          if (autoTask) {
+            try {
+              await api.createTask({
+                title: `Faturamento — ${form.name}`,
+                assignee_id: currentUserId,
+                status: 'pendente',
+                recurrence: 'mensal',
+                due_date: new Date(
+                  new Date().getFullYear(),
+                  new Date().getMonth(),
+                  Number(form.contract_billing_day) || 5,
+                )
+                  .toISOString()
+                  .slice(0, 10),
+              })
+            } catch {
+              /* intentionally ignored */
+            }
+          }
+          if (autoRevenue) {
+            try {
+              await createTransaction({
+                description: `Honorários — ${form.name}`,
+                amount: Number(form.contract_value),
+                type: 'entrada',
+                date: new Date().toISOString().slice(0, 10),
+                category: 'Contrato',
+                category_group: 'contract_revenue',
+                created_by: currentUserId || '',
+              })
+            } catch {
+              /* intentionally ignored */
+            }
+          }
+        }
       }
       onOpenChange(false)
       onSaved()
@@ -109,22 +175,24 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </div>
-          <div>
-            <Label>Email</Label>
-            <Input
-              type="email"
-              required
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label>Telefone</Label>
-            <Input
-              value={form.phone}
-              placeholder="+55 11 99999-9999"
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Email</Label>
+              <Input
+                type="email"
+                required
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </div>
+            <div>
+              <Label>Telefone</Label>
+              <Input
+                value={form.phone}
+                placeholder="+55 11 99999-9999"
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              />
+            </div>
           </div>
           <div>
             <Label>Senha {isEdit && '(deixe em branco para manter)'}</Label>
@@ -150,13 +218,52 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
           </div>
           {form.role === 'client' && (
             <>
-              <div>
-                <Label>CPF/CNPJ</Label>
-                <Input
-                  value={form.tax_id}
-                  placeholder="000.000.000-00"
-                  onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
-                />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>CPF/CNPJ</Label>
+                  <Input
+                    value={form.tax_id}
+                    placeholder="000.000.000-00"
+                    onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Valor do Contrato (R$)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={form.contract_value}
+                    onChange={(e) => setForm({ ...form, contract_value: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Dia de Faturamento</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={form.contract_billing_day}
+                    onChange={(e) => setForm({ ...form, contract_billing_day: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Status do Contrato</Label>
+                  <Select
+                    value={form.contract_status}
+                    onValueChange={(v) => setForm({ ...form, contract_status: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ativo">Ativo</SelectItem>
+                      <SelectItem value="inativo">Inativo</SelectItem>
+                      <SelectItem value="suspenso">Suspenso</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div>
                 <Label>Descrição / Observações</Label>
@@ -166,6 +273,31 @@ export function UserFormDialog({ open, onOpenChange, user, onSaved }: UserFormDi
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
               </div>
+              {!isEdit && form.contract_value && (
+                <div className="space-y-2 rounded-lg border border-slate-200 p-3 bg-slate-50">
+                  <p className="text-sm font-medium text-slate-700">Automação de Onboarding</p>
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="auto-task"
+                      checked={autoTask}
+                      onCheckedChange={(v) => setAutoTask(v === true)}
+                    />
+                    <Label htmlFor="auto-task" className="text-sm cursor-pointer">
+                      Criar tarefa mensal recorrente
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="auto-rev"
+                      checked={autoRevenue}
+                      onCheckedChange={(v) => setAutoRevenue(v === true)}
+                    />
+                    <Label htmlFor="auto-rev" className="text-sm cursor-pointer">
+                      Criar receita fixa (transação de entrada)
+                    </Label>
+                  </div>
+                </div>
+              )}
             </>
           )}
           <Button type="submit" className="w-full bg-blue-900 hover:bg-blue-800">

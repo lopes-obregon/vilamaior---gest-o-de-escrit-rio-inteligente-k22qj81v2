@@ -15,6 +15,9 @@ import {
   updateTransaction,
   type Transaction,
   type TransactionFormData,
+  type CategoryGroup,
+  type AccountType,
+  type Frequency,
 } from '@/services/transactions'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
@@ -24,6 +27,7 @@ interface Props {
   onOpenChange: (open: boolean) => void
   transaction?: Transaction | null
   userId?: string
+  defaultCategoryGroup?: CategoryGroup
   onSaved: () => void
 }
 
@@ -33,11 +37,24 @@ const emptyForm: TransactionFormData = {
   type: 'entrada',
   date: new Date().toISOString().slice(0, 10),
   category: '',
+  category_group: 'banking',
+  account_type: 'pj',
+  frequency: 'mensal',
 }
 
-export function TransactionFormDialog({ open, onOpenChange, transaction, userId, onSaved }: Props) {
+export function TransactionFormDialog({
+  open,
+  onOpenChange,
+  transaction,
+  userId,
+  defaultCategoryGroup = 'banking',
+  onSaved,
+}: Props) {
   const isEdit = !!transaction
-  const [form, setForm] = useState<TransactionFormData>(emptyForm)
+  const [form, setForm] = useState<TransactionFormData>({
+    ...emptyForm,
+    category_group: defaultCategoryGroup,
+  })
 
   useEffect(() => {
     if (transaction) {
@@ -47,11 +64,18 @@ export function TransactionFormDialog({ open, onOpenChange, transaction, userId,
         type: transaction.type,
         date: transaction.date.slice(0, 10),
         category: transaction.category || '',
+        category_group: transaction.category_group || defaultCategoryGroup,
+        account_type: transaction.account_type || 'pj',
+        frequency: transaction.frequency || 'mensal',
       })
     } else {
-      setForm({ ...emptyForm, date: new Date().toISOString().slice(0, 10) })
+      setForm({
+        ...emptyForm,
+        date: new Date().toISOString().slice(0, 10),
+        category_group: defaultCategoryGroup,
+      })
     }
-  }, [transaction, open])
+  }, [transaction, open, defaultCategoryGroup])
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,6 +86,9 @@ export function TransactionFormDialog({ open, onOpenChange, transaction, userId,
         type: form.type,
         date: form.date,
         category: form.category,
+        category_group: form.category_group,
+        account_type: form.category_group === 'banking' ? form.account_type : undefined,
+        frequency: form.category_group === 'fixed_expense' ? form.frequency : undefined,
       }
       if (isEdit && transaction) {
         await updateTransaction(transaction.id, payload)
@@ -122,21 +149,73 @@ export function TransactionFormDialog({ open, onOpenChange, transaction, userId,
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label>Data</Label>
-              <Input
-                type="date"
-                required
-                value={form.date}
-                onChange={(e) => setForm({ ...form, date: e.target.value })}
-              />
-            </div>
-            <div>
               <Label>Categoria</Label>
               <Input
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
               />
             </div>
+            <div>
+              <Label>Grupo</Label>
+              <Select
+                value={form.category_group}
+                onValueChange={(v) => setForm({ ...form, category_group: v as CategoryGroup })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="banking">Movimentação Bancária</SelectItem>
+                  <SelectItem value="fixed_expense">Conta Fixa</SelectItem>
+                  <SelectItem value="contract_revenue">Contrato / Receita</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {form.category_group === 'banking' && (
+            <div>
+              <Label>Tipo de Conta</Label>
+              <Select
+                value={form.account_type || 'pj'}
+                onValueChange={(v) => setForm({ ...form, account_type: v as AccountType })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="pessoal">Pessoal</SelectItem>
+                  <SelectItem value="pj">PJ (Empresa)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          {form.category_group === 'fixed_expense' && (
+            <div>
+              <Label>Frequência</Label>
+              <Select
+                value={form.frequency || 'mensal'}
+                onValueChange={(v) => setForm({ ...form, frequency: v as Frequency })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="mensal">Mensal</SelectItem>
+                  <SelectItem value="trimestral">Trimestral</SelectItem>
+                  <SelectItem value="semestral">Semestral</SelectItem>
+                  <SelectItem value="anual">Anual</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div>
+            <Label>Data</Label>
+            <Input
+              type="date"
+              required
+              value={form.date}
+              onChange={(e) => setForm({ ...form, date: e.target.value })}
+            />
           </div>
           <Button type="submit" className="w-full bg-blue-900 hover:bg-blue-800">
             Salvar
