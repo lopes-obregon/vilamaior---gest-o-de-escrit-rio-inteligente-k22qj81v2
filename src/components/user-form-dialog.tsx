@@ -16,6 +16,7 @@ import { api } from '@/services/api'
 import { createTransaction } from '@/services/transactions'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { GroupCombobox } from '@/components/group-combobox'
 
 interface UserFormDialogProps {
   open: boolean
@@ -46,8 +47,10 @@ export function UserFormDialog({
     contract_status: 'ativo',
     is_active: true,
     classification: '',
+    grupo_id: '',
   })
   const [autoTask, setAutoTask] = useState(true)
+  const [hasGroup, setHasGroup] = useState(false)
   const [autoRevenue, setAutoRevenue] = useState(true)
 
   useEffect(() => {
@@ -66,7 +69,9 @@ export function UserFormDialog({
         contract_status: user.contract_status || 'ativo',
         is_active: user.is_active !== false,
         classification: user.classification || '',
+        grupo_id: user.grupo_id || '',
       })
+      setHasGroup(!!user.grupo_id)
     } else {
       setForm({
         name: '',
@@ -81,7 +86,9 @@ export function UserFormDialog({
         contract_status: 'ativo',
         is_active: true,
         classification: '',
+        grupo_id: '',
       })
+      setHasGroup(false)
     }
     setAutoTask(true)
     setAutoRevenue(true)
@@ -102,6 +109,7 @@ export function UserFormDialog({
         contract_status: form.contract_status,
         is_active: form.is_active,
         classification: form.classification || '',
+        grupo_id: hasGroup ? form.grupo_id : '',
       }
       if (form.phone) data.username = form.phone.replace(/\D/g, '')
       if (form.pass) {
@@ -259,6 +267,30 @@ export function UserFormDialog({
                     <SelectItem value="Outros">Outros</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="space-y-2 rounded-lg border border-slate-200 p-3 bg-slate-50">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="has-group"
+                    checked={hasGroup}
+                    onCheckedChange={(v) => {
+                      setHasGroup(v === true)
+                      if (!v) setForm({ ...form, grupo_id: '' })
+                    }}
+                  />
+                  <Label htmlFor="has-group" className="text-sm cursor-pointer">
+                    Pertence a um Grupo Econômico/Familiar?
+                  </Label>
+                </div>
+                {hasGroup && (
+                  <div>
+                    <Label className="text-sm">Nome do Grupo</Label>
+                    <GroupCombobox
+                      value={form.grupo_id}
+                      onChange={(v) => setForm({ ...form, grupo_id: v })}
+                    />
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

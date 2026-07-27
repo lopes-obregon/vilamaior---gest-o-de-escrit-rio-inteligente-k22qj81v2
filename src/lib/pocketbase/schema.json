@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-27T19:26:37.410Z",
+  "generatedAt": "2026-07-27T20:14:50.349Z",
   "collections": [
     {
       "name": "users",
@@ -107,11 +107,19 @@
             "Lucro Real",
             "Outros"
           ]
+        },
+        {
+          "name": "grupo_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "client_groups"
         }
       ],
       "indexes": [
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)",
-        "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''"
+        "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''",
+        "CREATE INDEX `idx_users_grupo_id` ON `users` (grupo_id)"
       ]
     },
     {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api } from '@/services/api'
+import pb from '@/lib/pocketbase/client'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
@@ -52,9 +52,10 @@ export default function Usuarios() {
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const load = () =>
-    api
-      .getUsers()
-      .then(setUsers)
+    pb
+      .collection('users')
+      .getFullList({ expand: 'grupo_id' })
+      .then((records: any[]) => setUsers(records))
       .catch(() => toast.error('Erro ao carregar usuários'))
 
   useEffect(() => {
@@ -105,6 +106,7 @@ export default function Usuarios() {
                   <TableHead>Telefone</TableHead>
                   <TableHead>CPF/CNPJ</TableHead>
                   <TableHead>Classificação</TableHead>
+                  <TableHead>Grupo</TableHead>
                   <TableHead>Descrição</TableHead>
                   <TableHead>Ações</TableHead>
                 </TableRow>
@@ -126,6 +128,9 @@ export default function Usuarios() {
                           {u.classification}
                         </span>
                       )}
+                    </TableCell>
+                    <TableCell className="text-slate-500">
+                      {u.expand?.grupo_id?.name || '-'}
                     </TableCell>
                     <TableCell className="text-slate-500 max-w-xs truncate">
                       {u.description || '-'}
