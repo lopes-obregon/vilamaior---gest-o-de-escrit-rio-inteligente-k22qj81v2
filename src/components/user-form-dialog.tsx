@@ -45,15 +45,17 @@ export function UserFormDialog({
     contract_billing_day: '5',
     contract_status: 'ativo',
     is_active: true,
+    classification: '',
   })
   const [autoTask, setAutoTask] = useState(true)
   const [autoRevenue, setAutoRevenue] = useState(true)
 
   useEffect(() => {
     if (user) {
+      const isPlaceholder = user.email && /^client_[0-9a-f-]+@placeholder\.com$/.test(user.email)
       setForm({
         name: user.name || '',
-        email: user.email || '',
+        email: isPlaceholder ? '' : user.email || '',
         phone: user.phone || '',
         pass: '',
         role: user.role || 'client',
@@ -63,6 +65,7 @@ export function UserFormDialog({
         contract_billing_day: String(user.contract_billing_day || '5'),
         contract_status: user.contract_status || 'ativo',
         is_active: user.is_active !== false,
+        classification: user.classification || '',
       })
     } else {
       setForm({
@@ -77,6 +80,7 @@ export function UserFormDialog({
         contract_billing_day: '5',
         contract_status: 'ativo',
         is_active: true,
+        classification: '',
       })
     }
     setAutoTask(true)
@@ -88,7 +92,7 @@ export function UserFormDialog({
     try {
       const data: Record<string, unknown> = {
         name: form.name,
-        email: form.email,
+        email: form.email || `client_${crypto.randomUUID()}@placeholder.com`,
         phone: form.phone,
         role: form.role,
         tax_id: form.tax_id,
@@ -97,6 +101,7 @@ export function UserFormDialog({
         contract_billing_day: Number(form.contract_billing_day) || 5,
         contract_status: form.contract_status,
         is_active: form.is_active,
+        classification: form.classification || '',
       }
       if (form.phone) data.username = form.phone.replace(/\D/g, '')
       if (form.pass) {
@@ -180,7 +185,6 @@ export function UserFormDialog({
               <Label>Email</Label>
               <Input
                 type="email"
-                required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
@@ -236,6 +240,25 @@ export function UserFormDialog({
                     onChange={(e) => setForm({ ...form, contract_value: e.target.value })}
                   />
                 </div>
+              </div>
+              <div>
+                <Label>Classificação</Label>
+                <Select
+                  value={form.classification}
+                  onValueChange={(v) => setForm({ ...form, classification: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="MEI">MEI</SelectItem>
+                    <SelectItem value="Produtor Rural">Produtor Rural</SelectItem>
+                    <SelectItem value="Simples Nacional">Simples Nacional</SelectItem>
+                    <SelectItem value="Lucro Presumido">Lucro Presumido</SelectItem>
+                    <SelectItem value="Lucro Real">Lucro Real</SelectItem>
+                    <SelectItem value="Outros">Outros</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

@@ -12,9 +12,13 @@ import {
 } from '@/components/ui/table'
 import { toast } from 'sonner'
 import { useRealtime } from '@/hooks/use-realtime'
+import { useAuth } from '@/hooks/use-auth'
 import { UserFormDialog } from '@/components/user-form-dialog'
+import { UserDeleteDialog } from '@/components/user-delete-dialog'
 import { WhatsAppButton } from '@/components/whatsapp-button'
-import { Pencil, Plus } from 'lucide-react'
+import { ClientGroupsSection } from '@/components/client-groups-section'
+import { TeamsSection } from '@/components/teams-section'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 
 const roleLabel: Record<string, string> = {
   admin: 'Administrador',
@@ -28,10 +32,24 @@ const roleColor: Record<string, string> = {
   client: 'bg-teal-100 text-teal-700',
 }
 
+const classColor: Record<string, string> = {
+  MEI: 'bg-amber-100 text-amber-700',
+  'Produtor Rural': 'bg-green-100 text-green-700',
+  'Simples Nacional': 'bg-blue-100 text-blue-700',
+  'Lucro Presumido': 'bg-indigo-100 text-indigo-700',
+  'Lucro Real': 'bg-purple-100 text-purple-700',
+  Outros: 'bg-slate-100 text-slate-700',
+}
+
+const isPlaceholderEmail = (email: string) => /^client_[0-9a-f-]+@placeholder\.com$/.test(email)
+
 export default function Usuarios() {
+  const { user: currentUser } = useAuth()
   const [users, setUsers] = useState<any[]>([])
   const [open, setOpen] = useState(false)
   const [editUser, setEditUser] = useState<any | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   const load = () =>
     api
@@ -55,6 +73,10 @@ export default function Usuarios() {
     setEditUser(u)
     setOpen(true)
   }
+  const openDelete = (u: any) => {
+    setDeleteTarget(u)
+    setDeleteOpen(true)
+  }
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -69,6 +91,8 @@ export default function Usuarios() {
         <TabsList>
           <TabsTrigger value="clients">Clientes ({clients.length})</TabsTrigger>
           <TabsTrigger value="team">Equipe ({team.length})</TabsTrigger>
+          <TabsTrigger value="groups">Grupos</TabsTrigger>
+          <TabsTrigger value="teams">Equipes</TabsTrigger>
         </TabsList>
 
         <TabsContent value="clients">
@@ -80,6 +104,7 @@ export default function Usuarios() {
                   <TableHead>Email</TableHead>
                   <TableHead>Telefone</TableHead>
                   <TableHead>CPF/CNPJ</TableHead>
+                  <TableHead>Classificação</TableHead>
                   <TableHead>Descrição</TableHead>
                   <TableHead>Ações</TableHead>
                 </TableRow>
@@ -88,9 +113,20 @@ export default function Usuarios() {
                 {clients.map((u) => (
                   <TableRow key={u.id} className="hover:bg-slate-50/50">
                     <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
-                    <TableCell className="text-slate-500">{u.email}</TableCell>
+                    <TableCell className="text-slate-500">
+                      {u.email && !isPlaceholderEmail(u.email) ? u.email : '-'}
+                    </TableCell>
                     <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
                     <TableCell className="text-slate-500">{u.tax_id || '-'}</TableCell>
+                    <TableCell>
+                      {u.classification && (
+                        <span
+                          className={`px-2 py-1 rounded text-xs font-semibold ${classColor[u.classification] || 'bg-slate-100'}`}
+                        >
+                          {u.classification}
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-slate-500 max-w-xs truncate">
                       {u.description || '-'}
                     </TableCell>
@@ -104,6 +140,14 @@ export default function Usuarios() {
                           className="h-8 w-8"
                         >
                           <Pencil size={14} className="text-slate-500" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openDelete(u)}
+                          className="h-8 w-8"
+                        >
+                          <Trash2 size={14} className="text-red-500" />
                         </Button>
                       </div>
                     </TableCell>
@@ -140,14 +184,24 @@ export default function Usuarios() {
                       </span>
                     </TableCell>
                     <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => openEdit(u)}
-                        className="h-8 w-8"
-                      >
-                        <Pencil size={14} className="text-slate-500" />
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEdit(u)}
+                          className="h-8 w-8"
+                        >
+                          <Pencil size={14} className="text-slate-500" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openDelete(u)}
+                          className="h-8 w-8"
+                        >
+                          <Trash2 size={14} className="text-red-500" />
+                        </Button>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -155,9 +209,30 @@ export default function Usuarios() {
             </Table>
           </div>
         </TabsContent>
+
+        <TabsContent value="groups">
+          <ClientGroupsSection />
+        </TabsContent>
+
+        <TabsContent value="teams">
+          <TeamsSection />
+        </TabsContent>
       </Tabs>
 
-      <UserFormDialog open={open} onOpenChange={setOpen} user={editUser} onSaved={load} />
+      <UserFormDialog
+        open={open}
+        onOpenChange={setOpen}
+        user={editUser}
+        currentUserId={currentUser?.id}
+        onSaved={load}
+      />
+      <UserDeleteDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        user={deleteTarget}
+        onDeleted={load}
+        checkSafety={deleteTarget?.role === 'client'}
+      />
     </div>
   )
 }
