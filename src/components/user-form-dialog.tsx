@@ -115,6 +115,10 @@ export function UserFormDialog({
       if (form.pass) {
         data.password = form.pass
         data.passwordConfirm = form.pass
+      } else if (!isEdit) {
+        const randomPass = crypto.randomUUID()
+        data.password = randomPass
+        data.passwordConfirm = randomPass
       }
 
       let savedUser: any
@@ -122,10 +126,6 @@ export function UserFormDialog({
         savedUser = await api.updateUser(user.id, data)
         toast.success('Usuário atualizado')
       } else {
-        if (!form.pass) {
-          toast.error('Senha é obrigatória')
-          return
-        }
         savedUser = await api.createUser(data)
         toast.success('Usuário criado')
 
@@ -207,10 +207,14 @@ export function UserFormDialog({
             </div>
           </div>
           <div>
-            <Label>Senha {isEdit && '(deixe em branco para manter)'}</Label>
+            <Label>
+              Senha{' '}
+              {isEdit
+                ? '(deixe em branco para manter)'
+                : '(opcional — gerada automaticamente se vazio)'}
+            </Label>
             <Input
               type="password"
-              required={!isEdit}
               value={form.pass}
               onChange={(e) => setForm({ ...form, pass: e.target.value })}
             />
