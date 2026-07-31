@@ -42,6 +42,10 @@ const emptyForm: TransactionFormData = {
   frequency: 'mensal',
 }
 
+function getTodayDate(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
 export function TransactionFormDialog({
   open,
   onOpenChange,
@@ -71,8 +75,9 @@ export function TransactionFormDialog({
     } else {
       setForm({
         ...emptyForm,
-        date: new Date().toISOString().slice(0, 10),
+        date: getTodayDate(),
         category_group: defaultCategoryGroup,
+        account_type: 'pj',
       })
     }
   }, [transaction, open, defaultCategoryGroup])
@@ -87,7 +92,7 @@ export function TransactionFormDialog({
         date: form.date,
         category: form.category,
         category_group: form.category_group,
-        account_type: form.category_group === 'banking' ? form.account_type : undefined,
+        account_type: form.account_type || 'pj',
         frequency: form.category_group === 'fixed_expense' ? form.frequency : undefined,
       }
       if (isEdit && transaction) {
@@ -172,23 +177,21 @@ export function TransactionFormDialog({
               </Select>
             </div>
           </div>
-          {form.category_group === 'banking' && (
-            <div>
-              <Label>Tipo de Conta</Label>
-              <Select
-                value={form.account_type || 'pj'}
-                onValueChange={(v) => setForm({ ...form, account_type: v as AccountType })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pessoal">Pessoal</SelectItem>
-                  <SelectItem value="pj">PJ (Empresa)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
+          <div>
+            <Label>Tipo de Conta</Label>
+            <Select
+              value={form.account_type || 'pj'}
+              onValueChange={(v) => setForm({ ...form, account_type: v as AccountType })}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pessoal">Pessoal</SelectItem>
+                <SelectItem value="pj">PJ (Empresa)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           {form.category_group === 'fixed_expense' && (
             <div>
               <Label>Frequência</Label>
