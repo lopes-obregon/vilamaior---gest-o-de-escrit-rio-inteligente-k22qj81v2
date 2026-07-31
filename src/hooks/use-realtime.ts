@@ -3,38 +3,16 @@ import type { RecordModel, RecordSubscription } from 'pocketbase'
 
 import pb from '@/lib/pocketbase/client'
 
-function waitForConnection(): Promise<void> {
-  return new Promise((resolve) => {
-    if (pb.realtime.clientId) {
-      resolve()
-      return
-    }
-
-    try {
-      const result = pb.realtime.connect()
-      if (result && typeof (result as unknown as Promise<void>).then === 'function') {
-        ;(result as Promise<void>).then(() => resolve()).catch(() => resolve())
-        return
-      }
-    } catch {
-      // connect() threw — resolve anyway, subscribe will handle the error
-    }
-
-    let attempts = 0
-    const maxAttempts = 25
-    const interval = setInterval(() => {
-      attempts++
-      if (pb.realtime.clientId) {
-        clearInterval(interval)
-        resolve()
-      } else if (attempts >= maxAttempts) {
-        clearInterval(interval)
-        resolve()
-      }
-    }, 200)
-  })
-}
-
+/**
+ * Hook for real-time subscriptions to a PocketBase collection.
+ * ALWAYS use this hook instead of subscribing inline.
+ * Uses the per-listener UnsubscribeFunc so multiple components
+ * can safely subscribe to the same collection without conflicts.
+ *
+ * Generic over the record type: pass your collection's interface as
+ * `useRealtime<MyRecord>(...)` to get a typed subscription payload
+ * instead of `unknown`.
+ */
 export function useRealtime<TRecord extends RecordModel = RecordModel>(
   collectionName: string,
   callback: (data: RecordSubscription<TRecord>) => void,
@@ -48,68 +26,22 @@ export function useRealtime<TRecord extends RecordModel = RecordModel>(
 
     let unsubscribeFn: (() => Promise<void>) | undefined
     let cancelled = false
-    let retryTimeout: ReturnType<typeof setTimeout> | undefined
-    let retryCount = 0
-    let reconnectCheck: ReturnType<typeof setInterval> | undefined
-    let lastClientId = ''
 
-    const attemptSubscribe = async () => {
-      if (cancelled) return
-
-      try {
-        await waitForConnection()
-        if (cancelled) return
-
-        if (unsubscribeFn) {
-          try {
-            await unsubscribeFn()
-          } catch {
-            /* intentionally ignored */
-          }
-          unsubscribeFn = undefined
-        }
-
-        const fn = await pb.collection<TRecord>(collectionName).subscribe('*', (e) => {
-          callbackRef.current(e)
-        })
-
+    pb.collection<TRecord>(collectionName)
+      .subscribe('*', (e) => {
+        callbackRef.current(e)
+      })
+      .then((fn) => {
         if (cancelled) {
-          try {
-            await fn()
-          } catch {
-            /* intentionally ignored */
-          }
+          fn().catch(() => {})
         } else {
           unsubscribeFn = fn
-          lastClientId = pb.realtime.clientId
-          retryCount = 0
         }
-      } catch {
-        if (cancelled) return
-        const delay = Math.min(1000 * Math.pow(2, retryCount), 8000)
-        retryCount++
-        retryTimeout = setTimeout(attemptSubscribe, delay)
-      }
-    }
-
-    attemptSubscribe()
-
-    reconnectCheck = setInterval(() => {
-      if (cancelled) return
-      const currentId = pb.realtime.clientId
-      if (lastClientId && currentId && lastClientId !== currentId) {
-        lastClientId = currentId
-        retryCount = 0
-        attemptSubscribe()
-      } else if (lastClientId && !currentId) {
-        lastClientId = ''
-      }
-    }, 3000)
+      })
+      .catch(() => {})
 
     return () => {
       cancelled = true
-      if (retryTimeout) clearTimeout(retryTimeout)
-      if (reconnectCheck) clearInterval(reconnectCheck)
       if (unsubscribeFn) {
         unsubscribeFn().catch(() => {})
       }

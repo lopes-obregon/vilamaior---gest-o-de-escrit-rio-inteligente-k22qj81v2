@@ -76,11 +76,10 @@ export default function Financeiro() {
             onReload={load}
           />
         </TabsContent>
+        <TabsContent value="faturas" className="mt-4">
+          <InvoicesSection onReload={load} />
+        </TabsContent>
       </Tabs>
-
-      <TabsContent value="faturas" className="mt-4">
-        <InvoicesSection onReload={load} />
-      </TabsContent>
 
       <CapitalTransferDialog
         open={transferOpen}
