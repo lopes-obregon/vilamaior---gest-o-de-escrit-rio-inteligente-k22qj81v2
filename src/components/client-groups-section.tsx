@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Plus, Trash2, UserMinus, Users } from 'lucide-react'
+import { Plus, Trash2, UserMinus, Users, Crown } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRealtime } from '@/hooks/use-realtime'
 import {
@@ -22,6 +22,7 @@ import {
   getGroupMembersForAll,
   addGroupMember,
   removeGroupMember,
+  setFinancialResponsible,
   type ClientGroup,
   type GroupMember,
 } from '@/services/client-groups'
@@ -104,6 +105,16 @@ export function ClientGroupsSection() {
     }
   }
 
+  const handleSetResponsible = async (id: string) => {
+    try {
+      await setFinancialResponsible(id)
+      toast.success('Responsável financeiro definido')
+      load()
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -139,9 +150,20 @@ export function ClientGroupsSection() {
                     {gm.map((m) => (
                       <span
                         key={m.id}
-                        className="inline-flex items-center gap-1 bg-slate-100 rounded px-2 py-1 text-xs"
+                        className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs ${m.is_responsavel_financeiro ? 'bg-amber-100 text-amber-800 font-semibold' : 'bg-slate-100'}`}
                       >
                         {m.expand?.client_id?.name || 'Cliente'}
+                        {m.is_responsavel_financeiro ? (
+                          <Crown size={12} className="text-amber-600" />
+                        ) : (
+                          <button
+                            onClick={() => handleSetResponsible(m.id)}
+                            className="text-slate-400 hover:text-amber-500"
+                            title="Definir como Responsável Financeiro"
+                          >
+                            <Crown size={12} />
+                          </button>
+                        )}
                         <button
                           onClick={() => handleRemove(m.id)}
                           className="text-red-500 hover:text-red-700"

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-07-28T18:34:12.621Z",
+  "generatedAt": "2026-07-31T20:19:56.743Z",
   "collections": [
     {
       "name": "users",
@@ -724,6 +724,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "is_responsavel_financeiro",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -814,6 +820,103 @@
       "indexes": [
         "CREATE INDEX idx_team_members_team ON team_members (team_id)",
         "CREATE INDEX idx_team_members_user ON team_members (user_id)"
+      ]
+    },
+    {
+      "name": "invoices",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != ''",
+        "view": "@request.auth.id != ''",
+        "create": "@request.auth.id != '' && @request.auth.role != 'client'",
+        "update": "@request.auth.id != '' && @request.auth.role != 'client'",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "invoice_number",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "client_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "group_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "client_groups"
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "due_date",
+          "type": "date",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["pendente", "pago", "cancelado"]
+        },
+        {
+          "name": "items",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "paid_date",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "transaction_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "transactions"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_invoices_client ON invoices (client_id)",
+        "CREATE INDEX idx_invoices_status ON invoices (status)",
+        "CREATE INDEX idx_invoices_group ON invoices (group_id)"
       ]
     }
   ]

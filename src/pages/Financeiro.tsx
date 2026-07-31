@@ -10,13 +10,16 @@ import { FixedExpenses } from '@/components/finance/fixed-expenses'
 import { ContractRevenues } from '@/components/finance/contract-revenues'
 import { FinancialDashboard } from '@/components/finance/financial-dashboard'
 import { Button } from '@/components/ui/button'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, ArrowLeftRight } from 'lucide-react'
+import { InvoicesSection } from '@/components/finance/invoices-section'
+import { CapitalTransferDialog } from '@/components/finance/capital-transfer-dialog'
 
 export default function Financeiro() {
   const { user } = useAuth()
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [users, setUsers] = useState<any[]>([])
   const [resetOpen, setResetOpen] = useState(false)
+  const [transferOpen, setTransferOpen] = useState(false)
 
   const load = () => {
     getTransactions().then(setTransactions)
@@ -34,13 +37,18 @@ export default function Financeiro() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold text-slate-800">Financeiro</h1>
-        <Button
-          variant="outline"
-          className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
-          onClick={() => setResetOpen(true)}
-        >
-          <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setTransferOpen(true)}>
+            <ArrowLeftRight className="w-4 h-4 mr-1" /> Transferência PF/PJ
+          </Button>
+          <Button
+            variant="outline"
+            className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+            onClick={() => setResetOpen(true)}
+          >
+            <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
+          </Button>
+        </div>
       </div>
 
       <Tabs defaultValue="dashboard">
@@ -49,6 +57,7 @@ export default function Financeiro() {
           <TabsTrigger value="movimentacoes">Movimentações</TabsTrigger>
           <TabsTrigger value="contas-fixas">Contas Fixas</TabsTrigger>
           <TabsTrigger value="contratos">Contratos e Receitas</TabsTrigger>
+          <TabsTrigger value="faturas">Faturas</TabsTrigger>
         </TabsList>
         <TabsContent value="dashboard" className="mt-4">
           <FinancialDashboard transactions={transactions} users={users} />
@@ -69,6 +78,15 @@ export default function Financeiro() {
         </TabsContent>
       </Tabs>
 
+      <TabsContent value="faturas" className="mt-4">
+        <InvoicesSection onReload={load} />
+      </TabsContent>
+
+      <CapitalTransferDialog
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        onTransferred={load}
+      />
       <ResetDataDialog open={resetOpen} onOpenChange={setResetOpen} onReset={load} />
     </div>
   )

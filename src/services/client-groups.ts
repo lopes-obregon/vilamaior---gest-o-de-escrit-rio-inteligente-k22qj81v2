@@ -12,6 +12,7 @@ export interface GroupMember {
   id: string
   group_id: string
   client_id: string
+  is_responsavel_financeiro?: boolean
   expand?: { client_id?: { id: string; name: string; email: string } }
   created: string
   updated: string
@@ -43,3 +44,6 @@ export const addGroupMember = (groupId: string, clientId: string) =>
   pb.collection('group_members').create({ group_id: groupId, client_id: clientId })
 
 export const removeGroupMember = (id: string) => pb.collection('group_members').delete(id)
+
+export const setFinancialResponsible = (groupMemberId: string) =>
+  pb.collection('group_members').update(groupMemberId, { is_responsavel_financeiro: true })
