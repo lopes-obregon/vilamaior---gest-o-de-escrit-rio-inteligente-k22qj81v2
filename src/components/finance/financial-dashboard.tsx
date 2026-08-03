@@ -14,9 +14,11 @@ interface Props {
 export function FinancialDashboard({ transactions, users }: Props) {
   const [context, setContext] = useState<'pj' | 'pf'>('pj')
 
+  const accountType = context === 'pj' ? 'pj' : 'pessoal'
+
   const totals = useMemo(() => {
     const now = new Date().toISOString().slice(0, 7)
-    const ctxTx = transactions.filter((t) => t.account_type === context)
+    const ctxTx = transactions.filter((t) => t.account_type === accountType)
     const monthTx = ctxTx.filter((t) => t.date.startsWith(now))
     const entradas = monthTx.filter((t) => t.type === 'entrada').reduce((s, t) => s + t.amount, 0)
     const saidas = monthTx.filter((t) => t.type === 'saida').reduce((s, t) => s + t.amount, 0)
@@ -39,7 +41,7 @@ export function FinancialDashboard({ transactions, users }: Props) {
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
-  const ctxTx = transactions.filter((t) => t.account_type === context)
+  const ctxTx = transactions.filter((t) => t.account_type === accountType)
 
   const cards = [
     {
