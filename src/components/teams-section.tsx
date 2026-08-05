@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -25,13 +25,16 @@ import {
   type Team,
   type TeamMember,
 } from '@/services/teams'
-import { api } from '@/services/api'
+import { withRetry } from '@/lib/pocketbase/retry'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 
-export function TeamsSection() {
+export function TeamsSection({ users }: { users?: any[] }) {
   const [teams, setTeams] = useState<Team[]>([])
   const [members, setMembers] = useState<TeamMember[]>([])
-  const [staff, setStaff] = useState<any[]>([])
+  const staff = useMemo(
+    () => (users || []).filter((u: any) => u.role === 'admin' || u.role === 'employee'),
+    [users],
+  )
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
@@ -39,10 +42,12 @@ export function TeamsSection() {
 
   const load = async () => {
     try {
-      const [t, m, u] = await Promise.all([getTeams(), getTeamMembersForAll(), api.getUsers()])
+      const [t, m] = await Promise.all([
+        withRetry(() => getTeams()),
+        withRetry(() => getTeamMembersForAll()),
+      ])
       setTeams(t)
       setMembers(m)
-      setStaff(u.filter((usr: any) => usr.role === 'admin' || usr.role === 'employee'))
     } catch {
       toast.error('Erro ao carregar equipes')
     }

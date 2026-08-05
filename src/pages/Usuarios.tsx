@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import pb from '@/lib/pocketbase/client'
+import { useEffect, useState, useRef, useCallback } from 'react'
+import { getUsers } from '@/services/users'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
@@ -51,17 +51,22 @@ export default function Usuarios() {
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
-  const load = () =>
-    pb
-      .collection('users')
-      .getFullList({ expand: 'grupo_id' })
+  const load = useCallback(() => {
+    getUsers({ expand: 'grupo_id', forceRefresh: true })
       .then((records: any[]) => setUsers(records))
       .catch(() => toast.error('Erro ao carregar usuários'))
+  }, [])
 
   useEffect(() => {
     load()
-  }, [])
-  useRealtime('users', load)
+  }, [load])
+
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const debouncedReload = useCallback(() => {
+    if (reloadTimer.current) clearTimeout(reloadTimer.current)
+    reloadTimer.current = setTimeout(() => load(), 300)
+  }, [load])
+  useRealtime('users', debouncedReload)
 
   const team = users.filter((u) => u.role === 'admin' || u.role === 'employee')
   const clients = users.filter((u) => u.role === 'client')
@@ -220,7 +225,7 @@ export default function Usuarios() {
         </TabsContent>
 
         <TabsContent value="teams">
-          <TeamsSection />
+          <TeamsSection users={users} />
         </TabsContent>
       </Tabs>
 
