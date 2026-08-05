@@ -99,7 +99,6 @@ export function UserFormDialog({
     try {
       const data: Record<string, unknown> = {
         name: form.name,
-        email: form.email || `client_${crypto.randomUUID()}@placeholder.com`,
         phone: form.phone,
         role: form.role,
         tax_id: form.tax_id,
@@ -110,6 +109,13 @@ export function UserFormDialog({
         is_active: form.is_active,
         classification: form.classification || '',
         grupo_id: hasGroup ? form.grupo_id : '',
+      }
+      if (isEdit) {
+        if (form.email) {
+          data.email = form.email
+        }
+      } else {
+        data.email = form.email || `client_${crypto.randomUUID()}@placeholder.com`
       }
       if (form.phone) data.username = form.phone.replace(/\D/g, '')
       if (form.pass) {
