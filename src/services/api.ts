@@ -1,5 +1,5 @@
 import pb from '@/lib/pocketbase/client'
-import { withRetry } from '@/lib/pocketbase/retry'
+import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 
 export const api = {
   getAppointments: () =>
@@ -26,7 +26,10 @@ export const api = {
   createKB: (data: any) => pb.collection('knowledge_base').create(data),
   deleteKB: (id: string) => pb.collection('knowledge_base').delete(id),
 
-  getUsers: () => withRetry(() => pb.collection('users').getFullList({ sort: 'name' })),
+  getUsers: () =>
+    dedupeRequest('users:fullList', () =>
+      withRetry(() => pb.collection('users').getFullList({ sort: 'name' })),
+    ),
   createUser: (data: any) => pb.collection('users').create(data),
   updateUser: (id: string, data: any) => pb.collection('users').update(id, data),
   deleteUser: (id: string) => pb.collection('users').delete(id),

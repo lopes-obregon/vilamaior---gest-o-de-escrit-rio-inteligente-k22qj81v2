@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { generateSourceHash } from '@/lib/source-hash'
+import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 
 export type CategoryGroup = 'banking' | 'fixed_expense' | 'contract_revenue'
 export type AccountType = 'pessoal' | 'pj'
@@ -36,10 +37,14 @@ export interface TransactionFormData {
 }
 
 export const getTransactions = () =>
-  pb.collection('transactions').getFullList<Transaction>({
-    sort: '-date',
-    expand: 'created_by',
-  })
+  dedupeRequest('transactions:fullList', () =>
+    withRetry(() =>
+      pb.collection('transactions').getFullList<Transaction>({
+        sort: '-date',
+        expand: 'created_by',
+      }),
+    ),
+  )
 
 export const createTransaction = (data: TransactionFormData) =>
   pb.collection('transactions').create<Transaction>(data)

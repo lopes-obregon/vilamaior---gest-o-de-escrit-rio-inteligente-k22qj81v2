@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 
 export interface InvoiceItem {
   client_id: string
@@ -28,10 +29,14 @@ export interface Invoice {
 }
 
 export const getInvoices = () =>
-  pb.collection('invoices').getFullList<Invoice>({
-    sort: '-created',
-    expand: 'client_id,group_id,transaction_id',
-  })
+  dedupeRequest('invoices:fullList', () =>
+    withRetry(() =>
+      pb.collection('invoices').getFullList<Invoice>({
+        sort: '-created',
+        expand: 'client_id,group_id,transaction_id',
+      }),
+    ),
+  )
 
 export const payInvoice = (id: string) =>
   pb.send(`/backend/v1/billing/invoices/${id}/pay`, { method: 'POST' })

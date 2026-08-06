@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
 import { getTransactions, type Transaction } from '@/services/transactions'
@@ -20,18 +20,38 @@ export default function Financeiro() {
   const [users, setUsers] = useState<any[]>([])
   const [resetOpen, setResetOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
 
-  const load = () => {
-    getTransactions().then(setTransactions)
-    api.getUsers().then(setUsers)
-  }
+  const loadTransactions = useCallback(() => {
+    getTransactions()
+      .then(setTransactions)
+      .catch(() => {})
+  }, [])
+
+  const loadUsers = useCallback(() => {
+    api
+      .getUsers()
+      .then(setUsers)
+      .catch(() => {})
+  }, [])
+
+  const load = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      loadTransactions()
+      loadUsers()
+    }, 300)
+  }, [loadTransactions, loadUsers])
 
   useEffect(() => {
     load()
-  }, [])
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [load])
 
-  useRealtime('transactions', load)
-  useRealtime('users', load)
+  useRealtime('transactions', loadTransactions)
+  useRealtime('users', loadUsers)
 
   return (
     <div className="space-y-6 animate-fade-in">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -39,15 +39,23 @@ export function InvoicesSection({ onReload }: Props) {
   const [paying, setPaying] = useState<string | null>(null)
   const [detailInv, setDetailInv] = useState<Invoice | null>(null)
 
-  const load = () => {
-    getInvoices()
-      .then(setInvoices)
-      .catch(() => toast.error('Erro ao carregar faturas'))
-  }
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
+
+  const load = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      getInvoices()
+        .then(setInvoices)
+        .catch(() => toast.error('Erro ao carregar faturas'))
+    }, 300)
+  }, [])
 
   useEffect(() => {
     load()
-  }, [])
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [load])
   useRealtime('invoices', load)
 
   const handleGenerate = async () => {
