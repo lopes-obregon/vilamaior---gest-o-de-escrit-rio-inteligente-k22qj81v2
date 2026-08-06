@@ -50,7 +50,11 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
     let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
 
     while (d <= endMonth) {
-      const yearMonth = d.toISOString().slice(0, 7)
+      // Correção 1: Montagem manual do YYYY-MM para evitar bugs de conversão UTC do toISOString()
+      const yyyy = d.getFullYear()
+      const mm = String(d.getMonth() + 1).padStart(2, '0')
+      const yearMonth = `${yyyy}-${mm}`
+
       const fixedTotal = transactions
         .filter(
           (t) =>
@@ -59,21 +63,29 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
             t.date.startsWith(yearMonth),
         )
         .reduce((s, t) => s + t.amount, 0)
+
+      // Correção 2: Pega todas as saídas reais (excluindo as puramente previstas/fixas)
+      // para garantir que lançamentos do CSV sem tag 'banking' apareçam
       const bankingTotal = transactions
         .filter(
           (t) =>
-            t.category_group === 'banking' && t.type === 'saida' && t.date.startsWith(yearMonth),
+            t.category_group !== 'fixed_expense' && // Conta o que não é previsão
+            t.type === 'saida' &&
+            t.date.startsWith(yearMonth),
         )
         .reduce((s, t) => s + t.amount, 0)
+
       const allSaidaTotal = transactions
         .filter((t) => t.type === 'saida' && t.date.startsWith(yearMonth))
         .reduce((s, t) => s + t.amount, 0)
+
       months.push({
         month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
         previsto: fixedTotal,
         realizado: bankingTotal,
         pessoal: allSaidaTotal,
       })
+
       d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
     }
     return months
