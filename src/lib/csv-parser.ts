@@ -72,8 +72,19 @@ const FIELD_MAP: Record<string, string> = {
   'histórico/descrição': 'description',
   'historico/descricao': 'description',
   documento: 'documento',
+  'nº documento': 'documento',
+  'n. documento': 'documento',
+  'no documento': 'documento',
   lancamento: 'description',
   lançamento: 'description',
+  detalhes: 'detalhes',
+  detalhe: 'detalhes',
+  details: 'detalhes',
+  'tipo lançamento': 'type',
+  'tipo lancamento': 'type',
+  'tipo lancto': 'type',
+  'tipo de lançamento': 'type',
+  'tipo de lancamento': 'type',
   amount: 'amount',
   valor: 'amount',
   type: 'type',
@@ -101,6 +112,9 @@ function detectFormat(headers: string[]): string {
   }
   if (lower.some((h) => h.includes('histórico')) || lower.some((h) => h.includes('historico'))) {
     return 'banco_do_brasil'
+  }
+  if ((lower.includes('lançamento') || lower.includes('lancamento')) && lower.includes('valor')) {
+    return 'generic_brazilian'
   }
   if (lower.includes('data') && lower.includes('valor')) {
     return 'generic_brazilian'
@@ -183,8 +197,12 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
       rowStr.includes('amount') ||
       rowStr.includes('descrição') ||
       rowStr.includes('description') ||
+      rowStr.includes('detalhes') ||
       rowStr.includes('histórico') ||
-      rowStr.includes('historico')
+      rowStr.includes('historico') ||
+      rowStr.includes('lançamento') ||
+      rowStr.includes('lancamento') ||
+      rowStr.includes('tipo lançamento')
     ) {
       headerIdx = i
       break
@@ -204,6 +222,12 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
     rawRow.forEach((val, idx) => {
       if (headers[idx]) data[headers[idx]] = val.trim()
     })
+
+    if (data.detalhes) {
+      const parts = [data.description, data.detalhes].filter((p) => p && p.trim())
+      data.description = parts.join(' — ')
+      delete data.detalhes
+    }
 
     const errors: string[] = []
 
@@ -229,9 +253,10 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
         t === 'entrada' ||
         t === 'entradas' ||
         t === 'c' ||
-        t === 'crédito' ||
         t === 'credito' ||
-        t === 'receita'
+        t === 'crédito' ||
+        t === 'receita' ||
+        t === 'credit'
       ) {
         data.type = 'entrada'
       } else if (
@@ -240,8 +265,9 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
         t === 'saidas' ||
         t === 'saídas' ||
         t === 'd' ||
-        t === 'débito' ||
         t === 'debito' ||
+        t === 'débito' ||
+        t === 'debit' ||
         t === 'despesa'
       ) {
         data.type = 'saida'
