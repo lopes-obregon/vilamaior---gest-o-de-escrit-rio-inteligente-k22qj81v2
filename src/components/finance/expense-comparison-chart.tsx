@@ -16,11 +16,32 @@ const chartConfig = {
 export function ExpenseComparisonChart({ transactions }: Props) {
   const data = useMemo(() => {
     const now = new Date()
-    const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun']
-    const months: Array<{ month: string; previsto: number; realizado: number }> = []
+    const monthNames = [
+      'Jan',
+      'Fev',
+      'Mar',
+      'Abr',
+      'Mai',
+      'Jun',
+      'Jul',
+      'Ago',
+      'Set',
+      'Out',
+      'Nov',
+      'Dez',
+    ]
 
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    const dates = transactions.map((t) => new Date(t.date + 'T00:00:00'))
+    const earliest =
+      dates.length > 0
+        ? new Date(Math.min(...dates.map((d) => d.getTime())))
+        : new Date(now.getFullYear(), now.getMonth() - 5, 1)
+
+    const months: Array<{ month: string; previsto: number; realizado: number }> = []
+    const endMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+    let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
+
+    while (d <= endMonth) {
       const yearMonth = d.toISOString().slice(0, 7)
       const fixedTotal = transactions
         .filter(
@@ -36,7 +57,12 @@ export function ExpenseComparisonChart({ transactions }: Props) {
             t.category_group === 'banking' && t.type === 'saida' && t.date.startsWith(yearMonth),
         )
         .reduce((s, t) => s + t.amount, 0)
-      months.push({ month: monthNames[5 - i], previsto: fixedTotal, realizado: bankingTotal })
+      months.push({
+        month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
+        previsto: fixedTotal,
+        realizado: bankingTotal,
+      })
+      d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
     }
     return months
   }, [transactions])
@@ -52,7 +78,9 @@ export function ExpenseComparisonChart({ transactions }: Props) {
     <Card className="shadow-sm border border-slate-200">
       <CardHeader>
         <CardTitle>Despesas: Previsto vs Realizado</CardTitle>
-        <CardDescription>Contas fixas vs movimentações bancárias (últimos 6 meses)</CardDescription>
+        <CardDescription>
+          Contas fixas vs movimentações bancárias (histórico completo)
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig} className="h-[300px] w-full">

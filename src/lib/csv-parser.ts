@@ -12,7 +12,15 @@ export interface ParsedCSVResult {
   detectedFormat: string
 }
 
+function detectDelimiter(text: string): string {
+  const firstLine = text.split('\n')[0] || ''
+  const semicolonCount = (firstLine.match(/;/g) || []).length
+  const commaCount = (firstLine.match(/,/g) || []).length
+  return semicolonCount > commaCount ? ';' : ','
+}
+
 function parseCSVText(text: string): string[][] {
+  const delimiter = detectDelimiter(text)
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
@@ -34,10 +42,7 @@ function parseCSVText(text: string): string[][] {
     } else {
       if (ch === '"') {
         inQuotes = true
-      } else if (ch === ',') {
-        row.push(field)
-        field = ''
-      } else if (ch === ';') {
+      } else if (ch === delimiter) {
         row.push(field)
         field = ''
       } else if (ch === '\n' || ch === '\r') {
@@ -66,6 +71,7 @@ const FIELD_MAP: Record<string, string> = {
   histórico: 'description',
   'histórico/descrição': 'description',
   'historico/descricao': 'description',
+  documento: 'documento',
   lancamento: 'description',
   lançamento: 'description',
   amount: 'amount',

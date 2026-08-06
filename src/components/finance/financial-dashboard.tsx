@@ -115,7 +115,7 @@ export function FinancialDashboard({ transactions, users }: Props) {
 
       {context === 'pj' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <RevenueForecastChart users={users} />
+          <RevenueForecastChart users={users} transactions={ctxTx} />
           <ExpenseComparisonChart transactions={ctxTx} />
         </div>
       )}
