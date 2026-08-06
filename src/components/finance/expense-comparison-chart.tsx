@@ -6,39 +6,47 @@ import { type Transaction } from '@/services/transactions'
 
 interface Props {
   transactions: Transaction[]
+  accountType?: 'pj' | 'pessoal'
 }
 
 const chartConfig = {
   previsto: { label: 'Contas Fixas (Previsto)', color: 'hsl(var(--chart-2))' },
   realizado: { label: 'Movimentações (Realizado)', color: 'hsl(var(--chart-3))' },
+  pessoal: { label: 'Despesas Pessoais', color: 'hsl(var(--chart-5))' },
 }
 
-export function ExpenseComparisonChart({ transactions }: Props) {
+const monthNames = [
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez',
+]
+
+function buildMonthRange(transactions: Transaction[], now: Date) {
+  const dates = transactions.map((t) => new Date(t.date + 'T00:00:00'))
+  const earliest =
+    dates.length > 0
+      ? new Date(Math.min(...dates.map((d) => d.getTime())))
+      : new Date(now.getFullYear(), now.getMonth() - 5, 1)
+  return { earliest, endMonth: new Date(now.getFullYear(), now.getMonth(), 1) }
+}
+
+export function ExpenseComparisonChart({ transactions, accountType }: Props) {
+  const isPersonal = accountType === 'pessoal'
+
   const data = useMemo(() => {
     const now = new Date()
-    const monthNames = [
-      'Jan',
-      'Fev',
-      'Mar',
-      'Abr',
-      'Mai',
-      'Jun',
-      'Jul',
-      'Ago',
-      'Set',
-      'Out',
-      'Nov',
-      'Dez',
-    ]
-
-    const dates = transactions.map((t) => new Date(t.date + 'T00:00:00'))
-    const earliest =
-      dates.length > 0
-        ? new Date(Math.min(...dates.map((d) => d.getTime())))
-        : new Date(now.getFullYear(), now.getMonth() - 5, 1)
-
-    const months: Array<{ month: string; previsto: number; realizado: number }> = []
-    const endMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+    const { earliest, endMonth } = buildMonthRange(transactions, now)
+    const months: Array<{ month: string; previsto: number; realizado: number; pessoal: number }> =
+      []
     let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
 
     while (d <= endMonth) {
@@ -57,10 +65,14 @@ export function ExpenseComparisonChart({ transactions }: Props) {
             t.category_group === 'banking' && t.type === 'saida' && t.date.startsWith(yearMonth),
         )
         .reduce((s, t) => s + t.amount, 0)
+      const allSaidaTotal = transactions
+        .filter((t) => t.type === 'saida' && t.date.startsWith(yearMonth))
+        .reduce((s, t) => s + t.amount, 0)
       months.push({
         month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
         previsto: fixedTotal,
         realizado: bankingTotal,
+        pessoal: allSaidaTotal,
       })
       d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
     }
@@ -77,9 +89,15 @@ export function ExpenseComparisonChart({ transactions }: Props) {
   return (
     <Card className="shadow-sm border border-slate-200">
       <CardHeader>
-        <CardTitle>Despesas: Previsto vs Realizado</CardTitle>
+        <CardTitle>
+          {isPersonal
+            ? 'Despesas Pessoais (Histórico Completo)'
+            : 'Despesas: Previsto vs Realizado'}
+        </CardTitle>
         <CardDescription>
-          Contas fixas vs movimentações bancárias (histórico completo)
+          {isPersonal
+            ? 'Todas as despesas pessoais por mês (histórico completo)'
+            : 'Contas fixas vs movimentações bancárias (histórico completo)'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -95,8 +113,14 @@ export function ExpenseComparisonChart({ transactions }: Props) {
             />
             <ChartTooltip content={<ChartTooltipContent />} formatter={(v: number) => fmt(v)} />
             <Legend />
-            <Bar dataKey="previsto" fill="var(--color-previsto)" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="realizado" fill="var(--color-realizado)" radius={[4, 4, 0, 0]} />
+            {isPersonal ? (
+              <Bar dataKey="pessoal" fill="var(--color-pessoal)" radius={[4, 4, 0, 0]} />
+            ) : (
+              <>
+                <Bar dataKey="previsto" fill="var(--color-previsto)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="realizado" fill="var(--color-realizado)" radius={[4, 4, 0, 0]} />
+              </>
+            )}
           </BarChart>
         </ChartContainer>
       </CardContent>

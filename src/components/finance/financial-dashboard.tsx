@@ -116,16 +116,10 @@ export function FinancialDashboard({ transactions, users }: Props) {
       {context === 'pj' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <RevenueForecastChart users={users} transactions={ctxTx} />
-          <ExpenseComparisonChart transactions={ctxTx} />
+          <ExpenseComparisonChart transactions={ctxTx} accountType="pj" />
         </div>
       )}
-      {context === 'pf' && (
-        <Card className="shadow-sm border border-slate-200">
-          <CardContent className="p-6">
-            <ExpenseComparisonChart transactions={ctxTx} />
-          </CardContent>
-        </Card>
-      )}
+      {context === 'pf' && <ExpenseComparisonChart transactions={ctxTx} accountType="pessoal" />}
 
       {context === 'pj' && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
