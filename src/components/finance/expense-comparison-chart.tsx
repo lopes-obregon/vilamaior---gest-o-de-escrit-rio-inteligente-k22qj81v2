@@ -30,12 +30,55 @@ const monthNames = [
   'Dez',
 ]
 
+// 1. Helper para extrair "YYYY-MM" tanto de "YYYY-MM-DD" quanto de "DD/MM/YYYY"
+function getYearMonth(dateStr?: string): string {
+  if (!dateStr) return ''
+  // Se veio no formato brasileiro DD/MM/YYYY (ex: 30/01/2026)
+  if (dateStr.includes('/')) {
+    const parts = dateStr.split('/')
+    if (parts.length === 3) {
+      return `${parts[2]}-${parts[1].padStart(2, '0')}`
+    }
+  }
+  // Se veio no formato ISO YYYY-MM-DD...
+  return dateStr.slice(0, 7)
+}
+
+// 2. Helper para converter qualquer string de data em um objeto Date válido
+function parseDateSafe(dateStr?: string): Date | null {
+  if (!dateStr) return null
+  if (dateStr.includes('/')) {
+    const [day, month, year] = dateStr.split('/')
+    const d = new Date(Number(year), Number(month) - 1, Number(day))
+    return isNaN(d.getTime()) ? null : d
+  }
+  const d = new Date(dateStr.slice(0, 10) + 'T00:00:00')
+  return isNaN(d.getTime()) ? null : d
+}
+
+// 3. Helper para reconhecer saídas independentemente de como vieram do CSV ('saida', 'D', 'Débito' ou valor negativo)
+function isSaida(t: Transaction): boolean {
+  const type = String(t.type || '')
+    .toLowerCase()
+    .trim()
+  return (
+    type === 'saida' ||
+    type === 'saída' ||
+    type === 'd' ||
+    type === 'debito' ||
+    type === 'débito' ||
+    t.amount < 0
+  )
+}
+
 function buildMonthRange(transactions: Transaction[], now: Date) {
-  const dates = transactions.map((t) => new Date(t.date + 'T00:00:00'))
+  const dates = transactions.map((t) => parseDateSafe(t.date)).filter((d): d is Date => d !== null)
+
   const earliest =
     dates.length > 0
       ? new Date(Math.min(...dates.map((d) => d.getTime())))
       : new Date(now.getFullYear(), now.getMonth() - 5, 1)
+
   return { earliest, endMonth: new Date(now.getFullYear(), now.getMonth(), 1) }
 }
 
@@ -50,34 +93,33 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
     let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
 
     while (d <= endMonth) {
-      // Correção 1: Montagem manual do YYYY-MM para evitar bugs de conversão UTC do toISOString()
       const yyyy = d.getFullYear()
       const mm = String(d.getMonth() + 1).padStart(2, '0')
-      const yearMonth = `${yyyy}-${mm}`
+      const targetYearMonth = `${yyyy}-${mm}`
 
+      // Soma Contas Fixas (Previsto)
       const fixedTotal = transactions
-        .filter(
-          (t) =>
-            t.category_group === 'fixed_expense' &&
-            t.type === 'saida' &&
-            t.date.startsWith(yearMonth),
-        )
-        .reduce((s, t) => s + t.amount, 0)
+        .filter((t) => {
+          const ym = getYearMonth(t.date)
+          return t.category_group === 'fixed_expense' && isSaida(t) && ym === targetYearMonth
+        })
+        .reduce((s, t) => s + Math.abs(t.amount), 0)
 
-      // Correção 2: Pega todas as saídas reais (excluindo as puramente previstas/fixas)
-      // para garantir que lançamentos do CSV sem tag 'banking' apareçam
+      // Soma Movimentações Reais (Realizado)
       const bankingTotal = transactions
-        .filter(
-          (t) =>
-            t.category_group !== 'fixed_expense' && // Conta o que não é previsão
-            t.type === 'saida' &&
-            t.date.startsWith(yearMonth),
-        )
-        .reduce((s, t) => s + t.amount, 0)
+        .filter((t) => {
+          const ym = getYearMonth(t.date)
+          return t.category_group !== 'fixed_expense' && isSaida(t) && ym === targetYearMonth
+        })
+        .reduce((s, t) => s + Math.abs(t.amount), 0)
 
+      // Soma Total PF
       const allSaidaTotal = transactions
-        .filter((t) => t.type === 'saida' && t.date.startsWith(yearMonth))
-        .reduce((s, t) => s + t.amount, 0)
+        .filter((t) => {
+          const ym = getYearMonth(t.date)
+          return isSaida(t) && ym === targetYearMonth
+        })
+        .reduce((s, t) => s + Math.abs(t.amount), 0)
 
       months.push({
         month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
