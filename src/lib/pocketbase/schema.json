@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-08-06T20:11:15.472Z",
+  "generatedAt": "2026-08-06T20:25:10.490Z",
   "collections": [
     {
       "name": "users",
@@ -638,6 +638,12 @@
           "required": false,
           "system": false,
           "selectValues": ["mensal", "trimestral", "semestral", "anual"]
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

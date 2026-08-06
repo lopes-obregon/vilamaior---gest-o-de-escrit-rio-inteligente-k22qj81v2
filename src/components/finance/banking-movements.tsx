@@ -25,6 +25,7 @@ import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
 import { type Transaction } from '@/services/transactions'
 import { Plus, Upload, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 
 interface Props {
   transactions: Transaction[]
@@ -48,6 +49,7 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
     () =>
       transactions.filter((t) => {
         if (t.category_group !== 'banking') return false
+        if (t.is_active === false) return false
         if (filterAccount !== 'all' && t.account_type !== filterAccount) return false
         if (filterType !== 'all' && t.type !== filterType) return false
         if (filterStart && new Date(t.date) < new Date(filterStart)) return false
@@ -86,6 +88,10 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
   }
 
   const handleBulkDelete = () => {
+    if (selectedCount === 0) {
+      toast.error('Selecione pelo menos uma transação para excluir.')
+      return
+    }
     setBulkDeleteOpen(true)
   }
 
@@ -142,16 +148,16 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
               className="w-40"
             />
           </div>
-          {selectedCount > 0 && (
-            <div className="flex items-center gap-2 ml-2">
+          <div className="flex items-center gap-2 ml-2">
+            {selectedCount > 0 && (
               <Badge variant="secondary" className="bg-slate-800 text-white">
                 {selectedCount} selecionada{selectedCount > 1 ? 's' : ''}
               </Badge>
-              <Button variant="destructive" size="sm" onClick={handleBulkDelete}>
-                <Trash2 className="w-4 h-4 mr-1" /> Excluir selecionados
-              </Button>
-            </div>
-          )}
+            )}
+            <Button variant="destructive" size="sm" onClick={handleBulkDelete}>
+              <Trash2 className="w-4 h-4 mr-1" /> Excluir selecionados
+            </Button>
+          </div>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setCsvOpen(true)}>
