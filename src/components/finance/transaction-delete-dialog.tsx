@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
@@ -9,7 +10,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { deleteTransaction, type Transaction } from '@/services/transactions'
+import {
+  deleteTransaction,
+  bulkDeleteTransactions,
+  type Transaction,
+} from '@/services/transactions'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 
@@ -17,38 +22,64 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   transaction: Transaction | null
+  transactions?: Transaction[]
   onDeleted: () => void
 }
 
-export function TransactionDeleteDialog({ open, onOpenChange, transaction, onDeleted }: Props) {
+export function TransactionDeleteDialog({
+  open,
+  onOpenChange,
+  transaction,
+  transactions,
+  onDeleted,
+}: Props) {
+  const [deleting, setDeleting] = useState(false)
+  const isBulk = !!transactions && transactions.length > 0
+  const count = isBulk ? transactions!.length : 0
+
   const handleDelete = async () => {
-    if (!transaction) return
+    if (deleting) return
+    setDeleting(true)
     try {
-      await deleteTransaction(transaction.id)
-      toast.success('Transação excluída')
+      if (isBulk) {
+        await bulkDeleteTransactions(transactions!.map((t) => t.id))
+        toast.success(`${count} transações excluídas`)
+      } else if (transaction) {
+        await deleteTransaction(transaction.id)
+        toast.success('Transação excluída')
+      }
       onOpenChange(false)
       onDeleted()
     } catch (err) {
       toast.error(getErrorMessage(err))
+    } finally {
+      setDeleting(false)
     }
   }
+
+  const title = isBulk ? 'Excluir Transações' : 'Excluir Transação'
+  const description = isBulk
+    ? `Deseja realmente excluir os ${count} itens selecionados? Esta ação não pode ser desfeita.`
+    : 'Deseja realmente excluir esta transação? Esta ação não pode ser desfeita.'
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Excluir Transação</AlertDialogTitle>
-          <AlertDialogDescription>
-            Are you sure you want to delete this transaction?
-          </AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
           <AlertDialogAction
-            onClick={handleDelete}
+            onClick={(e) => {
+              e.preventDefault()
+              handleDelete()
+            }}
+            disabled={deleting}
             className="bg-red-600 hover:bg-red-700 text-white"
           >
-            Excluir
+            {deleting ? 'Excluindo...' : 'Excluir'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -54,6 +54,10 @@ export const updateTransaction = (id: string, data: Partial<TransactionFormData>
 
 export const deleteTransaction = (id: string) => pb.collection('transactions').delete(id)
 
+export async function bulkDeleteTransactions(ids: string[]): Promise<void> {
+  await Promise.all(ids.map((id) => pb.collection('transactions').delete(id)))
+}
+
 export async function upsertTransaction(data: TransactionFormData): Promise<Transaction> {
   const hash = generateSourceHash(data.date, data.amount, data.description)
   const payload = { ...data, source_hash: hash }

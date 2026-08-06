@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -23,6 +24,7 @@ import { TransactionDeleteDialog } from '@/components/finance/transaction-delete
 import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
 import { type Transaction } from '@/services/transactions'
 import { Plus, Upload, Pencil, Trash2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 interface Props {
   transactions: Transaction[]
@@ -39,6 +41,8 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
   const [filterType, setFilterType] = useState('all')
   const [filterStart, setFilterStart] = useState('')
   const [filterEnd, setFilterEnd] = useState('')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
 
   const filtered = useMemo(
     () =>
@@ -55,6 +59,40 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
+
+  const allSelected = filtered.length > 0 && filtered.every((t) => selectedIds.has(t.id))
+  const someSelected = filtered.some((t) => selectedIds.has(t.id))
+  const selectedCount = selectedIds.size
+  const selectedTransactions = filtered.filter((t) => selectedIds.has(t.id))
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(filtered.map((t) => t.id)))
+    }
+  }
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  const handleBulkDelete = () => {
+    setBulkDeleteOpen(true)
+  }
+
+  const handleBulkDeleted = () => {
+    setSelectedIds(new Set())
+    onReload()
+  }
 
   return (
     <div className="space-y-4">
@@ -104,6 +142,16 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
               className="w-40"
             />
           </div>
+          {selectedCount > 0 && (
+            <div className="flex items-center gap-2 ml-2">
+              <Badge variant="secondary" className="bg-slate-800 text-white">
+                {selectedCount} selecionada{selectedCount > 1 ? 's' : ''}
+              </Badge>
+              <Button variant="destructive" size="sm" onClick={handleBulkDelete}>
+                <Trash2 className="w-4 h-4 mr-1" /> Excluir selecionados
+              </Button>
+            </div>
+          )}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setCsvOpen(true)}>
@@ -122,6 +170,13 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
+              <TableHead className="w-12">
+                <Checkbox
+                  checked={allSelected ? true : someSelected ? 'indeterminate' : false}
+                  onCheckedChange={toggleSelectAll}
+                  aria-label="Selecionar todas"
+                />
+              </TableHead>
               <TableHead>Data</TableHead>
               <TableHead>Descrição</TableHead>
               <TableHead>Conta</TableHead>
@@ -131,62 +186,78 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((t) => (
-              <TableRow key={t.id} className="hover:bg-slate-50/50">
-                <TableCell className="text-slate-500">
-                  {new Date(t.date).toLocaleDateString('pt-BR')}
-                </TableCell>
-                <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
-                <TableCell>
-                  <Badge
-                    variant="outline"
-                    className={t.account_type === 'pessoal' ? 'text-purple-700' : 'text-blue-700'}
-                  >
-                    {t.account_type === 'pessoal' ? 'Pessoal' : 'PJ'}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <Badge
-                    variant="secondary"
-                    className={
-                      t.type === 'entrada'
-                        ? 'bg-green-100 text-green-800'
-                        : 'bg-red-100 text-red-800'
-                    }
-                  >
-                    {t.type === 'entrada' ? 'Entrada' : 'Saída'}
-                  </Badge>
-                </TableCell>
-                <TableCell
-                  className={`text-right font-semibold ${t.type === 'entrada' ? 'text-green-700' : 'text-red-700'}`}
+            {filtered.map((t) => {
+              const isSelected = selectedIds.has(t.id)
+              return (
+                <TableRow
+                  key={t.id}
+                  className={cn(
+                    'hover:bg-slate-50/50 transition-colors',
+                    isSelected && 'bg-teal-50 hover:bg-teal-50',
+                  )}
                 >
-                  {t.type === 'entrada' ? '+' : '-'} {fmt(t.amount)}
-                </TableCell>
-                <TableCell className="text-center">
-                  <div className="flex justify-center gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => setEditTx(t)}
+                  <TableCell>
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={() => toggleSelect(t.id)}
+                      aria-label={`Selecionar ${t.description}`}
+                    />
+                  </TableCell>
+                  <TableCell className="text-slate-500">
+                    {new Date(t.date).toLocaleDateString('pt-BR')}
+                  </TableCell>
+                  <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
+                  <TableCell>
+                    <Badge
+                      variant="outline"
+                      className={t.account_type === 'pessoal' ? 'text-purple-700' : 'text-blue-700'}
                     >
-                      <Pencil className="w-4 h-4 text-slate-500" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => setDeleteTx(t)}
+                      {t.account_type === 'pessoal' ? 'Pessoal' : 'PJ'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      variant="secondary"
+                      className={
+                        t.type === 'entrada'
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-red-100 text-red-800'
+                      }
                     >
-                      <Trash2 className="w-4 h-4 text-red-500" />
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+                      {t.type === 'entrada' ? 'Entrada' : 'Saída'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell
+                    className={`text-right font-semibold ${t.type === 'entrada' ? 'text-green-700' : 'text-red-700'}`}
+                  >
+                    {t.type === 'entrada' ? '+' : '-'} {fmt(t.amount)}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <div className="flex justify-center gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        onClick={() => setEditTx(t)}
+                      >
+                        <Pencil className="w-4 h-4 text-slate-500" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        onClick={() => setDeleteTx(t)}
+                      >
+                        <Trash2 className="w-4 h-4 text-red-500" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-slate-400 py-8">
+                <TableCell colSpan={7} className="text-center text-slate-400 py-8">
                   Nenhuma movimentação encontrada.
                 </TableCell>
               </TableRow>
@@ -214,6 +285,13 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
         onOpenChange={(v) => !v && setDeleteTx(null)}
         transaction={deleteTx}
         onDeleted={onReload}
+      />
+      <TransactionDeleteDialog
+        open={bulkDeleteOpen}
+        onOpenChange={setBulkDeleteOpen}
+        transaction={null}
+        transactions={selectedTransactions}
+        onDeleted={handleBulkDeleted}
       />
       <CsvImportDialog
         open={csvOpen}
