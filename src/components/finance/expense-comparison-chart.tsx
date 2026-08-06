@@ -10,9 +10,8 @@ interface Props {
 }
 
 const chartConfig = {
-  previsto: { label: 'Contas Fixas (Previsto)', color: 'hsl(var(--chart-2))' },
-  realizado: { label: 'Movimentações (Realizado)', color: 'hsl(var(--chart-3))' },
-  pessoal: { label: 'Despesas Pessoais', color: 'hsl(var(--chart-5))' },
+  entrada: { label: 'Entrada', color: 'hsl(var(--chart-1))' },
+  saida: { label: 'Saída', color: 'hsl(var(--chart-4))' },
 }
 
 const monthNames = [
@@ -30,21 +29,17 @@ const monthNames = [
   'Dez',
 ]
 
-// 1. Helper para extrair "YYYY-MM" tanto de "YYYY-MM-DD" quanto de "DD/MM/YYYY"
 function getYearMonth(dateStr?: string): string {
   if (!dateStr) return ''
-  // Se veio no formato brasileiro DD/MM/YYYY (ex: 30/01/2026)
   if (dateStr.includes('/')) {
     const parts = dateStr.split('/')
     if (parts.length === 3) {
       return `${parts[2]}-${parts[1].padStart(2, '0')}`
     }
   }
-  // Se veio no formato ISO YYYY-MM-DD...
   return dateStr.slice(0, 7)
 }
 
-// 2. Helper para converter qualquer string de data em um objeto Date válido
 function parseDateSafe(dateStr?: string): Date | null {
   if (!dateStr) return null
   if (dateStr.includes('/')) {
@@ -54,21 +49,6 @@ function parseDateSafe(dateStr?: string): Date | null {
   }
   const d = new Date(dateStr.slice(0, 10) + 'T00:00:00')
   return isNaN(d.getTime()) ? null : d
-}
-
-// 3. Helper para reconhecer saídas independentemente de como vieram do CSV ('saida', 'D', 'Débito' ou valor negativo)
-function isSaida(t: Transaction): boolean {
-  const type = String(t.type || '')
-    .toLowerCase()
-    .trim()
-  return (
-    type === 'saida' ||
-    type === 'saída' ||
-    type === 'd' ||
-    type === 'debito' ||
-    type === 'débito' ||
-    t.amount < 0
-  )
 }
 
 function buildMonthRange(transactions: Transaction[], now: Date) {
@@ -88,8 +68,7 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
   const data = useMemo(() => {
     const now = new Date()
     const { earliest, endMonth } = buildMonthRange(transactions, now)
-    const months: Array<{ month: string; previsto: number; realizado: number; pessoal: number }> =
-      []
+    const months: Array<{ month: string; entrada: number; saida: number }> = []
     let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
 
     while (d <= endMonth) {
@@ -97,35 +76,24 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
       const mm = String(d.getMonth() + 1).padStart(2, '0')
       const targetYearMonth = `${yyyy}-${mm}`
 
-      // Soma Contas Fixas (Previsto)
-      const fixedTotal = transactions
+      const entradaTotal = transactions
         .filter((t) => {
           const ym = getYearMonth(t.date)
-          return t.category_group === 'fixed_expense' && isSaida(t) && ym === targetYearMonth
+          return t.type === 'entrada' && ym === targetYearMonth
         })
         .reduce((s, t) => s + Math.abs(t.amount), 0)
 
-      // Soma Movimentações Reais (Realizado)
-      const bankingTotal = transactions
+      const saidaTotal = transactions
         .filter((t) => {
           const ym = getYearMonth(t.date)
-          return t.category_group !== 'fixed_expense' && isSaida(t) && ym === targetYearMonth
-        })
-        .reduce((s, t) => s + Math.abs(t.amount), 0)
-
-      // Soma Total PF
-      const allSaidaTotal = transactions
-        .filter((t) => {
-          const ym = getYearMonth(t.date)
-          return isSaida(t) && ym === targetYearMonth
+          return t.type === 'saida' && ym === targetYearMonth
         })
         .reduce((s, t) => s + Math.abs(t.amount), 0)
 
       months.push({
         month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
-        previsto: fixedTotal,
-        realizado: bankingTotal,
-        pessoal: allSaidaTotal,
+        entrada: entradaTotal,
+        saida: saidaTotal,
       })
 
       d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
@@ -144,14 +112,10 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
     <Card className="shadow-sm border border-slate-200">
       <CardHeader>
         <CardTitle>
-          {isPersonal
-            ? 'Despesas Pessoais (Histórico Completo)'
-            : 'Despesas: Previsto vs Realizado'}
+          {isPersonal ? 'Entradas vs Saídas (Pessoal)' : 'Entradas vs Saídas (Empresa)'}
         </CardTitle>
         <CardDescription>
-          {isPersonal
-            ? 'Todas as despesas pessoais por mês (histórico completo)'
-            : 'Contas fixas vs movimentações bancárias (histórico completo)'}
+          Comparativo mensal de receitas e despesas (histórico completo)
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -167,14 +131,8 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
             />
             <ChartTooltip content={<ChartTooltipContent />} formatter={(v: number) => fmt(v)} />
             <Legend />
-            {isPersonal ? (
-              <Bar dataKey="pessoal" fill="var(--color-pessoal)" radius={[4, 4, 0, 0]} />
-            ) : (
-              <>
-                <Bar dataKey="previsto" fill="var(--color-previsto)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="realizado" fill="var(--color-realizado)" radius={[4, 4, 0, 0]} />
-              </>
-            )}
+            <Bar dataKey="entrada" fill="var(--color-entrada)" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="saida" fill="var(--color-saida)" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ChartContainer>
       </CardContent>
