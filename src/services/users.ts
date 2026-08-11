@@ -23,7 +23,8 @@ export function getUsers(options?: GetUsersOptions): Promise<any[]> {
   }
 
   return dedupeRequest(key, async () => {
-    const data = await withRetry(() => pb.collection('users').getFullList({ expand, sort }))
+    const result = await withRetry(() => pb.collection('users').getList(1, 500, { expand, sort }))
+    const data = result.items
     cache.set(key, { data, timestamp: Date.now() })
     return data
   })

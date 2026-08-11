@@ -18,7 +18,8 @@ import { UserDeleteDialog } from '@/components/user-delete-dialog'
 import { WhatsAppButton } from '@/components/whatsapp-button'
 import { ClientGroupsSection } from '@/components/client-groups-section'
 import { TeamsSection } from '@/components/teams-section'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, Loader2, AlertCircle, RefreshCw } from 'lucide-react'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 
 const roleLabel: Record<string, string> = {
   admin: 'Administrador',
@@ -46,15 +47,26 @@ const isPlaceholderEmail = (email: string) => /^client_[0-9a-f-]+@placeholder\.c
 export default function Usuarios() {
   const { user: currentUser } = useAuth()
   const [users, setUsers] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const [editUser, setEditUser] = useState<any | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const load = useCallback(() => {
+    setLoading(true)
+    setError(null)
     getUsers({ expand: 'grupo_id', forceRefresh: true })
-      .then((records: any[]) => setUsers(records))
-      .catch(() => toast.error('Erro ao carregar usuários'))
+      .then((records: any[]) => {
+        setUsers(records)
+        setLoading(false)
+      })
+      .catch((err) => {
+        setError(getErrorMessage(err) || 'Não foi possível carregar os usuários.')
+        setLoading(false)
+        toast.error('Erro ao carregar usuários')
+      })
   }, [])
 
   useEffect(() => {
@@ -93,141 +105,155 @@ export default function Usuarios() {
         </Button>
       </div>
 
-      <Tabs defaultValue="clients">
-        <TabsList>
-          <TabsTrigger value="clients">Clientes ({clients.length})</TabsTrigger>
-          <TabsTrigger value="team">Equipe ({team.length})</TabsTrigger>
-          <TabsTrigger value="groups">Grupos</TabsTrigger>
-          <TabsTrigger value="teams">Equipes</TabsTrigger>
-        </TabsList>
+      {loading ? (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="w-8 h-8 animate-spin text-teal-600" />
+        </div>
+      ) : error ? (
+        <div className="flex flex-col items-center justify-center py-20 space-y-4">
+          <AlertCircle className="w-12 h-12 text-red-400" />
+          <p className="text-slate-600 text-center max-w-md">{error}</p>
+          <Button onClick={load} variant="outline" className="gap-2">
+            <RefreshCw size={16} /> Tentar novamente
+          </Button>
+        </div>
+      ) : (
+        <Tabs defaultValue="clients">
+          <TabsList>
+            <TabsTrigger value="clients">Clientes ({clients.length})</TabsTrigger>
+            <TabsTrigger value="team">Equipe ({team.length})</TabsTrigger>
+            <TabsTrigger value="groups">Grupos</TabsTrigger>
+            <TabsTrigger value="teams">Equipes</TabsTrigger>
+          </TabsList>
 
-        <TabsContent value="clients">
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <Table>
-              <TableHeader className="bg-slate-50">
-                <TableRow>
-                  <TableHead>Nome</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Telefone</TableHead>
-                  <TableHead>CPF/CNPJ</TableHead>
-                  <TableHead>Classificação</TableHead>
-                  <TableHead>Grupo</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead>Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {clients.map((u) => (
-                  <TableRow key={u.id} className="hover:bg-slate-50/50">
-                    <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
-                    <TableCell className="text-slate-500">
-                      {u.email && !isPlaceholderEmail(u.email) ? u.email : '-'}
-                    </TableCell>
-                    <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
-                    <TableCell className="text-slate-500">{u.tax_id || '-'}</TableCell>
-                    <TableCell>
-                      {u.classification && (
+          <TabsContent value="clients">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <Table>
+                <TableHeader className="bg-slate-50">
+                  <TableRow>
+                    <TableHead>Nome</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Telefone</TableHead>
+                    <TableHead>CPF/CNPJ</TableHead>
+                    <TableHead>Classificação</TableHead>
+                    <TableHead>Grupo</TableHead>
+                    <TableHead>Descrição</TableHead>
+                    <TableHead>Ações</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {clients.map((u) => (
+                    <TableRow key={u.id} className="hover:bg-slate-50/50">
+                      <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
+                      <TableCell className="text-slate-500">
+                        {u.email && !isPlaceholderEmail(u.email) ? u.email : '-'}
+                      </TableCell>
+                      <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
+                      <TableCell className="text-slate-500">{u.tax_id || '-'}</TableCell>
+                      <TableCell>
+                        {u.classification && (
+                          <span
+                            className={`px-2 py-1 rounded text-xs font-semibold ${classColor[u.classification] || 'bg-slate-100'}`}
+                          >
+                            {u.classification}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-slate-500">
+                        {u.expand?.grupo_id?.name || '-'}
+                      </TableCell>
+                      <TableCell className="text-slate-500 max-w-xs truncate">
+                        {u.description || '-'}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <WhatsAppButton client={u} />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openEdit(u)}
+                            className="h-8 w-8"
+                          >
+                            <Pencil size={14} className="text-slate-500" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openDelete(u)}
+                            className="h-8 w-8"
+                          >
+                            <Trash2 size={14} className="text-red-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="team">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <Table>
+                <TableHeader className="bg-slate-50">
+                  <TableRow>
+                    <TableHead>Nome</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Telefone</TableHead>
+                    <TableHead>Papel</TableHead>
+                    <TableHead>Ações</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {team.map((u) => (
+                    <TableRow key={u.id} className="hover:bg-slate-50/50">
+                      <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
+                      <TableCell className="text-slate-500">{u.email}</TableCell>
+                      <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
+                      <TableCell>
                         <span
-                          className={`px-2 py-1 rounded text-xs font-semibold ${classColor[u.classification] || 'bg-slate-100'}`}
+                          className={`px-2 py-1 rounded text-xs font-semibold ${roleColor[u.role] || 'bg-slate-100'}`}
                         >
-                          {u.classification}
+                          {roleLabel[u.role] || u.role}
                         </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-slate-500">
-                      {u.expand?.grupo_id?.name || '-'}
-                    </TableCell>
-                    <TableCell className="text-slate-500 max-w-xs truncate">
-                      {u.description || '-'}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <WhatsAppButton client={u} />
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openEdit(u)}
-                          className="h-8 w-8"
-                        >
-                          <Pencil size={14} className="text-slate-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openDelete(u)}
-                          className="h-8 w-8"
-                        >
-                          <Trash2 size={14} className="text-red-500" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </TabsContent>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openEdit(u)}
+                            className="h-8 w-8"
+                          >
+                            <Pencil size={14} className="text-slate-500" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openDelete(u)}
+                            className="h-8 w-8"
+                          >
+                            <Trash2 size={14} className="text-red-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </TabsContent>
 
-        <TabsContent value="team">
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <Table>
-              <TableHeader className="bg-slate-50">
-                <TableRow>
-                  <TableHead>Nome</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Telefone</TableHead>
-                  <TableHead>Papel</TableHead>
-                  <TableHead>Ações</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {team.map((u) => (
-                  <TableRow key={u.id} className="hover:bg-slate-50/50">
-                    <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
-                    <TableCell className="text-slate-500">{u.email}</TableCell>
-                    <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
-                    <TableCell>
-                      <span
-                        className={`px-2 py-1 rounded text-xs font-semibold ${roleColor[u.role] || 'bg-slate-100'}`}
-                      >
-                        {roleLabel[u.role] || u.role}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openEdit(u)}
-                          className="h-8 w-8"
-                        >
-                          <Pencil size={14} className="text-slate-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openDelete(u)}
-                          className="h-8 w-8"
-                        >
-                          <Trash2 size={14} className="text-red-500" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        </TabsContent>
+          <TabsContent value="groups">
+            <ClientGroupsSection />
+          </TabsContent>
 
-        <TabsContent value="groups">
-          <ClientGroupsSection />
-        </TabsContent>
-
-        <TabsContent value="teams">
-          <TeamsSection users={users} />
-        </TabsContent>
-      </Tabs>
+          <TabsContent value="teams">
+            <TeamsSection users={users} />
+          </TabsContent>
+        </Tabs>
+      )}
 
       <UserFormDialog
         open={open}
