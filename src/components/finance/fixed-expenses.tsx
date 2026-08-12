@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/table'
 import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
+import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { type Transaction, updateTransaction, markTransactionAsPaid } from '@/services/transactions'
 import { useRealtime } from '@/hooks/use-realtime'
 import {
@@ -205,7 +206,7 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
         </Button>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <StickyTableContainer className="bg-white rounded-xl shadow-sm border border-slate-200">
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
@@ -359,7 +360,7 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
             )}
           </TableBody>
         </Table>
-      </div>
+      </StickyTableContainer>
 
       <TransactionFormDialog
         open={createOpen}

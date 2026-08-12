@@ -22,6 +22,7 @@ import {
 import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
 import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
+import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { type Transaction } from '@/services/transactions'
 import { Plus, Upload, Pencil, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -172,7 +173,7 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <StickyTableContainer className="bg-white rounded-xl shadow-sm border border-slate-200">
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
@@ -270,7 +271,7 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
             )}
           </TableBody>
         </Table>
-      </div>
+      </StickyTableContainer>
 
       <TransactionFormDialog
         open={createOpen}

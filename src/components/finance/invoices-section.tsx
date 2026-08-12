@@ -31,6 +31,7 @@ import {
 import { useRealtime } from '@/hooks/use-realtime'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
 import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
+import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { toast } from 'sonner'
 import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2, Search, FileText } from 'lucide-react'
 
@@ -238,7 +239,7 @@ export function InvoicesSection({ onReload }: Props) {
       </div>
 
       {/* Table matching SIEG Reference Image layout */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <StickyTableContainer className="bg-white rounded-xl shadow-sm border border-slate-200">
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
@@ -356,7 +357,7 @@ export function InvoicesSection({ onReload }: Props) {
             )}
           </TableBody>
         </Table>
-      </div>
+      </StickyTableContainer>
 
       {/* Invoice Detail Dialog */}
       <Dialog open={!!detailInv} onOpenChange={(v) => !v && setDetailInv(null)}>

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/table'
 import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
+import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { type Transaction } from '@/services/transactions'
 import { Plus, Pencil, Trash2, Users } from 'lucide-react'
 
@@ -91,7 +92,7 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
         </Button>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <StickyTableContainer className="bg-white rounded-xl shadow-sm border border-slate-200">
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
@@ -144,39 +145,41 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
             )}
           </TableBody>
         </Table>
-      </div>
+      </StickyTableContainer>
 
       {activeContracts.length > 0 && (
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200">
           <div className="px-4 py-3 border-b border-slate-100">
             <p className="text-sm font-semibold text-slate-700">Contratos de Clientes Ativos</p>
           </div>
-          <Table>
-            <TableHeader className="bg-slate-50">
-              <TableRow>
-                <TableHead>Cliente</TableHead>
-                <TableHead>Valor Mensal</TableHead>
-                <TableHead>Dia Faturamento</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {activeContracts.map((u) => (
-                <TableRow key={u.id}>
-                  <TableCell className="font-medium text-slate-800">{u.name}</TableCell>
-                  <TableCell className="text-green-700 font-semibold">
-                    {fmt(u.contract_value || 0)}
-                  </TableCell>
-                  <TableCell className="text-slate-500">
-                    Dia {u.contract_billing_day || 5}
-                  </TableCell>
-                  <TableCell>
-                    <Badge className="bg-green-100 text-green-800">Ativo</Badge>
-                  </TableCell>
+          <StickyTableContainer>
+            <Table>
+              <TableHeader className="bg-slate-50">
+                <TableRow>
+                  <TableHead>Cliente</TableHead>
+                  <TableHead>Valor Mensal</TableHead>
+                  <TableHead>Dia Faturamento</TableHead>
+                  <TableHead>Status</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {activeContracts.map((u) => (
+                  <TableRow key={u.id}>
+                    <TableCell className="font-medium text-slate-800">{u.name}</TableCell>
+                    <TableCell className="text-green-700 font-semibold">
+                      {fmt(u.contract_value || 0)}
+                    </TableCell>
+                    <TableCell className="text-slate-500">
+                      Dia {u.contract_billing_day || 5}
+                    </TableCell>
+                    <TableCell>
+                      <Badge className="bg-green-100 text-green-800">Ativo</Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </StickyTableContainer>
         </div>
       )}
 
