@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Legend } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { type Transaction } from '@/services/transactions'
+import { ChartDetailModal, type ModalTransaction } from '@/components/finance/chart-detail-modal'
 
 interface Props {
   transactions: Transaction[]
@@ -53,22 +54,28 @@ function parseDateSafe(dateStr?: string): Date | null {
 
 function buildMonthRange(transactions: Transaction[], now: Date) {
   const dates = transactions.map((t) => parseDateSafe(t.date)).filter((d): d is Date => d !== null)
-
   const earliest =
     dates.length > 0
       ? new Date(Math.min(...dates.map((d) => d.getTime())))
       : new Date(now.getFullYear(), now.getMonth() - 5, 1)
-
   return { earliest, endMonth: new Date(now.getFullYear(), now.getMonth(), 1) }
+}
+
+interface ModalState {
+  monthLabel: string
+  seriesLabel: string
+  yearMonth: string
+  type: 'entrada' | 'saida'
 }
 
 export function ExpenseComparisonChart({ transactions, accountType }: Props) {
   const isPersonal = accountType === 'pessoal'
+  const [modal, setModal] = useState<ModalState | null>(null)
 
   const data = useMemo(() => {
     const now = new Date()
     const { earliest, endMonth } = buildMonthRange(transactions, now)
-    const months: Array<{ month: string; entrada: number; saida: number }> = []
+    const months: Array<{ month: string; yearMonth: string; entrada: number; saida: number }> = []
     let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
 
     while (d <= endMonth) {
@@ -77,25 +84,19 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
       const targetYearMonth = `${yyyy}-${mm}`
 
       const entradaTotal = transactions
-        .filter((t) => {
-          const ym = getYearMonth(t.date)
-          return t.type === 'entrada' && ym === targetYearMonth
-        })
+        .filter((t) => t.type === 'entrada' && getYearMonth(t.date) === targetYearMonth)
         .reduce((s, t) => s + Math.abs(t.amount), 0)
 
       const saidaTotal = transactions
-        .filter((t) => {
-          const ym = getYearMonth(t.date)
-          return t.type === 'saida' && ym === targetYearMonth
-        })
+        .filter((t) => t.type === 'saida' && getYearMonth(t.date) === targetYearMonth)
         .reduce((s, t) => s + Math.abs(t.amount), 0)
 
       months.push({
         month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
+        yearMonth: targetYearMonth,
         entrada: entradaTotal,
         saida: saidaTotal,
       })
-
       d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
     }
     return months
@@ -108,34 +109,82 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
       maximumFractionDigits: 0,
     }).format(v)
 
+  const handleBarClick = (payload: any, type: 'entrada' | 'saida') => {
+    if (!payload) return
+    setModal({
+      monthLabel: payload.month,
+      seriesLabel: type === 'entrada' ? 'Entradas' : 'Saídas',
+      yearMonth: payload.yearMonth,
+      type,
+    })
+  }
+
+  const modalTransactions: ModalTransaction[] | undefined = modal
+    ? transactions
+        .filter((t) => t.type === modal.type && getYearMonth(t.date) === modal.yearMonth)
+        .map((t) => ({
+          id: t.id,
+          description: t.description,
+          category: t.category,
+          type: t.type,
+          date: t.date,
+          amount: Math.abs(t.amount),
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date))
+    : undefined
+
   return (
-    <Card className="shadow-sm border border-slate-200">
-      <CardHeader>
-        <CardTitle>
-          {isPersonal ? 'Entradas vs Saídas (Pessoal)' : 'Entradas vs Saídas (Empresa)'}
-        </CardTitle>
-        <CardDescription>
-          Comparativo mensal de receitas e despesas (histórico completo)
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ChartContainer config={chartConfig} className="h-[300px] w-full">
-          <BarChart data={data}>
-            <CartesianGrid vertical={false} strokeDasharray="3 3" />
-            <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={10} />
-            <YAxis
-              tickLine={false}
-              axisLine={false}
-              tickMargin={10}
-              tickFormatter={(v) => fmt(v)}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} formatter={(v: number) => fmt(v)} />
-            <Legend />
-            <Bar dataKey="entrada" fill="var(--color-entrada)" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="saida" fill="var(--color-saida)" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ChartContainer>
-      </CardContent>
-    </Card>
+    <>
+      <Card className="shadow-sm border border-slate-200">
+        <CardHeader>
+          <CardTitle>
+            {isPersonal ? 'Entradas vs Saídas (Pessoal)' : 'Entradas vs Saídas (Empresa)'}
+          </CardTitle>
+          <CardDescription>
+            Comparativo mensal de receitas e despesas (histórico completo). Clique nas barras para
+            detalhes.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ChartContainer config={chartConfig} className="h-[300px] w-full">
+            <BarChart data={data}>
+              <CartesianGrid vertical={false} strokeDasharray="3 3" />
+              <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={10} />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                tickMargin={10}
+                tickFormatter={(v) => fmt(v)}
+              />
+              <ChartTooltip content={<ChartTooltipContent />} formatter={(v: number) => fmt(v)} />
+              <Legend />
+              <Bar
+                dataKey="entrada"
+                fill="var(--color-entrada)"
+                radius={[4, 4, 0, 0]}
+                onClick={(data: any) => handleBarClick(data?.payload ?? data, 'entrada')}
+                style={{ cursor: 'pointer' }}
+              />
+              <Bar
+                dataKey="saida"
+                fill="var(--color-saida)"
+                radius={[4, 4, 0, 0]}
+                onClick={(data: any) => handleBarClick(data?.payload ?? data, 'saida')}
+                style={{ cursor: 'pointer' }}
+              />
+            </BarChart>
+          </ChartContainer>
+        </CardContent>
+      </Card>
+
+      <ChartDetailModal
+        open={!!modal}
+        onOpenChange={(v) => !v && setModal(null)}
+        monthLabel={modal?.monthLabel ?? ''}
+        seriesLabel={modal?.seriesLabel ?? ''}
+        transactions={modalTransactions}
+        isForecast={false}
+      />
+    </>
   )
 }
