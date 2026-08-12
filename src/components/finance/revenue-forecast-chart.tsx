@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Legend } from 'recharts'
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Legend, Cell } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { type Transaction } from '@/services/transactions'
@@ -12,6 +12,8 @@ import {
 interface Props {
   users: any[]
   transactions: Transaction[]
+  selectedMonth?: string | null
+  onMonthSelect?: (yearMonth: string) => void
 }
 
 const chartConfig = {
@@ -41,7 +43,7 @@ interface ModalState {
   isForecast: boolean
 }
 
-export function RevenueForecastChart({ users, transactions }: Props) {
+export function RevenueForecastChart({ users, transactions, selectedMonth, onMonthSelect }: Props) {
   const [modal, setModal] = useState<ModalState | null>(null)
 
   const activeContracts = useMemo(
@@ -103,10 +105,14 @@ export function RevenueForecastChart({ users, transactions }: Props) {
 
   const handleBarClick = (payload: any, series: 'realizado' | 'previsto') => {
     if (!payload) return
+    const ym = payload.yearMonth
+    if (ym && onMonthSelect) {
+      onMonthSelect(ym)
+    }
     setModal({
       monthLabel: payload.month,
       seriesLabel: series === 'realizado' ? 'Realizado' : 'Previsto',
-      yearMonth: payload.yearMonth,
+      yearMonth: ym,
       isForecast: series === 'previsto',
     })
   }
@@ -163,14 +169,32 @@ export function RevenueForecastChart({ users, transactions }: Props) {
                 radius={[6, 6, 0, 0]}
                 onClick={(data: any) => handleBarClick(data?.payload ?? data, 'realizado')}
                 style={{ cursor: 'pointer' }}
-              />
+              >
+                {data.map((entry) => (
+                  <Cell
+                    key={entry.yearMonth}
+                    fill="var(--color-realizado)"
+                    stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
+                    strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
+                  />
+                ))}
+              </Bar>
               <Bar
                 dataKey="previsto"
                 fill="var(--color-previsto)"
                 radius={[6, 6, 0, 0]}
                 onClick={(data: any) => handleBarClick(data?.payload ?? data, 'previsto')}
                 style={{ cursor: 'pointer' }}
-              />
+              >
+                {data.map((entry) => (
+                  <Cell
+                    key={entry.yearMonth}
+                    fill="var(--color-previsto)"
+                    stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
+                    strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
+                  />
+                ))}
+              </Bar>
             </BarChart>
           </ChartContainer>
         </CardContent>

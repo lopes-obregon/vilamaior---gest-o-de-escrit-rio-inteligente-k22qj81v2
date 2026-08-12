@@ -13,13 +13,15 @@ interface Props {
 
 export function FinancialDashboard({ transactions, users }: Props) {
   const [context, setContext] = useState<'pj' | 'pf'>('pj')
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
 
   const accountType = context === 'pj' ? 'pj' : 'pessoal'
+  const currentYearMonth = new Date().toISOString().slice(0, 7)
+  const activeMonth = selectedMonth ?? currentYearMonth
 
   const totals = useMemo(() => {
-    const now = new Date().toISOString().slice(0, 7)
     const ctxTx = transactions.filter((t) => t.account_type === accountType)
-    const monthTx = ctxTx.filter((t) => t.date.startsWith(now))
+    const monthTx = ctxTx.filter((t) => t.date.startsWith(activeMonth))
     const entradas = monthTx.filter((t) => t.type === 'entrada').reduce((s, t) => s + t.amount, 0)
     const saidas = monthTx.filter((t) => t.type === 'saida').reduce((s, t) => s + t.amount, 0)
     const activeContracts =
@@ -36,10 +38,33 @@ export function FinancialDashboard({ transactions, users }: Props) {
       receitaPrevista,
       activeContracts: activeContracts.length,
     }
-  }, [transactions, users, context])
+  }, [transactions, users, context, activeMonth])
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
+
+  const handleMonthSelect = (yearMonth: string) => {
+    setSelectedMonth((prev) => (prev === yearMonth ? null : yearMonth))
+  }
+
+  const monthNames = [
+    'Jan',
+    'Fev',
+    'Mar',
+    'Abr',
+    'Mai',
+    'Jun',
+    'Jul',
+    'Ago',
+    'Set',
+    'Out',
+    'Nov',
+    'Dez',
+  ]
+
+  const selectedMonthLabel = selectedMonth
+    ? `${monthNames[parseInt(selectedMonth.slice(5), 10) - 1]}/${selectedMonth.slice(2)}`
+    : null
 
   const ctxTx = transactions.filter((t) => t.account_type === accountType)
 
@@ -76,23 +101,41 @@ export function FinancialDashboard({ transactions, users }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          variant={context === 'pj' ? 'default' : 'outline'}
-          onClick={() => setContext('pj')}
-          className={context === 'pj' ? 'bg-blue-900 hover:bg-blue-800' : ''}
-        >
-          <Building2 className="w-4 h-4 mr-1" /> PJ (Empresa)
-        </Button>
-        <Button
-          size="sm"
-          variant={context === 'pf' ? 'default' : 'outline'}
-          onClick={() => setContext('pf')}
-          className={context === 'pf' ? 'bg-purple-900 hover:bg-purple-800' : ''}
-        >
-          <User className="w-4 h-4 mr-1" /> PF (Pessoal)
-        </Button>
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant={context === 'pj' ? 'default' : 'outline'}
+            onClick={() => {
+              setContext('pj')
+              setSelectedMonth(null)
+            }}
+            className={context === 'pj' ? 'bg-blue-900 hover:bg-blue-800' : ''}
+          >
+            <Building2 className="w-4 h-4 mr-1" /> PJ (Empresa)
+          </Button>
+          <Button
+            size="sm"
+            variant={context === 'pf' ? 'default' : 'outline'}
+            onClick={() => {
+              setContext('pf')
+              setSelectedMonth(null)
+            }}
+            className={context === 'pf' ? 'bg-purple-900 hover:bg-purple-800' : ''}
+          >
+            <User className="w-4 h-4 mr-1" /> PF (Pessoal)
+          </Button>
+        </div>
+        {selectedMonthLabel && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setSelectedMonth(null)}
+            className="text-amber-700 border-amber-300 bg-amber-50 hover:bg-amber-100"
+          >
+            Mês: {selectedMonthLabel} — Voltar ao atual
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -115,11 +158,28 @@ export function FinancialDashboard({ transactions, users }: Props) {
 
       {context === 'pj' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <RevenueForecastChart users={users} transactions={ctxTx} />
-          <ExpenseComparisonChart transactions={ctxTx} accountType="pj" />
+          <RevenueForecastChart
+            users={users}
+            transactions={ctxTx}
+            selectedMonth={selectedMonth}
+            onMonthSelect={handleMonthSelect}
+          />
+          <ExpenseComparisonChart
+            transactions={ctxTx}
+            accountType="pj"
+            selectedMonth={selectedMonth}
+            onMonthSelect={handleMonthSelect}
+          />
         </div>
       )}
-      {context === 'pf' && <ExpenseComparisonChart transactions={ctxTx} accountType="pessoal" />}
+      {context === 'pf' && (
+        <ExpenseComparisonChart
+          transactions={ctxTx}
+          accountType="pessoal"
+          selectedMonth={selectedMonth}
+          onMonthSelect={handleMonthSelect}
+        />
+      )}
 
       {context === 'pj' && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">

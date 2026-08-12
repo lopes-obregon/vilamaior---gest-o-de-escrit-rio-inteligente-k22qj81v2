@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Legend } from 'recharts'
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Legend, Cell } from 'recharts'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { type Transaction } from '@/services/transactions'
@@ -8,6 +8,8 @@ import { ChartDetailModal, type ModalTransaction } from '@/components/finance/ch
 interface Props {
   transactions: Transaction[]
   accountType?: 'pj' | 'pessoal'
+  selectedMonth?: string | null
+  onMonthSelect?: (yearMonth: string) => void
 }
 
 const chartConfig = {
@@ -68,7 +70,12 @@ interface ModalState {
   type: 'entrada' | 'saida'
 }
 
-export function ExpenseComparisonChart({ transactions, accountType }: Props) {
+export function ExpenseComparisonChart({
+  transactions,
+  accountType,
+  selectedMonth,
+  onMonthSelect,
+}: Props) {
   const isPersonal = accountType === 'pessoal'
   const [modal, setModal] = useState<ModalState | null>(null)
 
@@ -111,10 +118,14 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
 
   const handleBarClick = (payload: any, type: 'entrada' | 'saida') => {
     if (!payload) return
+    const ym = payload.yearMonth
+    if (ym && onMonthSelect) {
+      onMonthSelect(ym)
+    }
     setModal({
       monthLabel: payload.month,
       seriesLabel: type === 'entrada' ? 'Entradas' : 'Saídas',
-      yearMonth: payload.yearMonth,
+      yearMonth: ym,
       type,
     })
   }
@@ -164,14 +175,32 @@ export function ExpenseComparisonChart({ transactions, accountType }: Props) {
                 radius={[4, 4, 0, 0]}
                 onClick={(data: any) => handleBarClick(data?.payload ?? data, 'entrada')}
                 style={{ cursor: 'pointer' }}
-              />
+              >
+                {data.map((entry) => (
+                  <Cell
+                    key={entry.yearMonth}
+                    fill="var(--color-entrada)"
+                    stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
+                    strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
+                  />
+                ))}
+              </Bar>
               <Bar
                 dataKey="saida"
                 fill="var(--color-saida)"
                 radius={[4, 4, 0, 0]}
                 onClick={(data: any) => handleBarClick(data?.payload ?? data, 'saida')}
                 style={{ cursor: 'pointer' }}
-              />
+              >
+                {data.map((entry) => (
+                  <Cell
+                    key={entry.yearMonth}
+                    fill="var(--color-saida)"
+                    stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
+                    strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
+                  />
+                ))}
+              </Bar>
             </BarChart>
           </ChartContainer>
         </CardContent>
