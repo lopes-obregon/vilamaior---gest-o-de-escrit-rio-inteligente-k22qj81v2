@@ -11,15 +11,25 @@ import {
 } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   getInvoices,
   payInvoice,
   cancelInvoice,
   generateBilling,
   parseItems,
+  updateInvoice,
   type Invoice,
   type InvoiceItem,
 } from '@/services/invoices'
 import { useRealtime } from '@/hooks/use-realtime'
+import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
+import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
 import { toast } from 'sonner'
 import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2 } from 'lucide-react'
 
@@ -31,6 +41,7 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   pendente: { label: 'Pendente', className: 'bg-yellow-100 text-yellow-800' },
   pago: { label: 'Pago', className: 'bg-green-100 text-green-800' },
   cancelado: { label: 'Cancelado', className: 'bg-red-100 text-red-800' },
+  em_atraso: { label: 'Em Atraso', className: 'bg-orange-100 text-orange-800' },
 }
 
 export function InvoicesSection({ onReload }: Props) {
@@ -38,7 +49,9 @@ export function InvoicesSection({ onReload }: Props) {
   const [generating, setGenerating] = useState(false)
   const [paying, setPaying] = useState<string | null>(null)
   const [detailInv, setDetailInv] = useState<Invoice | null>(null)
-
+  const [editInv, setEditInv] = useState<Invoice | null>(null)
+  const [editOpen, setEditOpen] = useState(false)
+  const [showReconciliation, setShowReconciliation] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
 
   const load = useCallback(() => {
@@ -94,6 +107,21 @@ export function InvoicesSection({ onReload }: Props) {
     }
   }
 
+  const handleStatusChange = async (id: string, status: string) => {
+    try {
+      await updateInvoice(id, { status } as Partial<Invoice>)
+      toast.success('Status atualizado')
+      load()
+    } catch {
+      toast.error('Erro ao atualizar status')
+    }
+  }
+
+  const handleEdit = (inv: Invoice) => {
+    setEditInv(inv)
+    setEditOpen(true)
+  }
+
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
@@ -101,19 +129,26 @@ export function InvoicesSection({ onReload }: Props) {
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h2 className="text-xl font-bold text-slate-800">Faturas & Faturamento</h2>
-        <Button
-          onClick={handleGenerate}
-          disabled={generating}
-          className="bg-teal-600 hover:bg-teal-700"
-        >
-          {generating ? (
-            <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-          ) : (
-            <Zap className="w-4 h-4 mr-1" />
-          )}
-          Gerar Faturamento
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setShowReconciliation(!showReconciliation)}>
+            {showReconciliation ? 'Ocultar Conciliação' : 'Conciliação'}
+          </Button>
+          <Button
+            onClick={handleGenerate}
+            disabled={generating}
+            className="bg-teal-600 hover:bg-teal-700"
+          >
+            {generating ? (
+              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+            ) : (
+              <Zap className="w-4 h-4 mr-1" />
+            )}
+            Gerar Faturamento
+          </Button>
+        </div>
       </div>
+
+      {showReconciliation && <ReconciliationPanel />}
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <Table>
@@ -147,9 +182,19 @@ export function InvoicesSection({ onReload }: Props) {
                   {fmt(inv.amount)}
                 </TableCell>
                 <TableCell>
-                  <Badge className={statusConfig[inv.status]?.className || ''}>
-                    {statusConfig[inv.status]?.label || inv.status}
-                  </Badge>
+                  <Select value={inv.status} onValueChange={(v) => handleStatusChange(inv.id, v)}>
+                    <SelectTrigger className="h-7 w-32 text-xs border-0 p-0">
+                      <Badge className={statusConfig[inv.status]?.className || ''}>
+                        {statusConfig[inv.status]?.label || inv.status}
+                      </Badge>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pendente">Pendente</SelectItem>
+                      <SelectItem value="pago">Pago</SelectItem>
+                      <SelectItem value="cancelado">Cancelado</SelectItem>
+                      <SelectItem value="em_atraso">Em Atraso</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </TableCell>
                 <TableCell className="text-center">
                   <div className="flex justify-center gap-1">
@@ -160,6 +205,14 @@ export function InvoicesSection({ onReload }: Props) {
                       onClick={() => setDetailInv(inv)}
                     >
                       <Eye className="w-4 h-4 text-slate-500" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      onClick={() => handleEdit(inv)}
+                    >
+                      <Pencil className="w-4 h-4 text-slate-500" />
                     </Button>
                     {inv.status === 'pendente' && (
                       <>
@@ -259,6 +312,13 @@ export function InvoicesSection({ onReload }: Props) {
           )}
         </DialogContent>
       </Dialog>
+
+      <InvoiceEditDialog
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        invoice={editInv}
+        onSaved={load}
+      />
     </div>
   )
 }

@@ -15,7 +15,7 @@ export interface Invoice {
   group_id?: string
   amount: number
   due_date: string
-  status: 'pendente' | 'pago' | 'cancelado'
+  status: 'pendente' | 'pago' | 'cancelado' | 'em_atraso'
   items: string
   paid_date?: string
   transaction_id?: string
@@ -45,6 +45,9 @@ export const generateBilling = () => pb.send('/backend/v1/billing/generate', { m
 
 export const cancelInvoice = (id: string) =>
   pb.collection('invoices').update(id, { status: 'cancelado' })
+
+export const updateInvoice = (id: string, data: Partial<Invoice>) =>
+  pb.collection('invoices').update<Invoice>(id, data)
 
 export const capitalTransfer = (
   amount: number,

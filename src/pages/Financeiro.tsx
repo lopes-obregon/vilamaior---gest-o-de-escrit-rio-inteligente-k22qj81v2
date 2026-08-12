@@ -61,13 +61,15 @@ export default function Financeiro() {
           <Button variant="outline" onClick={() => setTransferOpen(true)}>
             <ArrowLeftRight className="w-4 h-4 mr-1" /> Transferência PF/PJ
           </Button>
-          <Button
-            variant="outline"
-            className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
-            onClick={() => setResetOpen(true)}
-          >
-            <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
-          </Button>
+          {user?.role === 'admin' && (
+            <Button
+              variant="outline"
+              className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+              onClick={() => setResetOpen(true)}
+            >
+              <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
+            </Button>
+          )}
         </div>
       </div>
 

@@ -18,6 +18,8 @@ export interface Transaction {
   frequency?: string
   is_active?: boolean
   source_hash?: string
+  paid_date?: string
+  parent_transaction_id?: string
   created_by: string
   created: string
   updated: string
@@ -35,8 +37,13 @@ export interface TransactionFormData {
   frequency?: string
   is_active?: boolean
   source_hash?: string
+  paid_date?: string
+  parent_transaction_id?: string
   created_by?: string
 }
+
+export const markTransactionAsPaid = (id: string, paidDate: string) =>
+  pb.collection('transactions').update<Transaction>(id, { paid_date: paidDate })
 
 export const getTransactions = () =>
   dedupeRequest('transactions:fullList', () =>

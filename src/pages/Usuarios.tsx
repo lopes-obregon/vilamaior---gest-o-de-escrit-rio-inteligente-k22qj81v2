@@ -18,8 +18,20 @@ import { UserDeleteDialog } from '@/components/user-delete-dialog'
 import { WhatsAppButton } from '@/components/whatsapp-button'
 import { ClientGroupsSection } from '@/components/client-groups-section'
 import { TeamsSection } from '@/components/teams-section'
-import { Pencil, Plus, Trash2, Loader2, AlertCircle, RefreshCw } from 'lucide-react'
+import {
+  Pencil,
+  Plus,
+  Trash2,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
+  FileText,
+  Search,
+} from 'lucide-react'
+import { Input } from '@/components/ui/input'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { ContractDialog } from '@/components/contract-dialog'
+import { getContracts } from '@/services/contracts'
 
 const roleLabel: Record<string, string> = {
   admin: 'Administrador',
@@ -53,6 +65,10 @@ export default function Usuarios() {
   const [editUser, setEditUser] = useState<any | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [contracts, setContracts] = useState<any[]>([])
+  const [contractClient, setContractClient] = useState<any | null>(null)
+  const [contractOpen, setContractOpen] = useState(false)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -80,8 +96,32 @@ export default function Usuarios() {
   }, [load])
   useRealtime('users', debouncedReload)
 
+  const loadContracts = useCallback(() => {
+    getContracts()
+      .then(setContracts)
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    loadContracts()
+  }, [loadContracts])
+  useRealtime('contracts', loadContracts)
+
+  const clientIdsWithContracts = new Set(
+    contracts.filter((c) => c.client_id).map((c) => c.client_id),
+  )
+
   const team = users.filter((u) => u.role === 'admin' || u.role === 'employee')
   const clients = users.filter((u) => u.role === 'client')
+  const filteredClients = clients.filter((u) => {
+    if (!search) return true
+    const term = search.toLowerCase()
+    return (
+      (u.name || '').toLowerCase().includes(term) ||
+      (u.phone || '').toLowerCase().includes(term) ||
+      (u.tax_id || '').toLowerCase().includes(term)
+    )
+  })
 
   const openCreate = () => {
     setEditUser(null)
@@ -127,6 +167,17 @@ export default function Usuarios() {
           </TabsList>
 
           <TabsContent value="clients">
+            <div className="mb-4">
+              <div className="relative max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Input
+                  placeholder="Buscar por nome, telefone, CPF/CNPJ..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
+            </div>
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
               <Table>
                 <TableHeader className="bg-slate-50">
@@ -142,7 +193,7 @@ export default function Usuarios() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {clients.map((u) => (
+                  {filteredClients.map((u) => (
                     <TableRow key={u.id} className="hover:bg-slate-50/50">
                       <TableCell className="font-medium text-slate-800">{u.name || '-'}</TableCell>
                       <TableCell className="text-slate-500">
@@ -168,6 +219,24 @@ export default function Usuarios() {
                       <TableCell>
                         <div className="flex items-center gap-3">
                           <WhatsAppButton client={u} />
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => {
+                              setContractClient(u)
+                              setContractOpen(true)
+                            }}
+                          >
+                            <FileText
+                              size={14}
+                              className={
+                                clientIdsWithContracts.has(u.id)
+                                  ? 'text-teal-600'
+                                  : 'text-slate-400'
+                              }
+                            />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -269,6 +338,7 @@ export default function Usuarios() {
         onDeleted={load}
         checkSafety={deleteTarget?.role === 'client'}
       />
+      <ContractDialog open={contractOpen} onOpenChange={setContractOpen} client={contractClient} />
     </div>
   )
 }

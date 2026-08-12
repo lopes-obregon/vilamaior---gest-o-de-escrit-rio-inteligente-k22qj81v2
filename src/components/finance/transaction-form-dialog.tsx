@@ -21,6 +21,7 @@ import {
 } from '@/services/transactions'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { CategorySelect } from '@/components/finance/category-select'
 
 interface Props {
   open: boolean
@@ -155,9 +156,11 @@ export function TransactionFormDialog({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>Categoria</Label>
-              <Input
+              <CategorySelect
                 value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                onChange={(v) => setForm({ ...form, category: v })}
+                type={form.type}
+                categoryGroup={form.category_group}
               />
             </div>
             <div>
