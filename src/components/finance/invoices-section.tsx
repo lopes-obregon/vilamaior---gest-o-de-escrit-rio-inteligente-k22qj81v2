@@ -1,6 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -31,17 +32,31 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
 import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
 import { toast } from 'sonner'
-import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2 } from 'lucide-react'
+import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2, Search, FileText } from 'lucide-react'
 
 interface Props {
   onReload: () => void
 }
 
+// Status styling strictly following reference image specifications:
+// Pendente (Orange), Pago (Green), Em Atraso (Red), Cancelado (Gray)
 const statusConfig: Record<string, { label: string; className: string }> = {
-  pendente: { label: 'Pendente', className: 'bg-yellow-100 text-yellow-800' },
-  pago: { label: 'Pago', className: 'bg-green-100 text-green-800' },
-  cancelado: { label: 'Cancelado', className: 'bg-red-100 text-red-800' },
-  em_atraso: { label: 'Em Atraso', className: 'bg-orange-100 text-orange-800' },
+  pendente: {
+    label: 'Pendente',
+    className: 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
+  },
+  pago: {
+    label: 'Pago',
+    className: 'bg-emerald-100 text-emerald-800 border-emerald-300 font-semibold',
+  },
+  cancelado: {
+    label: 'Cancelado',
+    className: 'bg-slate-100 text-slate-700 border-slate-300 font-semibold',
+  },
+  em_atraso: {
+    label: 'Em Atraso',
+    className: 'bg-rose-100 text-rose-800 border-rose-300 font-semibold',
+  },
 }
 
 export function InvoicesSection({ onReload }: Props) {
@@ -52,6 +67,8 @@ export function InvoicesSection({ onReload }: Props) {
   const [editInv, setEditInv] = useState<Invoice | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [showReconciliation, setShowReconciliation] = useState(false)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
 
   const load = useCallback(() => {
@@ -75,7 +92,7 @@ export function InvoicesSection({ onReload }: Props) {
     setGenerating(true)
     try {
       const res = await generateBilling()
-      toast.success(res.message || 'Faturamento gerado')
+      toast.success(res.message || 'Faturamento mensal gerado com sucesso!')
       load()
       onReload()
     } catch {
@@ -88,7 +105,7 @@ export function InvoicesSection({ onReload }: Props) {
     setPaying(id)
     try {
       await payInvoice(id)
-      toast.success('Fatura paga! Receita registrada no contexto PJ')
+      toast.success('Fatura paga! Receita liquidada e registrada em movimentações.')
       load()
       onReload()
     } catch {
@@ -110,7 +127,7 @@ export function InvoicesSection({ onReload }: Props) {
   const handleStatusChange = async (id: string, status: string) => {
     try {
       await updateInvoice(id, { status } as Partial<Invoice>)
-      toast.success('Status atualizado')
+      toast.success('Status da fatura atualizado')
       load()
     } catch {
       toast.error('Erro ao atualizar status')
@@ -125,18 +142,58 @@ export function InvoicesSection({ onReload }: Props) {
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
+  const filteredInvoices = useMemo(() => {
+    return invoices.filter((inv) => {
+      if (statusFilter !== 'all' && inv.status !== statusFilter) return false
+      if (!search) return true
+      const q = search.toLowerCase()
+      const invNum = (inv.invoice_number || '').toLowerCase()
+      const clientName = (inv.expand?.client_id?.name || '').toLowerCase()
+      const groupName = (inv.expand?.group_id?.name || '').toLowerCase()
+      const itemsText = JSON.stringify(inv.items || '').toLowerCase()
+      return (
+        invNum.includes(q) ||
+        clientName.includes(q) ||
+        groupName.includes(q) ||
+        itemsText.includes(q)
+      )
+    })
+  }, [invoices, statusFilter, search])
+
+  const getObservationText = (inv: Invoice): string => {
+    const items = parseItems(inv.items)
+    if (items.length > 0) {
+      return items[0].name || items[0].description || 'Boleto bancário'
+    }
+    return 'Boleto bancário'
+  }
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="text-xl font-bold text-slate-800">Faturas & Faturamento</h2>
+    <div className="space-y-6 animate-fade-in">
+      {/* SIEG Reference Inspired Top Header */}
+      <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+            <FileText className="w-6 h-6 text-teal-600" />
+            Faturas Anteriores
+          </h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Histórico completo de cobranças, vencimentos e conciliações de pagamento.
+          </p>
+        </div>
+
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setShowReconciliation(!showReconciliation)}>
-            {showReconciliation ? 'Ocultar Conciliação' : 'Conciliação'}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowReconciliation(!showReconciliation)}
+          >
+            {showReconciliation ? 'Ocultar Conciliação' : 'Conciliação em Lote'}
           </Button>
           <Button
             onClick={handleGenerate}
             disabled={generating}
-            className="bg-teal-600 hover:bg-teal-700"
+            className="bg-teal-600 hover:bg-teal-700 text-white shadow-sm"
           >
             {generating ? (
               <Loader2 className="w-4 h-4 mr-1 animate-spin" />
@@ -150,103 +207,150 @@ export function InvoicesSection({ onReload }: Props) {
 
       {showReconciliation && <ReconciliationPanel />}
 
+      {/* Filters Bar */}
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div className="flex items-center gap-2 max-w-md w-full">
+          <div className="relative w-full">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Input
+              placeholder="Buscar por N° Fatura, cliente ou observação..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9 h-9 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-40 h-9 text-xs">
+              <SelectValue placeholder="Filtrar Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os Status</SelectItem>
+              <SelectItem value="pendente">Pendente</SelectItem>
+              <SelectItem value="pago">Pago</SelectItem>
+              <SelectItem value="em_atraso">Em Atraso</SelectItem>
+              <SelectItem value="cancelado">Cancelado</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Table matching SIEG Reference Image layout */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
-              <TableHead>Número</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Grupo</TableHead>
-              <TableHead>Vencimento</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-center">Ações</TableHead>
+              <TableHead className="font-bold text-slate-700">N° Fatura</TableHead>
+              <TableHead className="font-bold text-slate-700">Cliente / Beneficiário</TableHead>
+              <TableHead className="font-bold text-slate-700">Data de Vencimento</TableHead>
+              <TableHead className="font-bold text-slate-700">Data do Pagamento</TableHead>
+              <TableHead className="font-bold text-slate-700">Observação</TableHead>
+              <TableHead className="font-bold text-slate-700 text-right">Valor</TableHead>
+              <TableHead className="font-bold text-slate-700">Status</TableHead>
+              <TableHead className="font-bold text-slate-700 text-center">
+                Ver Fatura / Ações
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {invoices.map((inv) => (
-              <TableRow key={inv.id} className="hover:bg-slate-50/50">
-                <TableCell className="font-mono text-xs text-slate-600">
-                  {inv.invoice_number}
-                </TableCell>
-                <TableCell className="font-medium text-slate-800">
-                  {inv.expand?.client_id?.name || '-'}
-                </TableCell>
-                <TableCell className="text-slate-500">
-                  {inv.expand?.group_id?.name || 'Individual'}
-                </TableCell>
-                <TableCell className="text-slate-500">
-                  {new Date(inv.due_date).toLocaleDateString('pt-BR')}
-                </TableCell>
-                <TableCell className="text-right font-semibold text-slate-800">
-                  {fmt(inv.amount)}
-                </TableCell>
-                <TableCell>
-                  <Select value={inv.status} onValueChange={(v) => handleStatusChange(inv.id, v)}>
-                    <SelectTrigger className="h-7 w-32 text-xs border-0 p-0">
-                      <Badge className={statusConfig[inv.status]?.className || ''}>
-                        {statusConfig[inv.status]?.label || inv.status}
-                      </Badge>
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="pendente">Pendente</SelectItem>
-                      <SelectItem value="pago">Pago</SelectItem>
-                      <SelectItem value="cancelado">Cancelado</SelectItem>
-                      <SelectItem value="em_atraso">Em Atraso</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </TableCell>
-                <TableCell className="text-center">
-                  <div className="flex justify-center gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => setDetailInv(inv)}
-                    >
-                      <Eye className="w-4 h-4 text-slate-500" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => handleEdit(inv)}
-                    >
-                      <Pencil className="w-4 h-4 text-slate-500" />
-                    </Button>
-                    {inv.status === 'pendente' && (
-                      <>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8"
-                          onClick={() => handlePay(inv.id)}
-                          disabled={paying === inv.id}
+            {filteredInvoices.map((inv) => {
+              const obs = getObservationText(inv)
+              const formattedDueDate = inv.due_date
+                ? new Date(inv.due_date).toLocaleDateString('pt-BR')
+                : '-'
+              const formattedPaidDate = inv.paid_date
+                ? new Date(inv.paid_date).toLocaleDateString('pt-BR')
+                : '-'
+
+              return (
+                <TableRow key={inv.id} className="hover:bg-slate-50/50 transition-colors">
+                  <TableCell className="font-mono text-xs font-semibold text-slate-800">
+                    {inv.invoice_number || `#${inv.id.slice(0, 8)}`}
+                  </TableCell>
+                  <TableCell className="font-medium text-slate-800">
+                    {inv.expand?.client_id?.name || inv.expand?.group_id?.name || 'Cliente Geral'}
+                  </TableCell>
+                  <TableCell className="text-slate-600 font-medium">{formattedDueDate}</TableCell>
+                  <TableCell className="text-slate-600">{formattedPaidDate}</TableCell>
+                  <TableCell className="text-slate-500 text-xs max-w-xs truncate">{obs}</TableCell>
+                  <TableCell className="text-right font-bold text-slate-800">
+                    {fmt(inv.amount)}
+                  </TableCell>
+                  <TableCell>
+                    <Select value={inv.status} onValueChange={(v) => handleStatusChange(inv.id, v)}>
+                      <SelectTrigger className="h-7 border-0 p-0 shadow-none focus:ring-0 w-auto">
+                        <Badge
+                          variant="outline"
+                          className={statusConfig[inv.status]?.className || ''}
                         >
-                          {paying === inv.id ? (
-                            <Loader2 className="w-4 h-4 animate-spin text-green-600" />
-                          ) : (
-                            <CheckCircle2 className="w-4 h-4 text-green-600" />
-                          )}
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8"
-                          onClick={() => handleCancel(inv.id)}
-                        >
-                          <Ban className="w-4 h-4 text-red-500" />
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-            {invoices.length === 0 && (
+                          {statusConfig[inv.status]?.label || inv.status}
+                        </Badge>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="pendente">Pendente</SelectItem>
+                        <SelectItem value="pago">Pago</SelectItem>
+                        <SelectItem value="em_atraso">Em Atraso</SelectItem>
+                        <SelectItem value="cancelado">Cancelado</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <div className="flex justify-center items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs px-2 border-slate-300 text-slate-700 hover:bg-slate-100"
+                        onClick={() => setDetailInv(inv)}
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" /> Ver Fatura
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7"
+                        title="Editar Fatura"
+                        onClick={() => handleEdit(inv)}
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                      </Button>
+                      {inv.status === 'pendente' && (
+                        <>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-emerald-600 hover:bg-emerald-50"
+                            title="Confirmar Pagamento"
+                            onClick={() => handlePay(inv.id)}
+                            disabled={paying === inv.id}
+                          >
+                            {paying === inv.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-red-500 hover:bg-red-50"
+                            title="Cancelar Fatura"
+                            onClick={() => handleCancel(inv.id)}
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+            {filteredInvoices.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-slate-400 py-8">
-                  Nenhuma fatura gerada. Clique em "Gerar Faturamento" para criar.
+                <TableCell colSpan={8} className="text-center text-slate-400 py-12">
+                  Nenhuma fatura encontrada. Clique em "Gerar Faturamento" para emitir as cobranças.
                 </TableCell>
               </TableRow>
             )}
@@ -254,59 +358,83 @@ export function InvoicesSection({ onReload }: Props) {
         </Table>
       </div>
 
+      {/* Invoice Detail Dialog */}
       <Dialog open={!!detailInv} onOpenChange={(v) => !v && setDetailInv(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Detalhes da Fatura</DialogTitle>
+            <DialogTitle>Detalhes da Fatura / Boleto</DialogTitle>
           </DialogHeader>
           {detailInv && (
-            <div className="space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Número:</span>
-                <span className="font-mono font-medium">{detailInv.invoice_number}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Cliente:</span>
-                <span className="font-medium">{detailInv.expand?.client_id?.name || '-'}</span>
-              </div>
-              {detailInv.expand?.group_id && (
+            <div className="space-y-4">
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-2">
                 <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Grupo:</span>
-                  <span className="font-medium">{detailInv.expand.group_id.name}</span>
+                  <span className="text-slate-500">N° Fatura:</span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {detailInv.invoice_number || `#${detailInv.id}`}
+                  </span>
                 </div>
-              )}
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Status:</span>
-                <Badge className={statusConfig[detailInv.status]?.className || ''}>
-                  {statusConfig[detailInv.status]?.label}
-                </Badge>
-              </div>
-              {detailInv.paid_date && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Pago em:</span>
-                  <span>{new Date(detailInv.paid_date).toLocaleDateString('pt-BR')}</span>
+                  <span className="text-slate-500">Cliente:</span>
+                  <span className="font-medium text-slate-800">
+                    {detailInv.expand?.client_id?.name || '-'}
+                  </span>
                 </div>
-              )}
+                {detailInv.expand?.group_id && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">Grupo Econômico:</span>
+                    <span className="font-medium text-slate-800">
+                      {detailInv.expand.group_id.name}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Data de Vencimento:</span>
+                  <span className="font-medium">
+                    {new Date(detailInv.due_date).toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Status Atual:</span>
+                  <Badge
+                    variant="outline"
+                    className={statusConfig[detailInv.status]?.className || ''}
+                  >
+                    {statusConfig[detailInv.status]?.label}
+                  </Badge>
+                </div>
+                {detailInv.paid_date && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">Data do Pagamento:</span>
+                    <span className="font-semibold text-emerald-700">
+                      {new Date(detailInv.paid_date).toLocaleDateString('pt-BR')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
               <div className="border-t border-slate-200 pt-3">
-                <p className="text-sm font-semibold text-slate-700 mb-2">Itens da Fatura</p>
-                <div className="space-y-2">
+                <p className="text-sm font-bold text-slate-800 mb-2">Itens da Cobrança</p>
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {parseItems(detailInv.items).map((item: InvoiceItem, idx: number) => (
                     <div
                       key={idx}
-                      className="flex justify-between text-sm bg-slate-50 rounded px-3 py-2"
+                      className="flex justify-between items-center text-sm bg-slate-50 rounded p-2 border border-slate-200"
                     >
                       <div>
                         <p className="font-medium text-slate-800">{item.name}</p>
-                        <p className="text-xs text-slate-500">{item.description}</p>
+                        {item.description && (
+                          <p className="text-xs text-slate-500">{item.description}</p>
+                        )}
                       </div>
-                      <span className="font-semibold text-slate-700">{fmt(item.amount)}</span>
+                      <span className="font-bold text-slate-800">{fmt(item.amount)}</span>
                     </div>
                   ))}
                 </div>
               </div>
-              <div className="flex justify-between border-t border-slate-200 pt-3">
-                <span className="font-bold text-slate-800">Total</span>
-                <span className="font-bold text-teal-700">{fmt(detailInv.amount)}</span>
+
+              <div className="flex justify-between items-center border-t border-slate-200 pt-3">
+                <span className="font-bold text-base text-slate-800">Valor Total</span>
+                <span className="font-bold text-xl text-teal-700">{fmt(detailInv.amount)}</span>
               </div>
             </div>
           )}

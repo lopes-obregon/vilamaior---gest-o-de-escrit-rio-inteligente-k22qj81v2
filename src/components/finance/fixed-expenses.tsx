@@ -21,7 +21,18 @@ import {
 import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
 import { type Transaction, updateTransaction, markTransactionAsPaid } from '@/services/transactions'
-import { Plus, Pencil, Trash2, CheckCircle2, DollarSign } from 'lucide-react'
+import { useRealtime } from '@/hooks/use-realtime'
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  CheckCircle2,
+  DollarSign,
+  RefreshCw,
+  Calendar,
+  Sparkles,
+  Loader2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 
 interface Props {
@@ -42,42 +53,79 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
   const [filterFreq, setFilterFreq] = useState('all')
+  const [filterStatus, setFilterStatus] = useState('all')
   const [editAmountId, setEditAmountId] = useState<string | null>(null)
   const [editAmountValue, setEditAmountValue] = useState('')
+  const [processingId, setProcessingId] = useState<string | null>(null)
+
+  useRealtime('transactions', onReload)
 
   const filtered = useMemo(
     () =>
       transactions
         .filter((t) => t.category_group === 'fixed_expense')
+        .filter((t) => t.is_active !== false)
         .filter((t) => filterFreq === 'all' || t.frequency === filterFreq)
+        .filter((t) => {
+          if (filterStatus === 'pendente') return !t.paid_date
+          if (filterStatus === 'pago') return !!t.paid_date
+          return true
+        })
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
-    [transactions, filterFreq],
+    [transactions, filterFreq, filterStatus],
   )
 
-  const templates = filtered.filter((t) => !t.parent_transaction_id)
-  const instances = filtered.filter((t) => t.parent_transaction_id)
-  const paidCount = instances.filter((t) => t.paid_date).length
-  const totalMensal = templates
-    .filter((t) => t.frequency === 'mensal')
-    .reduce((s, t) => s + t.amount, 0)
+  const pendingCount = useMemo(
+    () =>
+      transactions.filter(
+        (t) => t.category_group === 'fixed_expense' && t.is_active !== false && !t.paid_date,
+      ).length,
+    [transactions],
+  )
+
+  const paidCount = useMemo(
+    () =>
+      transactions.filter(
+        (t) => t.category_group === 'fixed_expense' && t.is_active !== false && !!t.paid_date,
+      ).length,
+    [transactions],
+  )
+
+  const totalPendingAmount = useMemo(
+    () =>
+      transactions
+        .filter(
+          (t) => t.category_group === 'fixed_expense' && t.is_active !== false && !t.paid_date,
+        )
+        .reduce((sum, t) => sum + (t.amount || 0), 0),
+    [transactions],
+  )
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
   const handleMarkPaid = async (id: string) => {
+    setProcessingId(id)
     try {
       await markTransactionAsPaid(id, new Date().toISOString().slice(0, 10))
-      toast.success('Despesa marcada como paga')
+      toast.success('Pagamento liquidado! Próxima parcela do ciclo gerada no financeiro.')
       onReload()
     } catch {
-      toast.error('Erro ao marcar como paga')
+      toast.error('Erro ao liquidar pagamento')
+    } finally {
+      setProcessingId(null)
     }
   }
 
   const handleSaveAmount = async (id: string) => {
+    const val = Number(editAmountValue)
+    if (isNaN(val) || val < 0) {
+      toast.error('Informe um valor válido')
+      return
+    }
     try {
-      await updateTransaction(id, { amount: Number(editAmountValue) })
-      toast.success('Valor atualizado')
+      await updateTransaction(id, { amount: val })
+      toast.success('Valor ajustado para este ciclo!')
       setEditAmountId(null)
       onReload()
     } catch {
@@ -87,12 +135,56 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <div className="flex items-end gap-3">
+      {/* Top summary cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-500 font-medium">Contas Pendentes</p>
+            <p className="text-2xl font-bold text-amber-600">{pendingCount}</p>
+          </div>
+          <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center text-amber-600">
+            <RefreshCw className="w-5 h-5" />
+          </div>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-500 font-medium">Total a Pagar (Pendentes)</p>
+            <p className="text-2xl font-bold text-red-600">{fmt(totalPendingAmount)}</p>
+          </div>
+          <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center text-red-600">
+            <DollarSign className="w-5 h-5" />
+          </div>
+        </div>
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p className="text-xs text-slate-500 font-medium">Parcelas Liquidadas</p>
+            <p className="text-2xl font-bold text-emerald-600">{paidCount}</p>
+          </div>
+          <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <Label className="text-xs text-slate-500">Status</Label>
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <SelectTrigger className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os Status</SelectItem>
+                <SelectItem value="pendente">Pendentes</SelectItem>
+                <SelectItem value="pago">Liquidadas (Pagas)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div>
             <Label className="text-xs text-slate-500">Frequência</Label>
             <Select value={filterFreq} onValueChange={setFilterFreq}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-36">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -104,17 +196,6 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
               </SelectContent>
             </Select>
           </div>
-          {totalMensal > 0 && (
-            <div className="text-sm text-slate-500 pb-2">
-              Total mensal fixo: <span className="font-bold text-red-600">{fmt(totalMensal)}</span>
-            </div>
-          )}
-          {instances.length > 0 && (
-            <div className="text-sm text-slate-500 pb-2">
-              Instâncias: <span className="font-bold text-slate-700">{instances.length}</span> ·
-              Pagas: <span className="font-bold text-green-600">{paidCount}</span>
-            </div>
-          )}
         </div>
         <Button
           className="bg-teal-600 hover:bg-teal-700 text-white"
@@ -130,39 +211,50 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
             <TableRow>
               <TableHead>Descrição</TableHead>
               <TableHead>Categoria</TableHead>
-              <TableHead>Tipo</TableHead>
-              <TableHead>Frequência</TableHead>
-              <TableHead>Data</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Pago em</TableHead>
+              <TableHead>Recorrência</TableHead>
+              <TableHead>Vencimento</TableHead>
+              <TableHead className="text-right">Valor do Ciclo</TableHead>
+              <TableHead>Status / Liquidação</TableHead>
               <TableHead className="text-center">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.map((t) => {
-              const isInstance = !!t.parent_transaction_id
               const isPaid = !!t.paid_date
+              const isProcessing = processingId === t.id
+              const freqText = FREQ_LABELS[t.frequency || 'mensal'] || 'Mensal'
+
               return (
-                <TableRow key={t.id} className={isPaid ? 'bg-green-50/50' : 'hover:bg-slate-50/50'}>
-                  <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
+                <TableRow
+                  key={t.id}
+                  className={isPaid ? 'bg-emerald-50/40' : 'hover:bg-slate-50/50'}
+                >
+                  <TableCell className="font-medium text-slate-800">
+                    <div className="flex flex-col">
+                      <span>{t.description}</span>
+                      {t.parent_transaction_id && (
+                        <span className="text-[11px] text-slate-400 flex items-center gap-0.5">
+                          <Sparkles className="w-3 h-3 text-teal-600 inline" /> Renovado
+                          automaticamente
+                        </span>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-slate-500">{t.category || '-'}</TableCell>
                   <TableCell>
                     <Badge
                       variant="outline"
-                      className={isInstance ? 'text-blue-700' : 'text-purple-700'}
+                      className="text-purple-700 border-purple-200 bg-purple-50"
                     >
-                      {isInstance ? 'Mensal' : 'Recorrente'}
+                      <RefreshCw className="w-3 h-3 mr-1" />
+                      {freqText}
                     </Badge>
                   </TableCell>
-                  <TableCell>
-                    {!isInstance && (
-                      <Badge variant="outline" className="text-orange-700">
-                        {FREQ_LABELS[t.frequency || 'mensal'] || 'Mensal'}
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-slate-500">
-                    {new Date(t.date).toLocaleDateString('pt-BR')}
+                  <TableCell className="text-slate-600 font-medium">
+                    <div className="flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      {new Date(t.date).toLocaleDateString('pt-BR')}
+                    </div>
                   </TableCell>
                   <TableCell className="text-right">
                     {editAmountId === t.id ? (
@@ -173,72 +265,86 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
                           value={editAmountValue}
                           onChange={(e) => setEditAmountValue(e.target.value)}
                           className="w-24 h-7 text-xs"
+                          autoFocus
                         />
                         <Button
                           size="sm"
-                          className="h-7 px-2"
+                          className="h-7 px-2 text-xs bg-teal-600 hover:bg-teal-700"
                           onClick={() => handleSaveAmount(t.id)}
                         >
                           OK
                         </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-1 text-xs"
+                          onClick={() => setEditAmountId(null)}
+                        >
+                          ✕
+                        </Button>
                       </div>
                     ) : (
-                      <span
-                        className="font-semibold text-red-700 cursor-pointer"
-                        onClick={() => {
-                          if (isInstance) {
-                            setEditAmountId(t.id)
-                            setEditAmountValue(String(t.amount))
-                          }
-                        }}
-                      >
-                        {fmt(t.amount)}
-                        {isInstance && (
-                          <DollarSign className="inline w-3 h-3 ml-1 text-slate-400" />
+                      <div className="flex items-center justify-end gap-1">
+                        <span className="font-semibold text-slate-800">{fmt(t.amount)}</span>
+                        {!isPaid && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-6 w-6 text-slate-400 hover:text-slate-700"
+                            title="Ajustar valor variável deste ciclo"
+                            onClick={() => {
+                              setEditAmountId(t.id)
+                              setEditAmountValue(String(t.amount))
+                            }}
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </Button>
                         )}
-                      </span>
+                      </div>
                     )}
                   </TableCell>
                   <TableCell>
                     {isPaid ? (
-                      <Badge className="bg-green-100 text-green-800">
-                        {new Date(t.paid_date!).toLocaleDateString('pt-BR')}
+                      <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        <CheckCircle2 className="w-3 h-3 mr-1" />
+                        Pago em {new Date(t.paid_date!).toLocaleDateString('pt-BR')}
                       </Badge>
-                    ) : isInstance ? (
+                    ) : (
                       <Button
                         size="sm"
-                        variant="outline"
-                        className="h-7 text-xs"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white h-7 text-xs shadow-none"
                         onClick={() => handleMarkPaid(t.id)}
+                        disabled={isProcessing}
                       >
-                        <CheckCircle2 className="w-3 h-3 mr-1" /> Pagar
+                        {isProcessing ? (
+                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-3 h-3 mr-1" />
+                        )}
+                        Liquidar e Renovar
                       </Button>
-                    ) : (
-                      <span className="text-slate-300">-</span>
                     )}
                   </TableCell>
                   <TableCell className="text-center">
                     <div className="flex justify-center gap-1">
-                      {!isInstance && (
-                        <>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => setEditTx(t)}
-                          >
-                            <Pencil className="w-4 h-4 text-slate-500" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => setDeleteTx(t)}
-                          >
-                            <Trash2 className="w-4 h-4 text-red-500" />
-                          </Button>
-                        </>
-                      )}
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        title="Editar conta fixa"
+                        onClick={() => setEditTx(t)}
+                      >
+                        <Pencil className="w-4 h-4 text-slate-500" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
+                        title="Excluir"
+                        onClick={() => setDeleteTx(t)}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -246,8 +352,8 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
             })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-slate-400 py-8">
-                  Nenhuma conta fixa cadastrada.
+                <TableCell colSpan={7} className="text-center text-slate-400 py-8">
+                  Nenhuma conta fixa encontrada para os filtros selecionados.
                 </TableCell>
               </TableRow>
             )}
