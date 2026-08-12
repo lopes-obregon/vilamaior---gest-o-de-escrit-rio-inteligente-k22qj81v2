@@ -84,6 +84,17 @@ export async function bulkDeleteTransactions(ids: string[]): Promise<void> {
   await Promise.all(ids.map((id) => deleteTransaction(id)))
 }
 
+export async function bulkUpdateAccountType(
+  ids: string[],
+  accountType: 'pessoal' | 'pj',
+): Promise<{ updated: number; errors: Array<{ id: string; error: string }> }> {
+  return pb.send('/backend/v1/transactions/bulk-account-type', {
+    method: 'POST',
+    body: JSON.stringify({ ids, account_type: accountType }),
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
 export async function upsertTransaction(data: TransactionFormData): Promise<Transaction> {
   const hash = generateSourceHash(data.date, data.amount, data.description)
   const payload = { ...data, is_active: data.is_active ?? true, source_hash: hash }

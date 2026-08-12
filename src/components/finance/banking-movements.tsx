@@ -22,9 +22,10 @@ import {
 import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
 import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
+import { BulkAccountTypeDialog } from '@/components/finance/bulk-account-type-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { type Transaction } from '@/services/transactions'
-import { Plus, Upload, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Upload, Pencil, Trash2, ArrowLeftRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
@@ -45,6 +46,7 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
   const [filterEnd, setFilterEnd] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
+  const [bulkAccountTypeOpen, setBulkAccountTypeOpen] = useState(false)
 
   const filtered = useMemo(
     () =>
@@ -97,6 +99,19 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
   }
 
   const handleBulkDeleted = () => {
+    setSelectedIds(new Set())
+    onReload()
+  }
+
+  const handleBulkAccountType = () => {
+    if (selectedCount === 0) {
+      toast.error('Selecione pelo menos uma transação para alterar.')
+      return
+    }
+    setBulkAccountTypeOpen(true)
+  }
+
+  const handleBulkAccountTypeUpdated = () => {
     setSelectedIds(new Set())
     onReload()
   }
@@ -157,6 +172,14 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
             )}
             <Button variant="destructive" size="sm" onClick={handleBulkDelete}>
               <Trash2 className="w-4 h-4 mr-1" /> Excluir selecionados
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleBulkAccountType}
+              className="border-blue-300 text-blue-700 hover:bg-blue-50"
+            >
+              <ArrowLeftRight className="w-4 h-4 mr-1" /> Alterar Tipo de Conta
             </Button>
           </div>
         </div>
@@ -305,6 +328,12 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
         onOpenChange={setCsvOpen}
         userId={userId}
         onImported={onReload}
+      />
+      <BulkAccountTypeDialog
+        open={bulkAccountTypeOpen}
+        onOpenChange={setBulkAccountTypeOpen}
+        selectedIds={Array.from(selectedIds)}
+        onUpdated={handleBulkAccountTypeUpdated}
       />
     </div>
   )
