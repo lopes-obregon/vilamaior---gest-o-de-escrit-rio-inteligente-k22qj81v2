@@ -3,6 +3,22 @@ routerAdd(
   '/backend/v1/billing/generate',
   (e) => {
     try {
+      var body = e.requestInfo().body || {}
+      var now = new Date()
+
+      // Reference month/year for the invoices being generated.
+      // Allows registering invoices for past months (full financial control).
+      var refYear = body.year ? Number(body.year) : now.getFullYear()
+      var refMonth = body.month ? Number(body.month) : now.getMonth() + 1
+      if (isNaN(refYear) || refYear < 2000) refYear = now.getFullYear()
+      if (isNaN(refMonth) || refMonth < 1 || refMonth > 12) {
+        refMonth = now.getMonth() + 1
+      }
+
+      // Payment date is editable; defaults to today for consistency.
+      var paidDate = body.paidDate || ''
+      if (!paidDate) paidDate = now.toISOString().slice(0, 10)
+
       var clients = $app.findRecordsByFilter(
         'users',
         "role = 'client' && contract_status = 'ativo' && contract_value > 0",
@@ -26,10 +42,53 @@ routerAdd(
       }
 
       var invoicesCol = $app.findCollectionByNameOrId('invoices')
-      var now = new Date()
-      var dueDate = new Date(now.getFullYear(), now.getMonth() + 1, 10).toISOString().slice(0, 10)
-      var monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
+      var txCol = $app.findCollectionByNameOrId('transactions')
+
+      // Due date = day 10 of the month following the reference month.
+      var dueDate = new Date(refYear, refMonth, 10).toISOString().slice(0, 10)
+      var ym = refYear + String(refMonth).padStart(2, '0')
+      var authId = e.auth ? e.auth.id : ''
       var count = 0
+
+      // Creates an invoice (with linked revenue transaction) for the given
+      // reference month. Dedup is based on invoice_number, which encodes
+      // the year/month, so re-running for the same month is a no-op.
+      var createInvoice = function (clientId, groupId, items, totalAmount, suffix) {
+        var invoiceNumber = 'FAT-' + ym + '-' + suffix
+
+        var existing = []
+        try {
+          existing = $app.findRecordsByFilter('invoices', 'invoice_number = {:num}', '', 1, 0, {
+            num: invoiceNumber,
+          })
+        } catch (_) {}
+        if (existing.length > 0) return false
+
+        var tx = new Record(txCol)
+        tx.set('description', 'Recebimento - Fatura ' + invoiceNumber)
+        tx.set('amount', totalAmount)
+        tx.set('type', 'entrada')
+        tx.set('date', paidDate)
+        tx.set('category', 'Honorarios')
+        tx.set('category_group', 'contract_revenue')
+        tx.set('account_type', 'pj')
+        tx.set('created_by', authId)
+        $app.save(tx)
+
+        var inv = new Record(invoicesCol)
+        inv.set('invoice_number', invoiceNumber)
+        inv.set('client_id', clientId)
+        if (groupId) inv.set('group_id', groupId)
+        inv.set('amount', totalAmount)
+        inv.set('due_date', dueDate)
+        inv.set('status', 'pago')
+        inv.set('items', JSON.stringify(items))
+        inv.set('paid_date', paidDate)
+        inv.set('transaction_id', tx.id)
+        inv.set('created_by', authId)
+        $app.save(inv)
+        return true
+      }
 
       var groupKeys = Object.keys(grouped)
       for (var g = 0; g < groupKeys.length; g++) {
@@ -53,16 +112,6 @@ routerAdd(
         } catch (_) {}
         if (!responsible) responsible = members[0]
 
-        var existing = $app.findRecordsByFilter(
-          'invoices',
-          'group_id = {:gid} && created >= {:start}',
-          '',
-          1,
-          0,
-          { gid: groupId, start: monthStart },
-        )
-        if (existing.length > 0) continue
-
         var items = []
         var totalAmount = 0
         for (var m = 0; m < members.length; m++) {
@@ -76,38 +125,13 @@ routerAdd(
           totalAmount += amt
         }
 
-        var inv = new Record(invoicesCol)
-        inv.set(
-          'invoice_number',
-          'FAT-' +
-            now.getFullYear() +
-            String(now.getMonth() + 1).padStart(2, '0') +
-            '-' +
-            groupId.substring(0, 6),
-        )
-        inv.set('client_id', responsible.id)
-        inv.set('group_id', groupId)
-        inv.set('amount', totalAmount)
-        inv.set('due_date', dueDate)
-        inv.set('status', 'pendente')
-        inv.set('items', JSON.stringify(items))
-        inv.set('created_by', e.auth ? e.auth.id : '')
-        $app.save(inv)
-        count++
+        if (createInvoice(responsible.id, groupId, items, totalAmount, groupId.substring(0, 6))) {
+          count++
+        }
       }
 
       for (var k = 0; k < individual.length; k++) {
         var client = individual[k]
-        var exist = $app.findRecordsByFilter(
-          'invoices',
-          'client_id = {:cid} && created >= {:start}',
-          '',
-          1,
-          0,
-          { cid: client.id, start: monthStart },
-        )
-        if (exist.length > 0) continue
-
         var amtInd = client.get('contract_value') || 0
         var itemsInd = [
           {
@@ -118,26 +142,15 @@ routerAdd(
           },
         ]
 
-        var invInd = new Record(invoicesCol)
-        invInd.set(
-          'invoice_number',
-          'FAT-' +
-            now.getFullYear() +
-            String(now.getMonth() + 1).padStart(2, '0') +
-            '-' +
-            client.id.substring(0, 6),
-        )
-        invInd.set('client_id', client.id)
-        invInd.set('amount', amtInd)
-        invInd.set('due_date', dueDate)
-        invInd.set('status', 'pendente')
-        invInd.set('items', JSON.stringify(itemsInd))
-        invInd.set('created_by', e.auth ? e.auth.id : '')
-        $app.save(invInd)
-        count++
+        if (createInvoice(client.id, '', itemsInd, amtInd, client.id.substring(0, 6))) {
+          count++
+        }
       }
 
-      return e.json(200, { generated: count, message: count + ' faturas geradas' })
+      return e.json(200, {
+        generated: count,
+        message: count + ' faturas geradas para ' + refMonth + '/' + refYear,
+      })
     } catch (err) {
       return e.json(500, { error: 'Erro ao gerar faturamento: ' + String(err) })
     }

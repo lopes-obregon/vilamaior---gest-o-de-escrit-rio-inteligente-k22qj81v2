@@ -41,7 +41,19 @@ export const getInvoices = () =>
 export const payInvoice = (id: string) =>
   pb.send(`/backend/v1/billing/invoices/${id}/pay`, { method: 'POST' })
 
-export const generateBilling = () => pb.send('/backend/v1/billing/generate', { method: 'POST' })
+export interface GenerateBillingParams {
+  month?: number
+  year?: number
+  /** ISO date (YYYY-MM-DD). Defaults to today on the backend when omitted. */
+  paidDate?: string
+}
+
+export const generateBilling = (params: GenerateBillingParams = {}) =>
+  pb.send('/backend/v1/billing/generate', {
+    method: 'POST',
+    body: JSON.stringify(params),
+    headers: { 'Content-Type': 'application/json' },
+  })
 
 export const cancelInvoice = (id: string) =>
   pb.collection('invoices').update(id, { status: 'cancelado' })

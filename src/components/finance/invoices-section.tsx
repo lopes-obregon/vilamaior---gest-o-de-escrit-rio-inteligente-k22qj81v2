@@ -22,7 +22,6 @@ import {
   getInvoices,
   payInvoice,
   cancelInvoice,
-  generateBilling,
   parseItems,
   updateInvoice,
   type Invoice,
@@ -31,6 +30,7 @@ import {
 import { useRealtime } from '@/hooks/use-realtime'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
 import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
+import { GenerateBillingDialog } from '@/components/finance/generate-billing-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { toast } from 'sonner'
 import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2, Search, FileText } from 'lucide-react'
@@ -62,7 +62,6 @@ const statusConfig: Record<string, { label: string; className: string }> = {
 
 export function InvoicesSection({ onReload }: Props) {
   const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [generating, setGenerating] = useState(false)
   const [paying, setPaying] = useState<string | null>(null)
   const [detailInv, setDetailInv] = useState<Invoice | null>(null)
   const [editInv, setEditInv] = useState<Invoice | null>(null)
@@ -70,6 +69,7 @@ export function InvoicesSection({ onReload }: Props) {
   const [showReconciliation, setShowReconciliation] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [generateOpen, setGenerateOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
@@ -89,17 +89,9 @@ export function InvoicesSection({ onReload }: Props) {
   }, [load])
   useRealtime('invoices', load)
 
-  const handleGenerate = async () => {
-    setGenerating(true)
-    try {
-      const res = await generateBilling()
-      toast.success(res.message || 'Faturamento mensal gerado com sucesso!')
-      load()
-      onReload()
-    } catch {
-      toast.error('Erro ao gerar faturamento')
-    }
-    setGenerating(false)
+  const handleGenerateGenerated = () => {
+    load()
+    onReload()
   }
 
   const handlePay = async (id: string) => {
@@ -192,15 +184,10 @@ export function InvoicesSection({ onReload }: Props) {
             {showReconciliation ? 'Ocultar Conciliação' : 'Conciliação em Lote'}
           </Button>
           <Button
-            onClick={handleGenerate}
-            disabled={generating}
+            onClick={() => setGenerateOpen(true)}
             className="bg-teal-600 hover:bg-teal-700 text-white shadow-sm"
           >
-            {generating ? (
-              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-            ) : (
-              <Zap className="w-4 h-4 mr-1" />
-            )}
+            <Zap className="w-4 h-4 mr-1" />
             Gerar Faturamento
           </Button>
         </div>
@@ -447,6 +434,12 @@ export function InvoicesSection({ onReload }: Props) {
         onOpenChange={setEditOpen}
         invoice={editInv}
         onSaved={load}
+      />
+
+      <GenerateBillingDialog
+        open={generateOpen}
+        onOpenChange={setGenerateOpen}
+        onGenerated={handleGenerateGenerated}
       />
     </div>
   )
