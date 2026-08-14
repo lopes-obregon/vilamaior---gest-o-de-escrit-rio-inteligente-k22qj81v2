@@ -1,0 +1,67 @@
+/**
+ * Timezone-safe date helpers.
+ *
+ * The backend stores dates as `YYYY-MM-DD` strings. The previous code parsed
+ * them with `new Date(t.date)` which (in Node/JS) is treated as UTC midnight,
+ * and `toLocaleDateString('pt-BR')` then shifts the day backwards in negative
+ * timezones (e.g. America/Sao_Paulo, UTC-3) — causing the displayed date to be
+ * one day earlier than what is in the database.
+ *
+ * These helpers always operate on the YYYY-MM-DD string directly, never going
+ * through a `Date` for display purposes, so the date shown is EXACTLY the one
+ * stored in the database.
+ */
+
+/** Extract the YYYY-MM-DD part from any date-like string the API may return. */
+export function toISODate(dateStr?: string | null): string {
+  if (!dateStr) return ''
+  // Already YYYY-MM-DD (PocketBase date field default)
+  if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return dateStr.slice(0, 10)
+  // dd/MM/yyyy
+  if (dateStr.includes('/')) {
+    const [day, month, year] = dateStr.split('/')
+    if (day && month && year) {
+      return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+    }
+  }
+  return dateStr.slice(0, 10)
+}
+
+/** Extract the YYYY-MM (month) key from a date-like string, timezone-safe. */
+export function toYearMonth(dateStr?: string | null): string {
+  return toISODate(dateStr).slice(0, 7)
+}
+
+/** Format a YYYY-MM-DD as dd/MM/yyyy — NEVER uses the local timezone offset. */
+export function formatBRDate(dateStr?: string | null): string {
+  const iso = toISODate(dateStr)
+  if (!iso) return '-'
+  const [year, month, day] = iso.split('-')
+  if (!year || !month || !day) return iso
+  return `${day}/${month}/${year}`
+}
+
+const MONTH_NAMES = [
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez',
+]
+
+/** Short month label "Mmm/AA" for a YYYY-MM string, timezone-safe. */
+export function shortMonthLabel(yearMonth: string): string {
+  const [year, month] = yearMonth.split('-')
+  const m = parseInt(month, 10) - 1
+  if (isNaN(m) || m < 0 || m > 11) return yearMonth
+  return `${MONTH_NAMES[m]}/${String(year).slice(2)}`
+}
+
+export { MONTH_NAMES }

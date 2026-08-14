@@ -22,7 +22,7 @@ const statusLabel: Record<string, string> = {
 
 export function ReconciliationPanel() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)

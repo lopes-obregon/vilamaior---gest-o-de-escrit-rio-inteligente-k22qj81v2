@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -20,9 +20,12 @@ import {
 } from '@/components/ui/table'
 import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
+import { PayFixedExpenseDialog } from '@/components/finance/pay-fixed-expense-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
-import { type Transaction, updateTransaction, markTransactionAsPaid } from '@/services/transactions'
+import { type Transaction } from '@/services/transactions'
+import { getTransactionFileUrl } from '@/services/finance-settings'
 import { useRealtime } from '@/hooks/use-realtime'
+import { formatBRDate, toISODate, toYearMonth, shortMonthLabel } from '@/lib/date-utils'
 import {
   Plus,
   Pencil,
@@ -32,7 +35,7 @@ import {
   RefreshCw,
   Calendar,
   Sparkles,
-  Loader2,
+  Paperclip,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -49,74 +52,90 @@ const FREQ_LABELS: Record<string, string> = {
   anual: 'Anual',
 }
 
+const MONTH_NAMES = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+]
+
+function currentYearMonth(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
 export function FixedExpenses({ transactions, userId, onReload }: Props) {
   const [createOpen, setCreateOpen] = useState(false)
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
+  const [payTx, setPayTx] = useState<Transaction | null>(null)
   const [filterFreq, setFilterFreq] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
+  const [filterMonth, setFilterMonth] = useState<string>('') // '' => current month
   const [editAmountId, setEditAmountId] = useState<string | null>(null)
   const [editAmountValue, setEditAmountValue] = useState('')
-  const [processingId, setProcessingId] = useState<string | null>(null)
 
   useRealtime('transactions', onReload)
 
-  const filtered = useMemo(
+  // Build month options from the available fixed-expense transactions
+  const monthOptions = useMemo(() => {
+    const set = new Set<string>()
+    transactions
+      .filter((t) => t.category_group === 'fixed_expense' && t.is_active !== false)
+      .forEach((t) => {
+        const ym = toYearMonth(t.date)
+        if (ym) set.add(ym)
+      })
+    set.add(currentYearMonth())
+    return Array.from(set).sort().reverse()
+  }, [transactions])
+
+  const activeMonth = filterMonth || currentYearMonth()
+  const usingCurrentMonth = filterMonth === ''
+
+  // All fixed expenses (across all months) — used for summary when no filter
+  const allFixed = useMemo(
     () =>
       transactions
         .filter((t) => t.category_group === 'fixed_expense')
-        .filter((t) => t.is_active !== false)
+        .filter((t) => t.is_active !== false),
+    [transactions],
+  )
+
+  // Month-filtered list — FixedExpenses now honors the selected month so the
+  // Resumo Geral and the table stay in sync.
+  const filtered = useMemo(
+    () =>
+      allFixed
+        .filter((t) => toYearMonth(t.date) === activeMonth)
         .filter((t) => filterFreq === 'all' || t.frequency === filterFreq)
         .filter((t) => {
           if (filterStatus === 'pendente') return !t.paid_date
           if (filterStatus === 'pago') return !!t.paid_date
           return true
         })
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
-    [transactions, filterFreq, filterStatus],
+        .sort((a, b) => toISODate(a.date).localeCompare(toISODate(b.date))),
+    [allFixed, activeMonth, filterFreq, filterStatus],
   )
 
-  const pendingCount = useMemo(
-    () =>
-      transactions.filter(
-        (t) => t.category_group === 'fixed_expense' && t.is_active !== false && !t.paid_date,
-      ).length,
-    [transactions],
-  )
-
-  const paidCount = useMemo(
-    () =>
-      transactions.filter(
-        (t) => t.category_group === 'fixed_expense' && t.is_active !== false && !!t.paid_date,
-      ).length,
-    [transactions],
-  )
-
+  // Summary always reflects the active month (current or selected)
+  const pendingCount = useMemo(() => filtered.filter((t) => !t.paid_date).length, [filtered])
+  const paidCount = useMemo(() => filtered.filter((t) => !!t.paid_date).length, [filtered])
   const totalPendingAmount = useMemo(
-    () =>
-      transactions
-        .filter(
-          (t) => t.category_group === 'fixed_expense' && t.is_active !== false && !t.paid_date,
-        )
-        .reduce((sum, t) => sum + (t.amount || 0), 0),
-    [transactions],
+    () => filtered.filter((t) => !t.paid_date).reduce((sum, t) => sum + (t.amount || 0), 0),
+    [filtered],
   )
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
-
-  const handleMarkPaid = async (id: string) => {
-    setProcessingId(id)
-    try {
-      await markTransactionAsPaid(id, new Date().toISOString().slice(0, 10))
-      toast.success('Pagamento liquidado! Próxima parcela do ciclo gerada no financeiro.')
-      onReload()
-    } catch {
-      toast.error('Erro ao liquidar pagamento')
-    } finally {
-      setProcessingId(null)
-    }
-  }
 
   const handleSaveAmount = async (id: string) => {
     const val = Number(editAmountValue)
@@ -125,6 +144,7 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
       return
     }
     try {
+      const { updateTransaction } = await import('@/services/transactions')
       await updateTransaction(id, { amount: val })
       toast.success('Valor ajustado para este ciclo!')
       setEditAmountId(null)
@@ -134,8 +154,20 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
     }
   }
 
+  const monthLabel = (() => {
+    const [y, m] = activeMonth.split('-')
+    const mi = parseInt(m, 10) - 1
+    return `${MONTH_NAMES[mi] || m}/${y}`
+  })()
+
   return (
     <div className="space-y-4">
+      {/* Section title */}
+      <div className="flex items-center gap-2">
+        <Calendar className="w-5 h-5 text-teal-600" />
+        <h2 className="text-lg font-bold text-slate-800">Contas Fixas & Pagamentos</h2>
+      </div>
+
       {/* Top summary cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
@@ -167,8 +199,38 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
         </div>
       </div>
 
+      {/* Month warning when no explicit month selected */}
+      {usingCurrentMonth && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-center gap-2">
+          <Calendar className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>Exibindo dados do Mês Atual</strong> — {monthLabel}. Selecione um mês específico
+            no filtro para visualizar outro período.
+          </span>
+        </div>
+      )}
+
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div className="flex flex-wrap items-end gap-3">
+          <div>
+            <Label className="text-xs text-slate-500">Mês</Label>
+            <Select
+              value={filterMonth}
+              onValueChange={(v) => setFilterMonth(v === '__all__' ? '' : v)}
+            >
+              <SelectTrigger className="w-44">
+                <SelectValue placeholder="Mês Atual" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Mês Atual</SelectItem>
+                {monthOptions.map((ym) => (
+                  <SelectItem key={ym} value={ym}>
+                    {shortMonthLabel(ym)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div>
             <Label className="text-xs text-slate-500">Status</Label>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
@@ -216,14 +278,15 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
               <TableHead>Vencimento</TableHead>
               <TableHead className="text-right">Valor do Ciclo</TableHead>
               <TableHead>Status / Liquidação</TableHead>
+              <TableHead>Comprovante</TableHead>
               <TableHead className="text-center">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.map((t) => {
               const isPaid = !!t.paid_date
-              const isProcessing = processingId === t.id
               const freqText = FREQ_LABELS[t.frequency || 'mensal'] || 'Mensal'
+              const comprovante = t.comprovante || ''
 
               return (
                 <TableRow
@@ -254,7 +317,7 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
                   <TableCell className="text-slate-600 font-medium">
                     <div className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      {new Date(t.date).toLocaleDateString('pt-BR')}
+                      {formatBRDate(t.date)}
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
@@ -308,22 +371,33 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
                     {isPaid ? (
                       <Badge className="bg-emerald-100 text-emerald-800 border border-emerald-300">
                         <CheckCircle2 className="w-3 h-3 mr-1" />
-                        Pago em {new Date(t.paid_date!).toLocaleDateString('pt-BR')}
+                        Pago em {formatBRDate(t.paid_date)}
                       </Badge>
                     ) : (
                       <Button
                         size="sm"
                         className="bg-emerald-600 hover:bg-emerald-700 text-white h-7 text-xs shadow-none"
-                        onClick={() => handleMarkPaid(t.id)}
-                        disabled={isProcessing}
+                        onClick={() => setPayTx(t)}
                       >
-                        {isProcessing ? (
-                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                        ) : (
-                          <CheckCircle2 className="w-3 h-3 mr-1" />
-                        )}
+                        <CheckCircle2 className="w-3 h-3 mr-1" />
                         Liquidar e Renovar
                       </Button>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {comprovante ? (
+                      <a
+                        href={getTransactionFileUrl(t.id, comprovante)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline"
+                        title="Ver comprovante"
+                      >
+                        <Paperclip className="w-3.5 h-3.5" />
+                        Anexo
+                      </a>
+                    ) : (
+                      <span className="text-xs text-slate-300">—</span>
                     )}
                   </TableCell>
                   <TableCell className="text-center">
@@ -353,7 +427,7 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
             })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-slate-400 py-8">
+                <TableCell colSpan={8} className="text-center text-slate-400 py-8">
                   Nenhuma conta fixa encontrada para os filtros selecionados.
                 </TableCell>
               </TableRow>
@@ -375,6 +449,12 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
         transaction={editTx}
         userId={userId}
         onSaved={onReload}
+      />
+      <PayFixedExpenseDialog
+        open={!!payTx}
+        onOpenChange={(v) => !v && setPayTx(null)}
+        transaction={payTx}
+        onPaid={onReload}
       />
       <TransactionDeleteDialog
         open={!!deleteTx}

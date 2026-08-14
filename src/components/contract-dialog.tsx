@@ -38,7 +38,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     value: 0,
     status: 'ativo',
   })
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
     if (!client?.id) return

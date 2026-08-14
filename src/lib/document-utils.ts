@@ -50,8 +50,8 @@ export function validateFile(file: File): { valid: boolean; error?: string } {
 }
 
 export async function downloadFile(recordId: string, filename: string, displayName?: string) {
+  const url = getFileUrl(recordId, filename)
   try {
-    const url = getFileUrl(recordId, filename)
     const res = await fetch(url)
     if (!res.ok) throw new Error('Falha no download')
     const blob = await res.blob()

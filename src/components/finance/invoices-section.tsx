@@ -70,7 +70,7 @@ export function InvoicesSection({ onReload }: Props) {
   const [showReconciliation, setShowReconciliation] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)

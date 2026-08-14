@@ -160,7 +160,7 @@ export function TransactionFormDialog({
                 value={form.category}
                 onChange={(v) => setForm({ ...form, category: v })}
                 type={form.type}
-                categoryGroup={form.category_group}
+                categoryGroup={(form.category_group as CategoryGroup) || 'banking'}
               />
             </div>
             <div>

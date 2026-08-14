@@ -4,6 +4,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { type Transaction } from '@/services/transactions'
 import { ChartDetailModal, type ModalTransaction } from '@/components/finance/chart-detail-modal'
+import { toYearMonth, toISODate, shortMonthLabel } from '@/lib/date-utils'
 
 interface Props {
   transactions: Transaction[]
@@ -17,57 +18,28 @@ const chartConfig = {
   saida: { label: 'Saída', color: 'hsl(var(--chart-4))' },
 }
 
-const monthNames = [
-  'Jan',
-  'Fev',
-  'Mar',
-  'Abr',
-  'Mai',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Set',
-  'Out',
-  'Nov',
-  'Dez',
-]
-
-function getYearMonth(dateStr?: string): string {
-  if (!dateStr) return ''
-  if (dateStr.includes('/')) {
-    const parts = dateStr.split('/')
-    if (parts.length === 3) {
-      return `${parts[2]}-${parts[1].padStart(2, '0')}`
-    }
-  }
-  return dateStr.slice(0, 7)
-}
-
-function parseDateSafe(dateStr?: string): Date | null {
-  if (!dateStr) return null
-  if (dateStr.includes('/')) {
-    const [day, month, year] = dateStr.split('/')
-    const d = new Date(Number(year), Number(month) - 1, Number(day))
-    return isNaN(d.getTime()) ? null : d
-  }
-  const d = new Date(dateStr.slice(0, 10) + 'T00:00:00')
-  return isNaN(d.getTime()) ? null : d
-}
-
-function buildMonthRange(transactions: Transaction[], now: Date) {
-  const dates = transactions.map((t) => parseDateSafe(t.date)).filter((d): d is Date => d !== null)
-  const earliest =
-    dates.length > 0
-      ? new Date(Math.min(...dates.map((d) => d.getTime())))
-      : new Date(now.getFullYear(), now.getMonth() - 5, 1)
-  return { earliest, endMonth: new Date(now.getFullYear(), now.getMonth(), 1) }
-}
-
 interface ModalState {
   monthLabel: string
   seriesLabel: string
   yearMonth: string
   type: 'entrada' | 'saida'
+}
+
+/**
+ * Build a deduplicated, ascending list of YYYY-MM keys spanning from the
+ * earliest transaction month up to (and including) the current month.
+ * Timezone-safe: derived strictly from the YYYY-MM-DD stored in the DB via
+ * `toYearMonth` — no `new Date(t.date)` conversions that shift the day.
+ */
+function buildMonthKeys(transactions: Transaction[], now: Date): string[] {
+  const keys = new Set<string>()
+  for (const t of transactions) {
+    const ym = toYearMonth(t.date)
+    if (ym) keys.add(ym)
+  }
+  const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  keys.add(currentYearMonth)
+  return Array.from(keys).sort()
 }
 
 export function ExpenseComparisonChart({
@@ -81,32 +53,28 @@ export function ExpenseComparisonChart({
 
   const data = useMemo(() => {
     const now = new Date()
-    const { earliest, endMonth } = buildMonthRange(transactions, now)
-    const months: Array<{ month: string; yearMonth: string; entrada: number; saida: number }> = []
-    let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
+    const monthKeys = buildMonthKeys(transactions, now)
 
-    while (d <= endMonth) {
-      const yyyy = d.getFullYear()
-      const mm = String(d.getMonth() + 1).padStart(2, '0')
-      const targetYearMonth = `${yyyy}-${mm}`
-
-      const entradaTotal = transactions
-        .filter((t) => t.type === 'entrada' && getYearMonth(t.date) === targetYearMonth)
-        .reduce((s, t) => s + Math.abs(t.amount), 0)
-
-      const saidaTotal = transactions
-        .filter((t) => t.type === 'saida' && getYearMonth(t.date) === targetYearMonth)
-        .reduce((s, t) => s + Math.abs(t.amount), 0)
-
-      months.push({
-        month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
-        yearMonth: targetYearMonth,
-        entrada: entradaTotal,
-        saida: saidaTotal,
-      })
-      d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+    // Aggregate totals per YYYY-MM (deduplicated)
+    const entradaByMonth = new Map<string, number>()
+    const saidaByMonth = new Map<string, number>()
+    for (const t of transactions) {
+      const ym = toYearMonth(t.date)
+      if (!ym) continue
+      const abs = Math.abs(t.amount)
+      if (t.type === 'entrada') {
+        entradaByMonth.set(ym, (entradaByMonth.get(ym) || 0) + abs)
+      } else if (t.type === 'saida') {
+        saidaByMonth.set(ym, (saidaByMonth.get(ym) || 0) + abs)
+      }
     }
-    return months
+
+    return monthKeys.map((ym) => ({
+      month: shortMonthLabel(ym),
+      yearMonth: ym,
+      entrada: entradaByMonth.get(ym) || 0,
+      saida: saidaByMonth.get(ym) || 0,
+    }))
   }, [transactions])
 
   const fmt = (v: number) =>
@@ -132,13 +100,13 @@ export function ExpenseComparisonChart({
 
   const modalTransactions: ModalTransaction[] | undefined = modal
     ? transactions
-        .filter((t) => t.type === modal.type && getYearMonth(t.date) === modal.yearMonth)
+        .filter((t) => t.type === modal.type && toYearMonth(t.date) === modal.yearMonth)
         .map((t) => ({
           id: t.id,
           description: t.description,
           category: t.category,
           type: t.type,
-          date: t.date,
+          date: toISODate(t.date),
           amount: Math.abs(t.amount),
         }))
         .sort((a, b) => a.date.localeCompare(b.date))

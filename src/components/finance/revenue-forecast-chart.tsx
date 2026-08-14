@@ -8,6 +8,7 @@ import {
   type ModalTransaction,
   type ModalForecastItem,
 } from '@/components/finance/chart-detail-modal'
+import { toYearMonth, toISODate, shortMonthLabel, MONTH_NAMES } from '@/lib/date-utils'
 
 interface Props {
   users: any[]
@@ -21,26 +22,41 @@ const chartConfig = {
   previsto: { label: 'Receita Prevista', color: 'hsl(var(--chart-2))' },
 }
 
-const monthNames = [
-  'Jan',
-  'Fev',
-  'Mar',
-  'Abr',
-  'Mai',
-  'Jun',
-  'Jul',
-  'Ago',
-  'Set',
-  'Out',
-  'Nov',
-  'Dez',
-]
-
 interface ModalState {
   monthLabel: string
   seriesLabel: string
   yearMonth: string
   isForecast: boolean
+}
+
+/**
+ * Build a deduplicated, ordered list of YYYY-MM keys spanning from the earliest
+ * transaction month up to (and including) `endMonth`, plus the projected months
+ * following it. Timezone-safe: derived strictly from the YYYY-MM-DD stored in
+ * the database via `toYearMonth` — no `new Date(t.date)` conversions.
+ */
+function buildMonthKeys(
+  transactions: Transaction[],
+  currentYearMonth: string,
+  projectedCount: number,
+): string[] {
+  const keys = new Set<string>()
+  for (const t of transactions) {
+    const ym = toYearMonth(t.date)
+    if (ym) keys.add(ym)
+  }
+  keys.add(currentYearMonth)
+
+  const sorted = Array.from(keys).sort()
+  const [cy, cm] = currentYearMonth.split('-').map((n) => parseInt(n, 10))
+
+  for (let i = 1; i <= projectedCount; i++) {
+    const d = new Date(cy, cm - 1 + i, 1)
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    sorted.push(ym)
+  }
+  // Ensure strictly ascending and unique (dedupe after projecting forward)
+  return Array.from(new Set(sorted)).sort()
 }
 
 export function RevenueForecastChart({ users, transactions, selectedMonth, onMonthSelect }: Props) {
@@ -56,44 +72,26 @@ export function RevenueForecastChart({ users, transactions, selectedMonth, onMon
 
   const data = useMemo(() => {
     const now = new Date()
+    const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
     const monthlyProjected = activeContracts.reduce((s, u) => s + (u.contract_value || 0), 0)
 
-    const dates = transactions.map((t) => new Date(t.date + 'T00:00:00'))
-    const earliest =
-      dates.length > 0
-        ? new Date(Math.min(...dates.map((d) => d.getTime())))
-        : new Date(now.getFullYear(), now.getMonth(), 1)
+    const monthKeys = buildMonthKeys(transactions, currentYearMonth, 6)
 
-    const months: Array<{ month: string; yearMonth: string; realizado: number; previsto: number }> =
-      []
-    const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1)
-    let d = new Date(earliest.getFullYear(), earliest.getMonth(), 1)
-
-    while (d <= currentMonth) {
-      const yearMonth = d.toISOString().slice(0, 7)
-      const actualRevenue = transactions
-        .filter((t) => t.type === 'entrada' && t.date.startsWith(yearMonth))
-        .reduce((s, t) => s + t.amount, 0)
-      months.push({
-        month: `${monthNames[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`,
-        yearMonth,
-        realizado: actualRevenue,
-        previsto: d.getTime() === currentMonth.getTime() ? monthlyProjected : 0,
-      })
-      d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+    // Aggregate realized revenue per YYYY-MM (deduplicated — Set of keys)
+    const realizedByMonth = new Map<string, number>()
+    for (const t of transactions) {
+      if (t.type !== 'entrada') continue
+      const ym = toYearMonth(t.date)
+      if (!ym) continue
+      realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (t.amount || 0))
     }
 
-    for (let i = 1; i <= 6; i++) {
-      const fd = new Date(now.getFullYear(), now.getMonth() + i, 1)
-      months.push({
-        month: `${monthNames[fd.getMonth()]}/${String(fd.getFullYear()).slice(2)}`,
-        yearMonth: `${fd.getFullYear()}-${String(fd.getMonth() + 1).padStart(2, '0')}`,
-        realizado: 0,
-        previsto: monthlyProjected,
-      })
-    }
-
-    return months
+    return monthKeys.map((ym) => ({
+      month: shortMonthLabel(ym),
+      yearMonth: ym,
+      realizado: ym <= currentYearMonth ? realizedByMonth.get(ym) || 0 : 0,
+      previsto: ym >= currentYearMonth ? monthlyProjected : 0,
+    }))
   }, [users, transactions, activeContracts])
 
   const fmt = (v: number) =>
@@ -119,13 +117,13 @@ export function RevenueForecastChart({ users, transactions, selectedMonth, onMon
 
   const modalTransactions: ModalTransaction[] | undefined = modal
     ? transactions
-        .filter((t) => t.type === 'entrada' && t.date.startsWith(modal.yearMonth))
+        .filter((t) => t.type === 'entrada' && toYearMonth(t.date) === modal.yearMonth)
         .map((t) => ({
           id: t.id,
           description: t.description,
           category: t.category,
           type: t.type,
-          date: t.date,
+          date: toISODate(t.date),
           amount: t.amount,
         }))
         .sort((a, b) => a.date.localeCompare(b.date))

@@ -45,6 +45,7 @@ export function UserFormDialog({
     contract_value: '',
     contract_billing_day: '5',
     contract_status: 'ativo',
+    contract_start_date: '',
     is_active: true,
     classification: '',
     grupo_id: '',
@@ -52,6 +53,7 @@ export function UserFormDialog({
   const [autoTask, setAutoTask] = useState(true)
   const [hasGroup, setHasGroup] = useState(false)
   const [autoRevenue, setAutoRevenue] = useState(true)
+  const [autoRenew, setAutoRenew] = useState(false)
 
   useEffect(() => {
     if (user) {
@@ -67,11 +69,15 @@ export function UserFormDialog({
         contract_value: user.contract_value || '',
         contract_billing_day: String(user.contract_billing_day || '5'),
         contract_status: user.contract_status || 'ativo',
+        contract_start_date: user.contract_start_date
+          ? String(user.contract_start_date).slice(0, 10)
+          : '',
         is_active: user.is_active !== false,
         classification: user.classification || '',
         grupo_id: user.grupo_id || '',
       })
       setHasGroup(!!user.grupo_id)
+      setAutoRenew(!!user.auto_renew)
     } else {
       setForm({
         name: '',
@@ -84,11 +90,13 @@ export function UserFormDialog({
         contract_value: '',
         contract_billing_day: '5',
         contract_status: 'ativo',
+        contract_start_date: '',
         is_active: true,
         classification: '',
         grupo_id: '',
       })
       setHasGroup(false)
+      setAutoRenew(false)
     }
     setAutoTask(true)
     setAutoRevenue(true)
@@ -106,6 +114,8 @@ export function UserFormDialog({
         contract_value: form.contract_value ? Number(form.contract_value) : 0,
         contract_billing_day: Number(form.contract_billing_day) || 5,
         contract_status: form.contract_status,
+        contract_start_date: form.contract_start_date || null,
+        auto_renew: autoRenew,
         is_active: form.is_active,
         classification: form.classification || '',
         grupo_id: hasGroup ? form.grupo_id : '',
@@ -304,13 +314,11 @@ export function UserFormDialog({
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Dia de Faturamento</Label>
+                  <Label>Data de Início do Contrato</Label>
                   <Input
-                    type="number"
-                    min="1"
-                    max="31"
-                    value={form.contract_billing_day}
-                    onChange={(e) => setForm({ ...form, contract_billing_day: e.target.value })}
+                    type="date"
+                    value={form.contract_start_date}
+                    onChange={(e) => setForm({ ...form, contract_start_date: e.target.value })}
                   />
                 </div>
                 <div>
@@ -328,6 +336,30 @@ export function UserFormDialog({
                       <SelectItem value="suspenso">Suspenso</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Dia de Faturamento</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={form.contract_billing_day}
+                    onChange={(e) => setForm({ ...form, contract_billing_day: e.target.value })}
+                  />
+                </div>
+                <div className="flex items-end pb-1">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="auto-renew"
+                      checked={autoRenew}
+                      onCheckedChange={(v) => setAutoRenew(v === true)}
+                    />
+                    <Label htmlFor="auto-renew" className="text-sm cursor-pointer">
+                      Renovação Anual Automática
+                    </Label>
+                  </div>
                 </div>
               </div>
               <div>

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
 import { getTransactions, type Transaction } from '@/services/transactions'
@@ -21,14 +21,25 @@ import {
   FileText,
   Building2,
   ChevronRight,
+  SlidersHorizontal,
 } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import { Switch } from '@/components/ui/switch'
+import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
+import { getVisibility, saveVisibility, type FinanceVisibility } from '@/services/finance-settings'
 
 type NavSection = 'resumo' | 'faturas' | 'movimentacoes' | 'contas-fixas' | 'contratos'
 
-const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category: string }> = [
+const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category: string }> = [
   { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard, category: 'Visão Geral' },
-  { id: 'faturas', label: 'Faturas Anteriores', icon: FileSpreadsheet, category: 'Faturamento' },
+  { id: 'faturas', label: 'Faturas', icon: FileSpreadsheet, category: 'Faturamento' },
   { id: 'movimentacoes', label: 'Movimentações', icon: ArrowRightLeft, category: 'Bancário' },
   { id: 'contas-fixas', label: 'Contas Fixas', icon: CalendarClock, category: 'Despesas' },
   { id: 'contratos', label: 'Contratos & Receitas', icon: FileText, category: 'Contratos' },
@@ -41,7 +52,27 @@ export default function Financeiro() {
   const [users, setUsers] = useState<any[]>([])
   const [resetOpen, setResetOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [visibility, setVisibility] = useState<FinanceVisibility>(() => getVisibility())
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  // Movimentações tab is hidden by default; admin can re-enable from settings.
+  const navItems = useMemo(
+    () => ALL_NAV_ITEMS.filter((item) => item.id !== 'movimentacoes' || visibility.movimentacoes),
+    [visibility.movimentacoes],
+  )
+
+  // If the active section becomes hidden (admin toggled it off), fall back.
+  useEffect(() => {
+    if (activeSection === 'movimentacoes' && !visibility.movimentacoes) {
+      setActiveSection('resumo')
+    }
+  }, [visibility.movimentacoes, activeSection])
+
+  const updateVisibility = (next: FinanceVisibility) => {
+    setVisibility(next)
+    saveVisibility(next)
+  }
 
   const loadTransactions = useCallback(() => {
     getTransactions()
@@ -95,14 +126,24 @@ export default function Financeiro() {
             <ArrowLeftRight className="w-4 h-4 mr-1 text-slate-600" /> Transferência PF/PJ
           </Button>
           {user?.role === 'admin' && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
-              onClick={() => setResetOpen(true)}
-            >
-              <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSettingsOpen(true)}
+                title="Painel de Visibilidade"
+              >
+                <SlidersHorizontal className="w-4 h-4 mr-1 text-slate-600" /> Configurações
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={() => setResetOpen(true)}
+              >
+                <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -118,7 +159,7 @@ export default function Financeiro() {
           </div>
 
           <nav className="space-y-1">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon
               const isActive = activeSection === item.id
 
@@ -149,7 +190,11 @@ export default function Financeiro() {
         {/* Main Content Pane */}
         <div className="lg:col-span-9 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
           {activeSection === 'resumo' && (
-            <FinancialDashboard transactions={transactions} users={users} />
+            <FinancialDashboard
+              transactions={transactions}
+              users={users}
+              pjEnabled={visibility.pj}
+            />
           )}
 
           {activeSection === 'faturas' && <InvoicesSection onReload={load} />}
@@ -179,6 +224,58 @@ export default function Financeiro() {
         onTransferred={load}
       />
       <ResetDataDialog open={resetOpen} onOpenChange={setResetOpen} onReset={load} />
+
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <SlidersHorizontal className="w-5 h-5 text-slate-600" /> Configurações Adicionais
+            </DialogTitle>
+            <DialogDescription>
+              Painel de Visibilidade. Ocultar um recurso não apaga nenhum dado histórico — ele
+              apenas esconde a aba/controle da interface. Reative quando desejar.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+              <div>
+                <Label htmlFor="vis-mov" className="text-sm font-medium text-slate-800">
+                  Aba Movimentações
+                </Label>
+                <p className="text-xs text-slate-500">
+                  Exibe a aba "Movimentações" (lançamentos bancários) e permite registrar novos
+                  lançamentos bancários. Desativada por padrão.
+                </p>
+              </div>
+              <Switch
+                id="vis-mov"
+                checked={visibility.movimentacoes}
+                onCheckedChange={(v) => updateVisibility({ ...visibility, movimentacoes: v })}
+              />
+            </div>
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+              <div>
+                <Label htmlFor="vis-pj" className="text-sm font-medium text-slate-800">
+                  Contexto PJ (Empresa)
+                </Label>
+                <p className="text-xs text-slate-500">
+                  Exibe o seletor "PJ (Empresa)" no Resumo Geral. Desativado por padrão.
+                </p>
+              </div>
+              <Switch
+                id="vis-pj"
+                checked={visibility.pj}
+                onCheckedChange={(v) => updateVisibility({ ...visibility, pj: v })}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={() => setSettingsOpen(false)}>
+              Concluir
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

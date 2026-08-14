@@ -26,6 +26,7 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
     invoice_number: '',
     amount: 0,
     due_date: '',
+    paid_date: '',
     status: 'pendente',
   })
 
@@ -35,6 +36,7 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
         invoice_number: invoice.invoice_number || '',
         amount: invoice.amount || 0,
         due_date: invoice.due_date ? invoice.due_date.slice(0, 10) : '',
+        paid_date: invoice.paid_date ? invoice.paid_date.slice(0, 10) : '',
         status: invoice.status || 'pendente',
       })
     }
@@ -48,6 +50,10 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
         invoice_number: form.invoice_number,
         amount: Number(form.amount),
         due_date: form.due_date,
+        paid_date:
+          form.status === 'pago'
+            ? form.paid_date || new Date().toISOString().slice(0, 10)
+            : form.paid_date,
         status: form.status as Invoice['status'],
       })
       toast.success('Fatura atualizada')
@@ -92,6 +98,17 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
                 onChange={(e) => setForm({ ...form, due_date: e.target.value })}
               />
             </div>
+          </div>
+          <div>
+            <Label>Data do Pagamento</Label>
+            <Input
+              type="date"
+              value={form.paid_date}
+              onChange={(e) => setForm({ ...form, paid_date: e.target.value })}
+            />
+            <p className="text-xs text-slate-400 mt-1">
+              Informe a data real em que a fatura foi paga para manter o histórico consistente.
+            </p>
           </div>
           <div>
             <Label>Status</Label>

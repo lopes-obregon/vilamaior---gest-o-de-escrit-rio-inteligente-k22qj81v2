@@ -20,6 +20,7 @@ export interface Transaction {
   source_hash?: string
   paid_date?: string
   parent_transaction_id?: string
+  comprovante?: string
   created_by: string
   created: string
   updated: string

@@ -14,7 +14,8 @@ import { TransactionFormDialog } from '@/components/finance/transaction-form-dia
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { type Transaction } from '@/services/transactions'
-import { Plus, Pencil, Trash2, Users } from 'lucide-react'
+import { Plus, Pencil, Trash2, Users, FileText } from 'lucide-react'
+import { formatBRDate } from '@/lib/date-utils'
 
 interface Props {
   transactions: Transaction[]
@@ -47,6 +48,11 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
 
   return (
     <div className="space-y-4">
+      {/* Section title */}
+      <div className="flex items-center gap-2">
+        <FileText className="w-5 h-5 text-teal-600" />
+        <h2 className="text-lg font-bold text-slate-800">Contas e Receitas</h2>
+      </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card className="shadow-sm border border-slate-200">
           <CardContent className="p-4 flex items-center gap-3">
@@ -106,9 +112,7 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
           <TableBody>
             {revenues.map((t) => (
               <TableRow key={t.id} className="hover:bg-slate-50/50">
-                <TableCell className="text-slate-500">
-                  {new Date(t.date).toLocaleDateString('pt-BR')}
-                </TableCell>
+                <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
                 <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
                 <TableCell className="text-slate-500">{t.category || '-'}</TableCell>
                 <TableCell className="text-right font-semibold text-green-700">

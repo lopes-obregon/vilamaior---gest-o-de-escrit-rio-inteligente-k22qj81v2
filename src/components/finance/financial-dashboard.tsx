@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { toYearMonth } from '@/lib/date-utils'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { TrendingUp, TrendingDown, Wallet, Users, Building2, User } from 'lucide-react'
@@ -9,11 +10,18 @@ import { ExpenseComparisonChart } from '@/components/finance/expense-comparison-
 interface Props {
   transactions: Transaction[]
   users: any[]
+  pjEnabled?: boolean
 }
 
-export function FinancialDashboard({ transactions, users }: Props) {
-  const [context, setContext] = useState<'pj' | 'pf'>('pj')
+export function FinancialDashboard({ transactions, users, pjEnabled = false }: Props) {
+  // PJ is OFF by default. Falls back to PF when hidden.
+  const [context, setContext] = useState<'pj' | 'pf'>(pjEnabled ? 'pj' : 'pf')
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
+
+  // If the admin disables PJ after it was enabled, drop back to PF.
+  useEffect(() => {
+    if (!pjEnabled && context === 'pj') setContext('pf')
+  }, [pjEnabled, context])
 
   const accountType = context === 'pj' ? 'pj' : 'pessoal'
   const currentYearMonth = new Date().toISOString().slice(0, 7)
@@ -21,7 +29,7 @@ export function FinancialDashboard({ transactions, users }: Props) {
 
   const totals = useMemo(() => {
     const ctxTx = transactions.filter((t) => t.account_type === accountType)
-    const monthTx = ctxTx.filter((t) => t.date.startsWith(activeMonth))
+    const monthTx = ctxTx.filter((t) => toYearMonth(t.date) === activeMonth)
     const entradas = monthTx.filter((t) => t.type === 'entrada').reduce((s, t) => s + t.amount, 0)
     const saidas = monthTx.filter((t) => t.type === 'saida').reduce((s, t) => s + t.amount, 0)
     const activeContracts =
