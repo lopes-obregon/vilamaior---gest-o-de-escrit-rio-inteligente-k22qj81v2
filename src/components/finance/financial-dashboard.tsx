@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { toYearMonth } from '@/lib/date-utils'
+import { toYearMonth, toISODate, formatBRDate } from '@/lib/date-utils'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -7,6 +7,22 @@ import { TrendingUp, TrendingDown, Wallet, Users, Building2, User } from 'lucide
 import { type Transaction } from '@/services/transactions'
 import { RevenueForecastChart } from '@/components/finance/revenue-forecast-chart'
 import { ExpenseComparisonChart } from '@/components/finance/expense-comparison-chart'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { deduplicateTransactions } from '@/services/finance-mapping'
 
 interface Props {
   transactions: Transaction[]
@@ -28,6 +44,8 @@ const FULL_MONTH_NAMES = [
   'Novembro',
   'Dezembro',
 ]
+
+type CardKind = 'saldo' | 'entradas' | 'saidas' | 'receita'
 
 export function FinancialDashboard({ transactions, users, pfEnabled = false }: Props) {
   // PJ is the default/preferred context. PF is only reachable when enabled.
@@ -98,13 +116,50 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
 
   const ctxTx = transactions.filter((t) => t.account_type === accountType)
 
-  const cards = [
+  const [activeCard, setActiveCard] = useState<CardKind | null>(null)
+
+  // Detailed rows for the active card's modal — all filtered by the SAME context
+  // (pj/pessoal) and reference month (activeMonth) as the cards above, and run
+  // through deduplicateTransactions so duplicates are excluded just like in the
+  // cards' totals.
+  const monthTx = useMemo(
+    () =>
+      deduplicateTransactions(ctxTx.filter((t) => toYearMonth(t.date) === activeMonth)).sort(
+        (a, b) => toISODate(a.date).localeCompare(toISODate(b.date)),
+      ),
+    [ctxTx, activeMonth],
+  )
+
+  const entradasTx = useMemo(() => monthTx.filter((t) => t.type === 'entrada'), [monthTx])
+  const saidasTx = useMemo(() => monthTx.filter((t) => t.type === 'saida'), [monthTx])
+
+  const activeContractsList = useMemo(
+    () =>
+      context === 'pj'
+        ? users
+            .filter(
+              (u) => u.role === 'client' && u.contract_status === 'ativo' && u.contract_value > 0,
+            )
+            .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+        : [],
+    [users, context],
+  )
+
+  const cards: {
+    label: string
+    value: number
+    icon: typeof Wallet
+    bg: string
+    color: string
+    kind: CardKind
+  }[] = [
     {
       label: 'Saldo do Mês',
       value: totals.saldo,
       icon: Wallet,
       bg: 'bg-blue-100',
       color: 'text-blue-700',
+      kind: 'saldo',
     },
     {
       label: 'Entradas do Mês',
@@ -112,6 +167,7 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
       icon: TrendingUp,
       bg: 'bg-green-100',
       color: 'text-green-700',
+      kind: 'entradas',
     },
     {
       label: 'Saídas do Mês',
@@ -119,6 +175,7 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
       icon: TrendingDown,
       bg: 'bg-red-100',
       color: 'text-red-700',
+      kind: 'saidas',
     },
     {
       label: 'Receita Prevista',
@@ -126,6 +183,7 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
       icon: Users,
       bg: 'bg-teal-100',
       color: 'text-teal-700',
+      kind: 'receita',
     },
   ]
 
@@ -181,7 +239,19 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {cards.map((c) => (
-          <Card key={c.label} className="shadow-sm border border-slate-200">
+          <Card
+            key={c.label}
+            className="shadow-sm border border-slate-200 cursor-pointer transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            onClick={() => setActiveCard(c.kind)}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setActiveCard(c.kind)
+              }
+            }}
+          >
             <CardContent className="p-5 flex items-center gap-4">
               <div
                 className={`w-12 h-12 rounded-xl ${c.bg} flex items-center justify-center shrink-0`}
@@ -229,6 +299,210 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
           Distribuição de Lucros.
         </div>
       )}
+
+      <CardDetailDialog
+        open={activeCard !== null}
+        onOpenChange={(v) => !v && setActiveCard(null)}
+        kind={activeCard}
+        monthLabel={referenceMonthLabel}
+        entradasTx={entradasTx}
+        saidasTx={saidasTx}
+        allTx={monthTx}
+        contracts={activeContractsList}
+        fmt={fmt}
+      />
     </div>
+  )
+}
+
+/**
+ * Detail dialog for the four summary cards. Renders the transactions (or active
+ * contracts, for "Receita Prevista") that make up the clicked card's value,
+ * using the same Table primitives as the rest of the finance module. All data
+ * is already context (PJ/PF) + reference-month scoped and deduplicated by the
+ * caller, matching exactly what the cards total.
+ */
+function CardDetailDialog({
+  open,
+  onOpenChange,
+  kind,
+  monthLabel,
+  entradasTx,
+  saidasTx,
+  allTx,
+  contracts,
+  fmt,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  kind: CardKind | null
+  monthLabel: string
+  entradasTx: Transaction[]
+  saidasTx: Transaction[]
+  allTx: Transaction[]
+  contracts: { id: string; name: string; contract_value: number; contract_billing_day: number }[]
+  fmt: (v: number) => string
+}) {
+  if (!kind) return null
+
+  const isForecast = kind === 'receita'
+  const isSaldo = kind === 'saldo'
+  const isEntradas = kind === 'entradas'
+  const rows = isForecast ? [] : isSaldo ? allTx : isEntradas ? entradasTx : saidasTx
+
+  const cardLabel =
+    kind === 'saldo'
+      ? 'Saldo do Mês'
+      : kind === 'entradas'
+        ? 'Entradas do Mês'
+        : kind === 'saidas'
+          ? 'Saídas do Mês'
+          : 'Receita Prevista'
+
+  const total = isForecast
+    ? contracts.reduce((s, c) => s + (c.contract_value || 0), 0)
+    : isSaldo
+      ? entradasTx.reduce((s, t) => s + t.amount, 0) - saidasTx.reduce((s, t) => s + t.amount, 0)
+      : rows.reduce((s, t) => s + t.amount, 0)
+
+  const isEmpty = isForecast ? contracts.length === 0 : rows.length === 0
+
+  const totalLabel = isForecast
+    ? 'Total da receita prevista'
+    : isSaldo
+      ? 'Total líquido (entradas - saídas)'
+      : isEntradas
+        ? 'Total de entradas'
+        : 'Total de saídas'
+
+  const totalColor = isForecast
+    ? 'text-teal-700'
+    : isSaldo
+      ? 'text-blue-700'
+      : isEntradas
+        ? 'text-green-700'
+        : 'text-red-700'
+
+  const description = isForecast
+    ? `Contratos ativos (PJ) — ${monthLabel}`
+    : `Lançamentos do mês de referência — ${monthLabel}`
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-slate-800">
+            Detalhamento: {cardLabel}
+          </DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+
+        {isEmpty ? (
+          <div className="py-12 text-center">
+            <p className="text-slate-400">
+              {isForecast
+                ? 'Nenhum contrato ativo encontrado para este contexto.'
+                : 'Nenhum lançamento para este mês de referência.'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="max-h-[400px] overflow-auto rounded-lg border border-slate-200">
+              <Table>
+                <TableHeader className="bg-slate-50 sticky top-0">
+                  <TableRow>
+                    {isForecast ? (
+                      <>
+                        <TableHead>Cliente</TableHead>
+                        <TableHead>Dia de Faturamento</TableHead>
+                        <TableHead className="text-right">Valor Mensal</TableHead>
+                      </>
+                    ) : isSaldo ? (
+                      <>
+                        <TableHead>Data</TableHead>
+                        <TableHead>Descrição</TableHead>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead>Tipo</TableHead>
+                        <TableHead className="text-right">Valor</TableHead>
+                      </>
+                    ) : (
+                      <>
+                        <TableHead>Data</TableHead>
+                        <TableHead>Descrição</TableHead>
+                        <TableHead>Categoria</TableHead>
+                        <TableHead className="text-right">Valor</TableHead>
+                      </>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isForecast &&
+                    contracts.map((c) => (
+                      <TableRow key={c.id} className="hover:bg-slate-50/50">
+                        <TableCell className="font-medium text-slate-800">{c.name}</TableCell>
+                        <TableCell className="text-slate-500">
+                          Dia {c.contract_billing_day || 5}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold text-teal-700">
+                          {fmt(c.contract_value || 0)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+
+                  {!isForecast &&
+                    rows.map((t) => (
+                      <TableRow key={t.id} className="hover:bg-slate-50/50">
+                        <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
+                        <TableCell className="font-medium text-slate-800">
+                          {t.description}
+                        </TableCell>
+                        <TableCell className="text-slate-500">{t.category || '-'}</TableCell>
+                        {isSaldo && (
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className={
+                                t.type === 'entrada'
+                                  ? 'text-green-700 border-green-300 bg-green-50'
+                                  : 'text-red-700 border-red-300 bg-red-50'
+                              }
+                            >
+                              {t.type === 'entrada' ? (
+                                <TrendingUp className="w-3 h-3 mr-1" />
+                              ) : (
+                                <TrendingDown className="w-3 h-3 mr-1" />
+                              )}
+                              {t.type === 'entrada' ? 'Entrada' : 'Saída'}
+                            </Badge>
+                          </TableCell>
+                        )}
+                        <TableCell
+                          className={`text-right font-semibold ${
+                            isSaldo
+                              ? t.type === 'entrada'
+                                ? 'text-green-700'
+                                : 'text-red-700'
+                              : isEntradas
+                                ? 'text-green-700'
+                                : 'text-red-700'
+                          }`}
+                        >
+                          {isSaldo && t.type === 'saida' ? '-' : ''}
+                          {fmt(t.amount)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            <div className="flex justify-between items-center px-3 py-2 bg-slate-50 rounded-lg">
+              <span className="text-sm font-medium text-slate-600">{totalLabel}</span>
+              <span className={`text-lg font-bold ${totalColor}`}>{fmt(total)}</span>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
