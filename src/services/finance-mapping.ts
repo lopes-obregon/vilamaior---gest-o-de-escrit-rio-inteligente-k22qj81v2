@@ -1,4 +1,4 @@
-import { type Transaction, markTransactionAsPaid } from '@/services/transactions'
+import { type Transaction, markTransactionAsPaid, updateTransaction } from '@/services/transactions'
 import { toISODate, toYearMonth } from '@/lib/date-utils'
 
 export interface MappedDescriptionResult {
@@ -105,6 +105,158 @@ function getRuleKey(description: string): 'agua' | 'energia' | 'veri' | null {
 }
 
 /**
+ * Minimum similarity score (0..1) required to accept a fuzzy match between a
+ * banking movement description and a fixed-expense description. Below this
+ * threshold the movement is left untouched (better no match than a wrong one).
+ */
+export const FUZZY_MATCH_THRESHOLD = 0.6
+
+/**
+ * Normalizes a description for fuzzy comparison:
+ *  - uppercases, removes diacritics
+ *  - strips punctuation and non-alphanumerics
+ *  - collapses whitespace
+ *  - keeps tokens separated by single spaces
+ */
+function normalizeForFuzzy(text: string): string {
+  if (!text) return ''
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // strip accents
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ') // punctuation -> spaces
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Tokenizes a normalized string into an ordered list of word tokens.
+ */
+function tokenize(text: string): string[] {
+  return normalizeForFuzzy(text)
+    .split(' ')
+    .filter((t) => t.length > 0)
+}
+
+/**
+ * Jaro similarity (0..1) between two strings.
+ */
+function jaroSimilarity(s1: string, s2: string): number {
+  if (s1 === s2) return 1
+  if (!s1.length || !s2.length) return 0
+
+  const matchDistance = Math.max(0, Math.floor(Math.max(s1.length, s2.length) / 2) - 1)
+  const s1Matches = new Array<boolean>(s1.length).fill(false)
+  const s2Matches = new Array<boolean>(s2.length).fill(false)
+  let matches = 0
+
+  for (let i = 0; i < s1.length; i++) {
+    const start = Math.max(0, i - matchDistance)
+    const end = Math.min(i + matchDistance + 1, s2.length)
+    for (let j = start; j < end; j++) {
+      if (s2Matches[j]) continue
+      if (s1[i] !== s2[j]) continue
+      s1Matches[i] = true
+      s2Matches[j] = true
+      matches++
+      break
+    }
+  }
+
+  if (matches === 0) return 0
+
+  let transpositions = 0
+  let k = 0
+  for (let i = 0; i < s1.length; i++) {
+    if (!s1Matches[i]) continue
+    while (!s2Matches[k]) k++
+    if (s1[i] !== s2[k]) transpositions++
+    k++
+  }
+  transpositions /= 2
+
+  return (matches / s1.length + matches / s2.length + (matches - transpositions) / matches) / 3
+}
+
+/**
+ * Jaro-Winkler similarity (0..1) — boosts strings that share a common prefix,
+ * which is exactly what we want when comparing bank statement descriptions
+ * such as "VIVO MS" against a fixed expense "VIVO FIBRA - PJ".
+ */
+function jaroWinklerSimilarity(s1: string, s2: string): number {
+  const jaro = jaroSimilarity(s1, s2)
+  const prefixLen = s1.split('').reduce((acc, ch, i) => (i < 4 && ch === s2[i] ? acc + 1 : acc), 0)
+  return jaro + prefixLen * 0.1 * (1 - jaro)
+}
+
+/**
+ * Sørensen-Dice coefficient over token sets (0..1). Captures token overlap
+ * even when word order differs — e.g. "BRASIL VIVO" vs "VIVO FIBRA".
+ */
+function diceCoefficient(tokens1: string[], tokens2: string[]): number {
+  if (!tokens1.length && !tokens2.length) return 0
+  if (!tokens1.length || !tokens2.length) return 0
+
+  const set1 = new Set(tokens1)
+  const set2 = new Set(tokens2)
+  let intersection = 0
+  set1.forEach((t) => {
+    if (set2.has(t)) intersection++
+  })
+  return (2 * intersection) / (set1.size + set2.size)
+}
+
+export interface FuzzyMatchResult {
+  score: number
+  matched: boolean
+}
+
+/**
+ * Composite fuzzy similarity between two free-text descriptions.
+ *
+ * Combines:
+ *  - Jaro-Winkler on the normalized full strings (strong on prefix overlap)
+ *  - Sørensen-Dice on token sets (strong on shared keywords regardless of order)
+ *  - a bonus when every token of the shorter side is present in the longer side
+ *    (covers the "VIVO MS" ⊂ "VIVO FIBRA PJ" case where MS is a regional tag)
+ *
+ * Returns a value in [0, 1].
+ */
+export function fuzzySimilarity(a: string, b: string): number {
+  const na = normalizeForFuzzy(a)
+  const nb = normalizeForFuzzy(b)
+  if (!na || !nb) return 0
+  if (na === nb) return 1
+
+  const jw = jaroWinklerSimilarity(na, nb)
+  const dice = diceCoefficient(tokenize(na), tokenize(nb))
+
+  // Containment bonus: do all tokens of the shorter description appear in the
+  // longer one? Common for bank movement descriptions that are an abbreviated
+  // form of the fixed-expense name (e.g. "VIVO MS" inside "VIVO FIBRA PJ").
+  const ta = tokenize(na)
+  const tb = tokenize(nb)
+  const [shorter, longer] = ta.length <= tb.length ? [ta, tb] : [tb, ta]
+  const longerSet = new Set(longer)
+  const containedCount = shorter.filter((t) => longerSet.has(t)).length
+  const containment = shorter.length ? containedCount / shorter.length : 0
+
+  // Weighted blend. Jaro-Winkler and Dice each carry the bulk of the signal;
+  // containment nudges borderline cases over the line when the bank description
+  // is a genuine subset of the fixed-expense name.
+  return jw * 0.45 + dice * 0.4 + containment * 0.15
+}
+
+/**
+ * Returns whether a description would be captured by the existing fixed rules
+ * (SANESUL/ENERGISA/VERI). Fuzzy matching only runs for movements that do NOT
+ * match these, so the fixed rules keep priority.
+ */
+export function isCoveredByFixedRule(description: string): boolean {
+  return getRuleKey(description) !== null
+}
+
+/**
  * Runs automatic liquidation for mapped PJ banking movements matching pending PJ fixed expenses.
  * Updates both PocketBase database records and returns the updated in-memory transaction list.
  */
@@ -139,23 +291,65 @@ export async function autoLiquidateMatchingExpenses(
 
   let liquidatedCount = 0
   const updatedFixedMap = new Map<string, string>() // fixedExpenseId -> paidDate
+  // fixedExpenseId -> { category, description } used to enrich the matched
+  // banking movement so the user can audit fuzzy matches in the UI.
+  const fuzzyCategoryMap = new Map<string, { category?: string; description: string }>()
 
   for (const bTx of pjBankingMovements) {
-    const ruleKey = getRuleKey(bTx.description)
-    if (!ruleKey) continue
-
     const bYearMonth = toYearMonth(bTx.date)
     const bDate = toISODate(bTx.date)
 
-    // Find matching pending fixed expense for the same month
-    const matchingFixed = pendingFixedExpenses.find((fTx) => {
-      if (updatedFixedMap.has(fTx.id)) return false // already liquidated in this run
-      const fYearMonth = toYearMonth(fTx.date)
-      if (fYearMonth !== bYearMonth) return false
+    // --- 1. Fixed (priority) rules: SANESUL, ENERGISA, VERI ---
+    const ruleKey = getRuleKey(bTx.description)
 
-      const fRuleKey = getRuleKey(fTx.description)
-      return fRuleKey === ruleKey
-    })
+    let matchingFixed: Transaction | undefined
+    let matchedByFuzzy = false
+
+    if (ruleKey) {
+      matchingFixed = pendingFixedExpenses.find((fTx) => {
+        if (updatedFixedMap.has(fTx.id)) return false // already liquidated in this run
+        const fYearMonth = toYearMonth(fTx.date)
+        if (fYearMonth !== bYearMonth) return false
+        return getRuleKey(fTx.description) === ruleKey
+      })
+    }
+
+    // --- 2. Fuzzy fallback: only when no fixed rule captured the movement ---
+    // (Movements caught by the fixed rules keep priority; the description here
+    // is still the original raw bank text because applySmartMappingToTransactions
+    // only rewrites SANESUL/ENERGISA/VERI descriptions.)
+    if (!matchingFixed) {
+      const rawBankDesc = bTx.description
+      if (rawBankDesc && rawBankDesc.trim().length >= 3) {
+        let bestScore = 0
+        let bestFixed: Transaction | undefined
+
+        for (const fTx of pendingFixedExpenses) {
+          if (updatedFixedMap.has(fTx.id)) continue
+          if (toYearMonth(fTx.date) !== bYearMonth) continue
+          // Skip fixed expenses that are themselves covered by a fixed rule —
+          // those belong to the priority path and shouldn't be matched fuzzily
+          // (otherwise a "SANESUL" movement could match a generic "Água" fixed
+          // expense through the fuzzy path and double-count).
+          if (isCoveredByFixedRule(fTx.description)) continue
+
+          const score = fuzzySimilarity(rawBankDesc, fTx.description)
+          if (score > bestScore) {
+            bestScore = score
+            bestFixed = fTx
+          }
+        }
+
+        if (bestFixed && bestScore >= FUZZY_MATCH_THRESHOLD) {
+          matchingFixed = bestFixed
+          matchedByFuzzy = true
+          fuzzyCategoryMap.set(bTx.id, {
+            category: bestFixed.category || undefined,
+            description: bestFixed.description,
+          })
+        }
+      }
+    }
 
     if (matchingFixed) {
       updatedFixedMap.set(matchingFixed.id, bDate)
@@ -166,6 +360,21 @@ export async function autoLiquidateMatchingExpenses(
         await markTransactionAsPaid(matchingFixed.id, bDate)
       } catch (err) {
         console.error(`Failed to auto-liquidate fixed expense ${matchingFixed.id}:`, err)
+      }
+
+      // Transparency: when the match was fuzzy, annotate the banking movement
+      // with the matched fixed-expense's category so the user can audit it.
+      if (matchedByFuzzy && fuzzyCategoryMap.has(bTx.id)) {
+        const meta = fuzzyCategoryMap.get(bTx.id)!
+        try {
+          await updateTransaction(bTx.id, {
+            category: meta.category || bTx.category || 'Custo',
+          })
+        } catch (err) {
+          // Non-fatal: the liquidation already succeeded; the category update
+          // is only for transparency/auditing in the UI.
+          console.error(`Failed to annotate fuzzy-matched movement ${bTx.id}:`, err)
+        }
       }
     }
   }
@@ -180,6 +389,15 @@ export async function autoLiquidateMatchingExpenses(
       return {
         ...t,
         paid_date: updatedFixedMap.get(t.id),
+      }
+    }
+    // Reflect the fuzzy-matched category annotation in memory too, so the UI
+    // shows it immediately without waiting for a refetch.
+    if (fuzzyCategoryMap.has(t.id)) {
+      const meta = fuzzyCategoryMap.get(t.id)!
+      return {
+        ...t,
+        category: meta.category || t.category || 'Custo',
       }
     }
     return t
