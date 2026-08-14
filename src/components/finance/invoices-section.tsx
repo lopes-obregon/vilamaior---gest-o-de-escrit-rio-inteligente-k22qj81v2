@@ -176,7 +176,7 @@ export function InvoicesSection({ onReload }: Props) {
         <div>
           <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
             <FileText className="w-6 h-6 text-teal-600" />
-            Faturas Anteriores
+            Faturas
           </h2>
           <p className="text-xs text-slate-500 mt-1">
             Histórico completo de cobranças, vencimentos e conciliações de pagamento.
