@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { TrendingUp, TrendingDown, Wallet, Users, Building2, User } from 'lucide-react'
 import { type Transaction } from '@/services/transactions'
+import { getInvoices, type Invoice } from '@/services/invoices'
 import { RevenueForecastChart } from '@/components/finance/revenue-forecast-chart'
 import { ExpenseComparisonChart } from '@/components/finance/expense-comparison-chart'
 import {
@@ -23,6 +24,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { deduplicateTransactions } from '@/services/finance-mapping'
+import { cn } from '@/lib/utils'
 
 interface Props {
   transactions: Transaction[]
@@ -51,6 +53,19 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   // PJ is the default/preferred context. PF is only reachable when enabled.
   const [context, setContext] = useState<'pj' | 'pf'>('pj')
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+
+  // Load invoices once + when a card is opened (so the status badges / overdue
+  // promotion in the backend stay fresh). Kept separate from the transactions
+  // data flow because invoices live in their own collection.
+  const reloadInvoices = () => {
+    getInvoices()
+      .then(setInvoices)
+      .catch(() => {})
+  }
+  useEffect(() => {
+    reloadInvoices()
+  }, [])
 
   // If the admin disables PF while it is active, drop back to PJ.
   useEffect(() => {
@@ -302,13 +317,18 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
 
       <CardDetailDialog
         open={activeCard !== null}
-        onOpenChange={(v) => !v && setActiveCard(null)}
+        onOpenChange={(v) => {
+          if (!v) setActiveCard(null)
+          else reloadInvoices()
+        }}
         kind={activeCard}
         monthLabel={referenceMonthLabel}
         entradasTx={entradasTx}
         saidasTx={saidasTx}
         allTx={monthTx}
         contracts={activeContractsList}
+        invoices={invoices}
+        activeMonth={activeMonth}
         fmt={fmt}
       />
     </div>
@@ -322,6 +342,27 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
  * is already context (PJ/PF) + reference-month scoped and deduplicated by the
  * caller, matching exactly what the cards total.
  */
+// Status tab keys shown in the transaction detail table.
+type StatusTab = 'all' | 'pago' | 'pendente' | 'atrasado'
+
+const TX_STATUS_CONFIG: Record<string, { label: string; className: string; rowClass: string }> = {
+  pago: {
+    label: 'Pago',
+    className: 'bg-emerald-100 text-emerald-800 border-emerald-300 font-semibold',
+    rowClass: 'bg-emerald-50/40',
+  },
+  pendente: {
+    label: 'Pendente',
+    className: 'bg-amber-100 text-amber-800 border-amber-300 font-semibold',
+    rowClass: 'bg-amber-50/40',
+  },
+  atrasado: {
+    label: 'Atrasado',
+    className: 'bg-rose-100 text-rose-800 border-rose-300 font-semibold',
+    rowClass: 'bg-rose-50/40',
+  },
+}
+
 function CardDetailDialog({
   open,
   onOpenChange,
@@ -331,6 +372,8 @@ function CardDetailDialog({
   saidasTx,
   allTx,
   contracts,
+  invoices,
+  activeMonth,
   fmt,
 }: {
   open: boolean
@@ -341,8 +384,12 @@ function CardDetailDialog({
   saidasTx: Transaction[]
   allTx: Transaction[]
   contracts: { id: string; name: string; contract_value: number; contract_billing_day: number }[]
+  invoices: Invoice[]
+  activeMonth: string
   fmt: (v: number) => string
 }) {
+  const [statusTab, setStatusTab] = useState<StatusTab>('all')
+
   if (!kind) return null
 
   const isForecast = kind === 'receita'
@@ -359,13 +406,55 @@ function CardDetailDialog({
           ? 'Saídas do Mês'
           : 'Receita Prevista'
 
+  // Derive a status for each transaction row by looking up its linked invoice
+  // (when present). Revenue transactions created from invoices carry the
+  // invoice's status; everything else has no invoice status ("—").
+  const todayStr = new Date().toISOString().slice(0, 10)
+  const invoiceByTxId = new Map<string, Invoice>()
+  for (const inv of invoices) {
+    if (inv.transaction_id) invoiceByTxId.set(inv.transaction_id, inv)
+  }
+  const txStatus = (t: Transaction): 'pago' | 'pendente' | 'atrasado' | null => {
+    const inv = invoiceByTxId.get(t.id)
+    if (!inv) return null
+    if (inv.status === 'pago') return 'pago'
+    if (inv.status === 'cancelado') return null
+    const due = toISODate(inv.due_date)
+    if (inv.status === 'em_atraso' || (inv.status === 'pendente' && due && due < todayStr)) {
+      return 'atrasado'
+    }
+    return 'pendente'
+  }
+
+  // Filter rows by the active status tab. "all" shows everything.
+  const filteredRows = rows.filter((t) => {
+    if (statusTab === 'all') return true
+    const s = txStatus(t)
+    if (statusTab === 'pago') return s === 'pago'
+    if (statusTab === 'pendente') return s === 'pendente'
+    return s === 'atrasado'
+  })
+
+  // Counts per tab for the segmented control badges.
+  const counts = rows.reduce(
+    (acc, t) => {
+      acc.all++
+      const s = txStatus(t)
+      if (s === 'pago') acc.pago++
+      else if (s === 'pendente') acc.pendente++
+      else if (s === 'atrasado') acc.atrasado++
+      return acc
+    },
+    { all: 0, pago: 0, pendente: 0, atrasado: 0 },
+  )
+
   const total = isForecast
     ? contracts.reduce((s, c) => s + (c.contract_value || 0), 0)
     : isSaldo
       ? entradasTx.reduce((s, t) => s + t.amount, 0) - saidasTx.reduce((s, t) => s + t.amount, 0)
       : rows.reduce((s, t) => s + t.amount, 0)
 
-  const isEmpty = isForecast ? contracts.length === 0 : rows.length === 0
+  const isEmpty = isForecast ? contracts.length === 0 : filteredRows.length === 0
 
   const totalLabel = isForecast
     ? 'Total da receita prevista'
@@ -387,6 +476,13 @@ function CardDetailDialog({
     ? `Contratos ativos (PJ) — ${monthLabel}`
     : `Lançamentos do mês de referência — ${monthLabel}`
 
+  const statusTabs: { key: StatusTab; label: string }[] = [
+    { key: 'all', label: 'Todos' },
+    { key: 'pago', label: 'Pagos' },
+    { key: 'pendente', label: 'Pendentes' },
+    { key: 'atrasado', label: 'Atrasados' },
+  ]
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl">
@@ -402,11 +498,42 @@ function CardDetailDialog({
             <p className="text-slate-400">
               {isForecast
                 ? 'Nenhum contrato ativo encontrado para este contexto.'
-                : 'Nenhum lançamento para este mês de referência.'}
+                : statusTab === 'all'
+                  ? 'Nenhum lançamento para este mês de referência.'
+                  : 'Nenhum lançamento neste status para este mês de referência.'}
             </p>
           </div>
         ) : (
           <div className="space-y-4">
+            {!isForecast && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {statusTabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    onClick={() => setStatusTab(tab.key)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                      statusTab === tab.key
+                        ? 'border-blue-900 bg-blue-900 text-white'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50',
+                    )}
+                  >
+                    {tab.label}
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 text-[10px] font-semibold',
+                        statusTab === tab.key
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 text-slate-500',
+                      )}
+                    >
+                      {counts[tab.key]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="max-h-[400px] overflow-auto rounded-lg border border-slate-200">
               <Table>
                 <TableHeader className="bg-slate-50 sticky top-0">
@@ -423,6 +550,7 @@ function CardDetailDialog({
                         <TableHead>Descrição</TableHead>
                         <TableHead>Categoria</TableHead>
                         <TableHead>Tipo</TableHead>
+                        <TableHead>Status</TableHead>
                         <TableHead className="text-right">Valor</TableHead>
                       </>
                     ) : (
@@ -430,6 +558,7 @@ function CardDetailDialog({
                         <TableHead>Data</TableHead>
                         <TableHead>Descrição</TableHead>
                         <TableHead>Categoria</TableHead>
+                        <TableHead>Status</TableHead>
                         <TableHead className="text-right">Valor</TableHead>
                       </>
                     )}
@@ -450,48 +579,64 @@ function CardDetailDialog({
                     ))}
 
                   {!isForecast &&
-                    rows.map((t) => (
-                      <TableRow key={t.id} className="hover:bg-slate-50/50">
-                        <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
-                        <TableCell className="font-medium text-slate-800">
-                          {t.description}
-                        </TableCell>
-                        <TableCell className="text-slate-500">{t.category || '-'}</TableCell>
-                        {isSaldo && (
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className={
-                                t.type === 'entrada'
-                                  ? 'text-green-700 border-green-300 bg-green-50'
-                                  : 'text-red-700 border-red-300 bg-red-50'
-                              }
-                            >
-                              {t.type === 'entrada' ? (
-                                <TrendingUp className="w-3 h-3 mr-1" />
-                              ) : (
-                                <TrendingDown className="w-3 h-3 mr-1" />
-                              )}
-                              {t.type === 'entrada' ? 'Entrada' : 'Saída'}
-                            </Badge>
-                          </TableCell>
-                        )}
-                        <TableCell
-                          className={`text-right font-semibold ${
-                            isSaldo
-                              ? t.type === 'entrada'
-                                ? 'text-green-700'
-                                : 'text-red-700'
-                              : isEntradas
-                                ? 'text-green-700'
-                                : 'text-red-700'
-                          }`}
+                    filteredRows.map((t) => {
+                      const s = txStatus(t)
+                      const cfg = s ? TX_STATUS_CONFIG[s] : null
+                      return (
+                        <TableRow
+                          key={t.id}
+                          className={cn('hover:bg-slate-50/50', cfg ? cfg.rowClass : '')}
                         >
-                          {isSaldo && t.type === 'saida' ? '-' : ''}
-                          {fmt(t.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                          <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
+                          <TableCell className="font-medium text-slate-800">
+                            {t.description}
+                          </TableCell>
+                          <TableCell className="text-slate-500">{t.category || '-'}</TableCell>
+                          {isSaldo && (
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={
+                                  t.type === 'entrada'
+                                    ? 'text-green-700 border-green-300 bg-green-50'
+                                    : 'text-red-700 border-red-300 bg-red-50'
+                                }
+                              >
+                                {t.type === 'entrada' ? (
+                                  <TrendingUp className="w-3 h-3 mr-1" />
+                                ) : (
+                                  <TrendingDown className="w-3 h-3 mr-1" />
+                                )}
+                                {t.type === 'entrada' ? 'Entrada' : 'Saída'}
+                              </Badge>
+                            </TableCell>
+                          )}
+                          <TableCell>
+                            {cfg ? (
+                              <Badge variant="outline" className={cfg.className}>
+                                {cfg.label}
+                              </Badge>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell
+                            className={`text-right font-semibold ${
+                              isSaldo
+                                ? t.type === 'entrada'
+                                  ? 'text-green-700'
+                                  : 'text-red-700'
+                                : isEntradas
+                                  ? 'text-green-700'
+                                  : 'text-red-700'
+                            }`}
+                          >
+                            {isSaldo && t.type === 'saida' ? '-' : ''}
+                            {fmt(t.amount)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                 </TableBody>
               </Table>
             </div>

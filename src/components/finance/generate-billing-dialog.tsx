@@ -53,6 +53,7 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [year, setYear] = useState(now.getFullYear())
   const [paidDate, setPaidDate] = useState(todayISO())
+  const [markAsPaid, setMarkAsPaid] = useState(true)
   const [generating, setGenerating] = useState(false)
 
   // Reset to sensible defaults each time the dialog opens.
@@ -63,6 +64,7 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
       setMonth(t.getMonth() + 1)
       setYear(t.getFullYear())
       setPaidDate(todayISO())
+      setMarkAsPaid(true)
     }
   }, [open])
 
@@ -80,6 +82,7 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
         year: retroactive ? year : today.getFullYear(),
         // If empty, backend defaults to today — but send explicitly for clarity.
         paidDate: paidDate || todayISO(),
+        markAsPaid,
       })
       toast.success(res.message || 'Faturamento mensal gerado com sucesso!')
       onOpenChange(false)
@@ -102,7 +105,7 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
           <DialogDescription>
             {retroactive
               ? 'Selecione o mês/ano de referência para gerar faturas retroativas.'
-              : 'As faturas do mês atual serão geradas já liquidadas (pagas) e registradas nas movimentações.'}
+              : 'Gere as cobranças mensais dos contratos ativos. Você pode lançá-las já pagas ou como pendentes.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
@@ -115,6 +118,25 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
             <Label htmlFor="retroactive" className="cursor-pointer">
               Fatura retroativa
             </Label>
+          </div>
+
+          <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+            <Checkbox
+              id="markAsPaid"
+              checked={markAsPaid}
+              onCheckedChange={(v) => setMarkAsPaid(v === true)}
+              className="mt-0.5"
+            />
+            <div className="space-y-0.5">
+              <Label htmlFor="markAsPaid" className="cursor-pointer">
+                Lançar como pagas
+              </Label>
+              <p className="text-xs text-slate-500">
+                {markAsPaid
+                  ? 'As faturas serão criadas já liquidadas (status "pago"), com data de pagamento e transação de receita vinculada.'
+                  : 'As faturas serão criadas como "pendente", sem data de pagamento e sem gerar transação vinculada.'}
+              </p>
+            </div>
           </div>
 
           {retroactive && (
@@ -152,22 +174,24 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <Label className="flex items-center gap-1.5">
-              <CalendarClock className="w-3.5 h-3.5 text-slate-400" />
-              Data de pagamento
-            </Label>
-            <Input
-              type="date"
-              required
-              value={paidDate}
-              onChange={(e) => setPaidDate(e.target.value)}
-            />
-            <p className="text-xs text-slate-400">
-              Informe a data em que as faturas foram pagas. Se não informada, o sistema preenche
-              automaticamente com a data de hoje.
-            </p>
-          </div>
+          {markAsPaid && (
+            <div className="space-y-1.5">
+              <Label className="flex items-center gap-1.5">
+                <CalendarClock className="w-3.5 h-3.5 text-slate-400" />
+                Data de pagamento
+              </Label>
+              <Input
+                type="date"
+                required
+                value={paidDate}
+                onChange={(e) => setPaidDate(e.target.value)}
+              />
+              <p className="text-xs text-slate-400">
+                Informe a data em que as faturas foram pagas. Se não informada, o sistema preenche
+                automaticamente com a data de hoje.
+              </p>
+            </div>
+          )}
 
           <DialogFooter>
             <Button

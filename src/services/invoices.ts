@@ -38,6 +38,11 @@ export const getInvoices = () =>
     ),
   )
 
+/** Promotes overdue pending invoices (status "pendente" with due_date < today)
+ * to "em_atraso" on the backend. Returns the number of invoices updated. */
+export const markOverdueInvoices = () =>
+  pb.send('/backend/v1/billing/mark-overdue', { method: 'POST' })
+
 export const payInvoice = (id: string) =>
   pb.send(`/backend/v1/billing/invoices/${id}/pay`, { method: 'POST' })
 
@@ -46,6 +51,10 @@ export interface GenerateBillingParams {
   year?: number
   /** ISO date (YYYY-MM-DD). Defaults to today on the backend when omitted. */
   paidDate?: string
+  /** When true (default), invoices are created as "pago" with a linked revenue
+   * transaction and paid_date filled. When false, invoices are created as
+   * "pendente" with no transaction and no paid_date. */
+  markAsPaid?: boolean
 }
 
 export const generateBilling = (params: GenerateBillingParams = {}) =>

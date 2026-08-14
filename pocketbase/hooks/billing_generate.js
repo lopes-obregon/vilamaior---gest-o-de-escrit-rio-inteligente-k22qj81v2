@@ -19,6 +19,11 @@ routerAdd(
       var paidDate = body.paidDate || ''
       if (!paidDate) paidDate = now.toISOString().slice(0, 10)
 
+      // markAsPaid defaults to true (preserves previous behavior). When false,
+      // invoices are created as "pendente" with no linked transaction and no
+      // paid_date.
+      var markAsPaid = body.markAsPaid !== false
+
       var clients = $app.findRecordsByFilter(
         'users',
         "role = 'client' && contract_status = 'ativo' && contract_value > 0",
@@ -50,9 +55,12 @@ routerAdd(
       var authId = e.auth ? e.auth.id : ''
       var count = 0
 
-      // Creates an invoice (with linked revenue transaction) for the given
-      // reference month. Dedup is based on invoice_number, which encodes
-      // the year/month, so re-running for the same month is a no-op.
+      // Creates an invoice for the given reference month. When markAsPaid is
+      // true (default) a linked revenue transaction is created and the invoice
+      // is saved as "pago" with paid_date. When false, no transaction is
+      // created and the invoice is saved as "pendente" with no paid_date.
+      // Dedup is based on invoice_number, which encodes the year/month, so
+      // re-running for the same month is a no-op.
       var createInvoice = function (clientId, groupId, items, totalAmount, suffix) {
         var invoiceNumber = 'FAT-' + ym + '-' + suffix
 
@@ -64,16 +72,20 @@ routerAdd(
         } catch (_) {}
         if (existing.length > 0) return false
 
-        var tx = new Record(txCol)
-        tx.set('description', 'Recebimento - Fatura ' + invoiceNumber)
-        tx.set('amount', totalAmount)
-        tx.set('type', 'entrada')
-        tx.set('date', paidDate)
-        tx.set('category', 'Honorarios')
-        tx.set('category_group', 'contract_revenue')
-        tx.set('account_type', 'pj')
-        tx.set('created_by', authId)
-        $app.save(tx)
+        var txId = ''
+        if (markAsPaid) {
+          var tx = new Record(txCol)
+          tx.set('description', 'Recebimento - Fatura ' + invoiceNumber)
+          tx.set('amount', totalAmount)
+          tx.set('type', 'entrada')
+          tx.set('date', paidDate)
+          tx.set('category', 'Honorarios')
+          tx.set('category_group', 'contract_revenue')
+          tx.set('account_type', 'pj')
+          tx.set('created_by', authId)
+          $app.save(tx)
+          txId = tx.id
+        }
 
         var inv = new Record(invoicesCol)
         inv.set('invoice_number', invoiceNumber)
@@ -81,10 +93,12 @@ routerAdd(
         if (groupId) inv.set('group_id', groupId)
         inv.set('amount', totalAmount)
         inv.set('due_date', dueDate)
-        inv.set('status', 'pago')
+        inv.set('status', markAsPaid ? 'pago' : 'pendente')
         inv.set('items', JSON.stringify(items))
-        inv.set('paid_date', paidDate)
-        inv.set('transaction_id', tx.id)
+        if (markAsPaid) {
+          inv.set('paid_date', paidDate)
+          inv.set('transaction_id', txId)
+        }
         inv.set('created_by', authId)
         $app.save(inv)
         return true

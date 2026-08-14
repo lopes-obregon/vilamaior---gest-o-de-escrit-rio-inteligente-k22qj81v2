@@ -10,6 +10,7 @@ import { ContractRevenues } from '@/components/finance/contract-revenues'
 import { FinancialDashboard } from '@/components/finance/financial-dashboard'
 import { InvoicesSection } from '@/components/finance/invoices-section'
 import { CapitalTransferDialog } from '@/components/finance/capital-transfer-dialog'
+import { PendingInvoicesAlert } from '@/components/finance/pending-invoices-alert'
 import { Button } from '@/components/ui/button'
 import {
   RotateCcw,
@@ -230,6 +231,8 @@ export default function Financeiro() {
           )}
         </div>
       </div>
+
+      <PendingInvoicesAlert onViewInvoices={() => setActiveSection('faturas')} />
 
       <CapitalTransferDialog
         open={transferOpen}
