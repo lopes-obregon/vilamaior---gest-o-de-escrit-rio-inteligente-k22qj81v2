@@ -99,6 +99,9 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
       </div>
 
       <StickyTableContainer className="bg-white rounded-xl shadow-sm border border-slate-200">
+        <div className="px-4 py-3 border-b border-slate-100">
+          <p className="text-sm font-semibold text-slate-700">Receitas Registradas</p>
+        </div>
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
