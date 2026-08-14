@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/table'
 import { getInvoices, type Invoice } from '@/services/invoices'
 import { useRealtime } from '@/hooks/use-realtime'
+import { formatBRDate } from '@/lib/date-utils'
 import { CheckCircle2, Clock, AlertTriangle } from 'lucide-react'
 
 const statusLabel: Record<string, string> = {
@@ -115,11 +116,9 @@ export function ReconciliationPanel() {
                 <TableCell className="font-medium text-slate-800">
                   {inv.expand?.client_id?.name || '-'}
                 </TableCell>
-                <TableCell className="text-slate-500">
-                  {new Date(inv.due_date).toLocaleDateString('pt-BR')}
-                </TableCell>
+                <TableCell className="text-slate-500">{formatBRDate(inv.due_date)}</TableCell>
                 <TableCell className="text-green-700">
-                  {inv.paid_date ? new Date(inv.paid_date).toLocaleDateString('pt-BR') : '-'}
+                  {inv.paid_date ? formatBRDate(inv.paid_date) : '-'}
                 </TableCell>
                 <TableCell className="text-right font-semibold text-slate-800">
                   {fmt(inv.amount)}

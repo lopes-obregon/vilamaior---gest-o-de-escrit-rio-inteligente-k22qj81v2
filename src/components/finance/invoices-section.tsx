@@ -28,6 +28,7 @@ import {
   type InvoiceItem,
 } from '@/services/invoices'
 import { useRealtime } from '@/hooks/use-realtime'
+import { formatBRDate } from '@/lib/date-utils'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
 import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
 import { GenerateBillingDialog } from '@/components/finance/generate-billing-dialog'
@@ -245,12 +246,8 @@ export function InvoicesSection({ onReload }: Props) {
           <TableBody>
             {filteredInvoices.map((inv) => {
               const obs = getObservationText(inv)
-              const formattedDueDate = inv.due_date
-                ? new Date(inv.due_date).toLocaleDateString('pt-BR')
-                : '-'
-              const formattedPaidDate = inv.paid_date
-                ? new Date(inv.paid_date).toLocaleDateString('pt-BR')
-                : '-'
+              const formattedDueDate = formatBRDate(inv.due_date)
+              const formattedPaidDate = formatBRDate(inv.paid_date)
 
               return (
                 <TableRow key={inv.id} className="hover:bg-slate-50/50 transition-colors">
@@ -377,9 +374,7 @@ export function InvoicesSection({ onReload }: Props) {
                 )}
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500">Data de Vencimento:</span>
-                  <span className="font-medium">
-                    {new Date(detailInv.due_date).toLocaleDateString('pt-BR')}
-                  </span>
+                  <span className="font-medium">{formatBRDate(detailInv.due_date)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500">Status Atual:</span>
@@ -394,7 +389,7 @@ export function InvoicesSection({ onReload }: Props) {
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-500">Data do Pagamento:</span>
                     <span className="font-semibold text-emerald-700">
-                      {new Date(detailInv.paid_date).toLocaleDateString('pt-BR')}
+                      {formatBRDate(detailInv.paid_date)}
                     </span>
                   </div>
                 )}

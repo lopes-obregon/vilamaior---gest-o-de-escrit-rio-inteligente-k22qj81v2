@@ -8,6 +8,14 @@
  * (used by the frontend notification flow).
  */
 onRecordListRequest((e) => {
+  // onRecordListRequest fires for EVERY collection; the second argument of the
+  // registration is a priority, not a collection filter. Guard explicitly so
+  // the overdue promotion only runs for `invoices` and never touches other
+  // collections (which would make findRecordsByFilter fail/behave oddly).
+  if (e.collection?.name !== 'invoices') {
+    e.next()
+    return
+  }
   try {
     var todayStr = new Date().toISOString().slice(0, 10)
     // Find overdue pending invoices: status pendente AND due_date < today.
@@ -24,9 +32,11 @@ onRecordListRequest((e) => {
       inv.set('status', 'em_atraso')
       $app.save(inv)
     }
-  } catch (_) {}
+  } catch (err) {
+    console.error('[invoices_overdue]', String(err))
+  }
   e.next()
-}, 'invoices')
+})
 
 // Manual trigger used by the frontend before loading the notification counts,
 // so the counts are accurate even on the very first load of the day.

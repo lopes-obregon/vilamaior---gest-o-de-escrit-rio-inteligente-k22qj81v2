@@ -26,6 +26,7 @@ import {
   ALLOWED_EXTENSIONS,
   MAX_FILE_SIZE,
 } from '@/lib/document-utils'
+import { formatBRDate } from '@/lib/date-utils'
 
 interface DocRecord {
   id: string
@@ -220,9 +221,7 @@ export function DocumentUploadCenter() {
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-slate-700 truncate">{doc.name}</p>
                   <div className="flex items-center gap-2">
-                    <p className="text-xs text-slate-400">
-                      {new Date(doc.created).toLocaleDateString('pt-BR')}
-                    </p>
+                    <p className="text-xs text-slate-400">{formatBRDate(doc.created)}</p>
                     {doc.type && doc.type !== 'Financeiro' && (
                       <span className="text-xs text-teal-600 font-medium">{doc.type}</span>
                     )}

@@ -25,6 +25,7 @@ import { CsvImportDialog } from '@/components/finance/csv-import-dialog'
 import { BulkAccountTypeDialog } from '@/components/finance/bulk-account-type-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { type Transaction } from '@/services/transactions'
+import { formatBRDate } from '@/lib/date-utils'
 import { Plus, Upload, Pencil, Trash2, ArrowLeftRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -237,9 +238,7 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
                       aria-label={`Selecionar ${t.description}`}
                     />
                   </TableCell>
-                  <TableCell className="text-slate-500">
-                    {new Date(t.date).toLocaleDateString('pt-BR')}
-                  </TableCell>
+                  <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
                   <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
                   <TableCell>
                     <Badge

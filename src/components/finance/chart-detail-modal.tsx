@@ -16,6 +16,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { TrendingUp, TrendingDown, Info } from 'lucide-react'
 import { deduplicateTransactions } from '@/services/finance-mapping'
+import { formatBRDate } from '@/lib/date-utils'
 
 export interface ModalTransaction {
   id: string
@@ -123,9 +124,7 @@ export function ChartDetailModal({
                   {!isForecast &&
                     displayTransactions.map((t) => (
                       <TableRow key={t.id} className="hover:bg-slate-50/50">
-                        <TableCell className="text-slate-500">
-                          {new Date(t.date).toLocaleDateString('pt-BR')}
-                        </TableCell>
+                        <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
                         <TableCell className="font-medium text-slate-800">
                           {t.description}
                         </TableCell>
