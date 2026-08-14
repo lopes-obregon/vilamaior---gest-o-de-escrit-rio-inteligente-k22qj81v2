@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { toYearMonth } from '@/lib/date-utils'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { TrendingUp, TrendingDown, Wallet, Users, Building2, User } from 'lucide-react'
 import { type Transaction } from '@/services/transactions'
 import { RevenueForecastChart } from '@/components/finance/revenue-forecast-chart'
@@ -10,18 +11,33 @@ import { ExpenseComparisonChart } from '@/components/finance/expense-comparison-
 interface Props {
   transactions: Transaction[]
   users: any[]
-  pjEnabled?: boolean
+  pfEnabled?: boolean
 }
 
-export function FinancialDashboard({ transactions, users, pjEnabled = false }: Props) {
-  // PJ is OFF by default. Falls back to PF when hidden.
-  const [context, setContext] = useState<'pj' | 'pf'>(pjEnabled ? 'pj' : 'pf')
+const FULL_MONTH_NAMES = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+]
+
+export function FinancialDashboard({ transactions, users, pfEnabled = false }: Props) {
+  // PJ is the default/preferred context. PF is only reachable when enabled.
+  const [context, setContext] = useState<'pj' | 'pf'>('pj')
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
 
-  // If the admin disables PJ after it was enabled, drop back to PF.
+  // If the admin disables PF while it is active, drop back to PJ.
   useEffect(() => {
-    if (!pjEnabled && context === 'pj') setContext('pf')
-  }, [pjEnabled, context])
+    if (!pfEnabled && context === 'pf') setContext('pj')
+  }, [pfEnabled, context])
 
   const accountType = context === 'pj' ? 'pj' : 'pessoal'
   const currentYearMonth = new Date().toISOString().slice(0, 7)
@@ -74,6 +90,12 @@ export function FinancialDashboard({ transactions, users, pjEnabled = false }: P
     ? `${monthNames[parseInt(selectedMonth.slice(5), 10) - 1]}/${selectedMonth.slice(2)}`
     : null
 
+  const referenceMonthLabel = (() => {
+    const [y, m] = activeMonth.split('-')
+    const idx = parseInt(m, 10) - 1
+    return `${FULL_MONTH_NAMES[idx] ?? m}/${y}`
+  })()
+
   const ctxTx = transactions.filter((t) => t.account_type === accountType)
 
   const cards = [
@@ -99,8 +121,8 @@ export function FinancialDashboard({ transactions, users, pjEnabled = false }: P
       color: 'text-red-700',
     },
     {
-      label: context === 'pj' ? 'Receita Prevista' : 'Receita PF',
-      value: context === 'pj' ? totals.receitaPrevista : 0,
+      label: 'Receita Prevista',
+      value: totals.receitaPrevista,
       icon: Users,
       bg: 'bg-teal-100',
       color: 'text-teal-700',
@@ -122,28 +144,39 @@ export function FinancialDashboard({ transactions, users, pjEnabled = false }: P
           >
             <Building2 className="w-4 h-4 mr-1" /> PJ (Empresa)
           </Button>
-          <Button
-            size="sm"
-            variant={context === 'pf' ? 'default' : 'outline'}
-            onClick={() => {
-              setContext('pf')
-              setSelectedMonth(null)
-            }}
-            className={context === 'pf' ? 'bg-purple-900 hover:bg-purple-800' : ''}
-          >
-            <User className="w-4 h-4 mr-1" /> PF (Pessoal)
-          </Button>
+          {pfEnabled && (
+            <Button
+              size="sm"
+              variant={context === 'pf' ? 'default' : 'outline'}
+              onClick={() => {
+                setContext('pf')
+                setSelectedMonth(null)
+              }}
+              className={context === 'pf' ? 'bg-purple-900 hover:bg-purple-800' : ''}
+            >
+              <User className="w-4 h-4 mr-1" /> PF (Pessoal)
+            </Button>
+          )}
         </div>
-        {selectedMonthLabel && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setSelectedMonth(null)}
-            className="text-amber-700 border-amber-300 bg-amber-50 hover:bg-amber-100"
+        <div className="flex items-center gap-2">
+          <Badge
+            variant="secondary"
+            className="bg-slate-100 text-slate-700 border border-slate-200 px-3 py-1 text-xs font-medium"
+            title="Mês de referência dos cards de resumo"
           >
-            Mês: {selectedMonthLabel} — Voltar ao atual
-          </Button>
-        )}
+            Mês de referência: {referenceMonthLabel}
+          </Badge>
+          {selectedMonthLabel && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setSelectedMonth(null)}
+              className="text-amber-700 border-amber-300 bg-amber-50 hover:bg-amber-100"
+            >
+              Mês: {selectedMonthLabel} — Voltar ao atual
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

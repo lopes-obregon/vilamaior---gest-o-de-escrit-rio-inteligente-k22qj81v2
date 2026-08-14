@@ -193,7 +193,7 @@ export default function Financeiro() {
             <FinancialDashboard
               transactions={transactions}
               users={users}
-              pjEnabled={visibility.pj}
+              pfEnabled={visibility.pf}
             />
           )}
 
@@ -255,17 +255,18 @@ export default function Financeiro() {
             </div>
             <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
               <div>
-                <Label htmlFor="vis-pj" className="text-sm font-medium text-slate-800">
-                  Contexto PJ (Empresa)
+                <Label htmlFor="vis-pf" className="text-sm font-medium text-slate-800">
+                  Contexto PF (Pessoal)
                 </Label>
                 <p className="text-xs text-slate-500">
-                  Exibe o seletor "PJ (Empresa)" no Resumo Geral. Desativado por padrão.
+                  Exibe o seletor "PF (Pessoal)" no Resumo Geral. Desativado por padrão — o contexto
+                  PJ (Empresa) é o padrão ativo.
                 </p>
               </div>
               <Switch
-                id="vis-pj"
-                checked={visibility.pj}
-                onCheckedChange={(v) => updateVisibility({ ...visibility, pj: v })}
+                id="vis-pf"
+                checked={visibility.pf}
+                onCheckedChange={(v) => updateVisibility({ ...visibility, pf: v })}
               />
             </div>
           </div>

@@ -5,22 +5,22 @@ import pb from '@/lib/pocketbase/client'
  *
  * Stored in localStorage so each admin's preference is remembered without
  * touching the database. These toggles only affect what is SHOWN in the UI —
- * no historical data is removed. Movimentações and the PJ context are OFF by
- * default (the business currently works PF-only); an admin can re-enable them
- * from the "Configurações Adicionais" panel.
+ * no historical data is removed. The PJ (Empresa) context is the default and
+ * is always available; the PF (Pessoal) context is hidden by default and an
+ * admin can re-enable it from the "Configurações Adicionais" panel.
  */
 export interface FinanceVisibility {
   /** Show the "Movimentações" (banking) tab in the sidebar + allow banking transactions. */
   movimentacoes: boolean
-  /** Show the PJ (Empresa) context toggle in the dashboard. */
-  pj: boolean
+  /** Show the PF (Pessoal) context toggle in the dashboard. PJ is always visible. */
+  pf: boolean
 }
 
 const STORAGE_KEY = 'finance-visibility'
 
 const DEFAULTS: FinanceVisibility = {
   movimentacoes: false,
-  pj: false,
+  pf: false,
 }
 
 export function getVisibility(): FinanceVisibility {
@@ -30,7 +30,7 @@ export function getVisibility(): FinanceVisibility {
     const parsed = JSON.parse(raw) as Partial<FinanceVisibility>
     return {
       movimentacoes: parsed.movimentacoes ?? DEFAULTS.movimentacoes,
-      pj: parsed.pj ?? DEFAULTS.pj,
+      pf: parsed.pf ?? DEFAULTS.pf,
     }
   } catch {
     return { ...DEFAULTS }
