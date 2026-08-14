@@ -113,6 +113,10 @@ export function InvoicesSection({ onReload }: Props) {
       await cancelInvoice(id)
       toast.success('Fatura cancelada')
       load()
+      // O status da fatura mudou — o backend sincroniza a transação de receita
+      // vinculada (ativa/inativa), então recarregamos as transações para o
+      // dashboard refletir o novo estado imediatamente.
+      onReload()
     } catch {
       toast.error('Erro ao cancelar fatura')
     }
@@ -123,6 +127,10 @@ export function InvoicesSection({ onReload }: Props) {
       await updateInvoice(id, { status } as Partial<Invoice>)
       toast.success('Status da fatura atualizado')
       load()
+      // Mudar o status (pago <-> pendente/em_atraso/cancelado) ativa ou
+      // desativa a transação de receita vinculada no backend; recarregamos as
+      // transações para o Resumo Geral/cards/gráficos ficarem consistentes.
+      onReload()
     } catch {
       toast.error('Erro ao atualizar status')
     }
@@ -428,7 +436,12 @@ export function InvoicesSection({ onReload }: Props) {
         open={editOpen}
         onOpenChange={setEditOpen}
         invoice={editInv}
-        onSaved={load}
+        onSaved={() => {
+          load()
+          // Editar a fatura pode ter mudado o status (pago <-> pendente/...),
+          // o que ativa/desativa a transação de receita vinculada no backend.
+          onReload()
+        }}
       />
 
       <GenerateBillingDialog

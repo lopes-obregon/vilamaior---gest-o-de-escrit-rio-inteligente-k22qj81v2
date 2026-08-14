@@ -1,0 +1,165 @@
+/**
+ * invoice_status_sync.js
+ *
+ * Mantém a integridade entre o status de uma fatura (`invoices`) e a presença
+ * de uma transação de receita (`transactions`, category_group = contract_revenue)
+ * vinculada via `transaction_id`.
+ *
+ * Regra de negócio do módulo financeiro:
+ *   - status "pago"     ⇔ existe uma transação de receita ATIVA vinculada.
+ *   - status pendente / em_atraso / cancelado ⇔ a transação de receita
+ *     vinculada (se houver) fica INATIVA (is_active = false), de modo que o
+ *     valor NÃO conta como entrada/Realizado em lugar nenhum (cards, Saldo,
+ *     gráfico Receita: Realizado vs Previsão).
+ *
+ * Assim, uma fatura pendente/atrasada JAMAIS vira entrada: ela só volta a
+ * contar quando (e se) for marcada como "pago" novamente — caso em que a
+ * transação é reativada (ou criada, quando não existe).
+ *
+ * O hook roda em onRecordUpdate (qualquer origem: API REST, painel admin,
+ * outros hooks) e em onRecordCreate (faturas criadas diretamente pela API).
+ *
+ * IMPORTANTE: a lógica está duplicada inline em cada callback porque o JSVM
+ * do PocketBase executa callbacks em um pool de VMs separado do registro, e
+ * declarações top-level (funções/const/let) NÃO são acessíveis em runtime.
+ */
+
+onRecordCreate((e) => {
+  if (e.collection?.name !== 'invoices') return e.next()
+
+  var inv = e.record
+  var txId = inv.getString('transaction_id')
+  var isPaid = inv.getString('status') === 'pago'
+
+  if (isPaid) {
+    if (txId) {
+      try {
+        var tx = $app.findRecordById('transactions', txId)
+        if (!tx.getBool('is_active')) {
+          tx.set('is_active', true)
+          $app.save(tx)
+        }
+      } catch (_) {
+        // transação desapareceu — segue para o fluxo de criação abaixo
+        txId = ''
+      }
+    }
+    if (!txId) {
+      try {
+        var txCol = $app.findCollectionByNameOrId('transactions')
+        var newTx = new Record(txCol)
+        var paidDate = inv.getString('paid_date')
+        if (!paidDate) paidDate = new Date().toISOString().slice(0, 10)
+        newTx.set('description', 'Recebimento - Fatura ' + inv.getString('invoice_number'))
+        newTx.set('amount', inv.get('amount') || 0)
+        newTx.set('type', 'entrada')
+        newTx.set('date', paidDate)
+        newTx.set('category', 'Honorarios')
+        newTx.set('category_group', 'contract_revenue')
+        newTx.set('account_type', 'pj')
+        newTx.set('created_by', inv.getString('created_by') || '')
+        newTx.set('is_active', true)
+        $app.save(newTx)
+        inv.set('transaction_id', newTx.id)
+        if (!inv.getString('paid_date')) inv.set('paid_date', paidDate)
+        $app.save(inv)
+      } catch (err) {
+        $app
+          .logger()
+          .error('invoice_status_sync create(create) tx failed', 'id', inv.id, 'error', String(err))
+      }
+    }
+  } else {
+    // pendente / em_atraso / cancelado -> desativa a transação vinculada.
+    if (txId) {
+      try {
+        var tx2 = $app.findRecordById('transactions', txId)
+        if (tx2.getBool('is_active') !== false) {
+          tx2.set('is_active', false)
+          $app.save(tx2)
+        }
+      } catch (err) {
+        $app
+          .logger()
+          .error(
+            'invoice_status_sync create deactivate tx failed',
+            'id',
+            inv.id,
+            'error',
+            String(err),
+          )
+      }
+    }
+  }
+
+  return e.next()
+}, 'invoices')
+
+onRecordUpdate((e) => {
+  if (e.collection?.name !== 'invoices') return e.next()
+
+  var inv = e.record
+  var txId = inv.getString('transaction_id')
+  var isPaid = inv.getString('status') === 'pago'
+
+  if (isPaid) {
+    if (txId) {
+      try {
+        var tx = $app.findRecordById('transactions', txId)
+        if (!tx.getBool('is_active')) {
+          tx.set('is_active', true)
+          $app.save(tx)
+        }
+      } catch (_) {
+        txId = ''
+      }
+    }
+    if (!txId) {
+      try {
+        var txCol = $app.findCollectionByNameOrId('transactions')
+        var newTx = new Record(txCol)
+        var paidDate = inv.getString('paid_date')
+        if (!paidDate) paidDate = new Date().toISOString().slice(0, 10)
+        newTx.set('description', 'Recebimento - Fatura ' + inv.getString('invoice_number'))
+        newTx.set('amount', inv.get('amount') || 0)
+        newTx.set('type', 'entrada')
+        newTx.set('date', paidDate)
+        newTx.set('category', 'Honorarios')
+        newTx.set('category_group', 'contract_revenue')
+        newTx.set('account_type', 'pj')
+        newTx.set('created_by', inv.getString('created_by') || '')
+        newTx.set('is_active', true)
+        $app.save(newTx)
+        inv.set('transaction_id', newTx.id)
+        if (!inv.getString('paid_date')) inv.set('paid_date', paidDate)
+        $app.save(inv)
+      } catch (err) {
+        $app
+          .logger()
+          .error('invoice_status_sync update(create) tx failed', 'id', inv.id, 'error', String(err))
+      }
+    }
+  } else {
+    if (txId) {
+      try {
+        var tx2 = $app.findRecordById('transactions', txId)
+        if (tx2.getBool('is_active') !== false) {
+          tx2.set('is_active', false)
+          $app.save(tx2)
+        }
+      } catch (err) {
+        $app
+          .logger()
+          .error(
+            'invoice_status_sync update deactivate tx failed',
+            'id',
+            inv.id,
+            'error',
+            String(err),
+          )
+      }
+    }
+  }
+
+  return e.next()
+}, 'invoices')

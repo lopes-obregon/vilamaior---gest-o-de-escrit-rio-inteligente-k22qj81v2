@@ -18,6 +18,9 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   invoice: Invoice | null
+  /** Chamado quando a fatura é salva. Como o dialog edita a fatura (incl. seu
+   * status), o backend pode ativar/desativar a transação de receita vinculada
+   * — o chamador deve recarregar também as transações do Resumo Geral. */
   onSaved: () => void
 }
 
