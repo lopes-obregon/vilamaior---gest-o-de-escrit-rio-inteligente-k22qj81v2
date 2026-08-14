@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -48,6 +49,7 @@ function todayISO() {
 
 export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props) {
   const now = new Date()
+  const [retroactive, setRetroactive] = useState(false)
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [year, setYear] = useState(now.getFullYear())
   const [paidDate, setPaidDate] = useState(todayISO())
@@ -57,6 +59,7 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
   useEffect(() => {
     if (open) {
       const t = new Date()
+      setRetroactive(false)
       setMonth(t.getMonth() + 1)
       setYear(t.getFullYear())
       setPaidDate(todayISO())
@@ -71,9 +74,10 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
     e.preventDefault()
     setGenerating(true)
     try {
+      const today = new Date()
       const res = await generateBilling({
-        month,
-        year,
+        month: retroactive ? month : today.getMonth() + 1,
+        year: retroactive ? year : today.getFullYear(),
         // If empty, backend defaults to today — but send explicitly for clarity.
         paidDate: paidDate || todayISO(),
       })
@@ -93,47 +97,60 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Zap className="w-5 h-5 text-teal-600" />
-            Gerar Faturamento
+            {retroactive ? 'Gerar Faturamento Retroativo' : 'Gerar Faturamento do Mês Atual'}
           </DialogTitle>
           <DialogDescription>
-            Selecione o mês/ano de referência e a data de pagamento. As faturas serão geradas já
-            liquidadas (pagas) e registradas nas movimentações, garantindo consistência do controle
-            financeiro — inclusive para meses anteriores.
+            {retroactive
+              ? 'Selecione o mês/ano de referência para gerar faturas retroativas.'
+              : 'As faturas do mês atual serão geradas já liquidadas (pagas) e registradas nas movimentações.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label>Mês de referência</Label>
-              <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {MONTHS.map((m) => (
-                    <SelectItem key={m.value} value={String(m.value)}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Ano de referência</Label>
-              <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {years.map((y) => (
-                    <SelectItem key={y} value={String(y)}>
-                      {y}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="retroactive"
+              checked={retroactive}
+              onCheckedChange={(v) => setRetroactive(v === true)}
+            />
+            <Label htmlFor="retroactive" className="cursor-pointer">
+              Fatura retroativa
+            </Label>
           </div>
+
+          {retroactive && (
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label>Mês de referência</Label>
+                <Select value={String(month)} onValueChange={(v) => setMonth(Number(v))}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MONTHS.map((m) => (
+                      <SelectItem key={m.value} value={String(m.value)}>
+                        {m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Ano de referência</Label>
+                <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {years.map((y) => (
+                      <SelectItem key={y} value={String(y)}>
+                        {y}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label className="flex items-center gap-1.5">
