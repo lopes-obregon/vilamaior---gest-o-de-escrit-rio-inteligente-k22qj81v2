@@ -23,6 +23,7 @@ routerAdd(
       tx.set('category_group', 'contract_revenue')
       tx.set('account_type', 'pj')
       tx.set('created_by', e.auth ? e.auth.id : '')
+      tx.set('is_active', true)
       $app.save(tx)
 
       invoice.set('status', 'pago')

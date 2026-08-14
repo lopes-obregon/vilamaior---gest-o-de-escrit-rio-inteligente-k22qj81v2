@@ -83,6 +83,7 @@ routerAdd(
           tx.set('category_group', 'contract_revenue')
           tx.set('account_type', 'pj')
           tx.set('created_by', authId)
+          tx.set('is_active', true)
           $app.save(tx)
           txId = tx.id
         }
