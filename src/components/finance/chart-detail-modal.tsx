@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { TrendingUp, TrendingDown, Info } from 'lucide-react'
+import { deduplicateTransactions } from '@/services/finance-mapping'
 
 export interface ModalTransaction {
   id: string
@@ -54,13 +55,15 @@ export function ChartDetailModal({
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
+  const displayTransactions = transactions ? deduplicateTransactions(transactions) : []
+
   const total = isForecast
     ? (forecastItems?.reduce((s, i) => s + (i.contract_value || 0), 0) ?? 0)
-    : (transactions?.reduce((s, t) => s + t.amount, 0) ?? 0)
+    : (displayTransactions.reduce((s, t) => s + t.amount, 0) ?? 0)
 
   const isEmpty = isForecast
     ? !forecastItems || forecastItems.length === 0
-    : !transactions || transactions.length === 0
+    : displayTransactions.length === 0
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -118,7 +121,7 @@ export function ChartDetailModal({
                       </TableRow>
                     ))}
                   {!isForecast &&
-                    transactions?.map((t) => (
+                    displayTransactions.map((t) => (
                       <TableRow key={t.id} className="hover:bg-slate-50/50">
                         <TableCell className="text-slate-500">
                           {new Date(t.date).toLocaleDateString('pt-BR')}

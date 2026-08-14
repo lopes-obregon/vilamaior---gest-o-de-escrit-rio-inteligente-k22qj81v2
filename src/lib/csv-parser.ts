@@ -289,6 +289,26 @@ export function parseTransactionsCSV(text: string): ParsedCSVResult {
 
     if (!data.description || !data.description.trim()) {
       data.description = 'Sem descrição'
+    } else {
+      // Apply intelligent description mapping rules (e.g. SANESUL -> Água, ENERGISA -> Energia, VERI -> Veri - sistema)
+      const upperDesc = data.description.toUpperCase()
+      if (upperDesc.includes('SANESUL')) {
+        data.description = 'Água'
+        if (!data.category) data.category = 'Custo'
+      } else if (upperDesc.includes('ENERGISA')) {
+        data.description = 'Energia'
+        if (!data.category) data.category = 'Custo'
+      } else if (
+        upperDesc.includes('VERI SOLUCOES') ||
+        upperDesc.includes('VERI SOLUÇÕES') ||
+        upperDesc.includes('VERI SOLUCOES TECNOLOGICA') ||
+        upperDesc.includes('VERI SOLUÇÕES TECNOLÓGICA') ||
+        upperDesc.includes('VERI SOLUCOES TECNOLOGICAS') ||
+        upperDesc.includes('VERI SOLUÇÕES TECNOLÓGICAS')
+      ) {
+        data.description = 'Veri - sistema'
+        if (!data.category) data.category = 'Custo'
+      }
     }
     if (!data.category) data.category = ''
 

@@ -27,6 +27,10 @@ import { getTransactionFileUrl } from '@/services/finance-settings'
 import { useRealtime } from '@/hooks/use-realtime'
 import { formatBRDate, toISODate, toYearMonth, shortMonthLabel } from '@/lib/date-utils'
 import {
+  deduplicateTransactions,
+  applySmartMappingToTransactions,
+} from '@/services/finance-mapping'
+import {
   Plus,
   Pencil,
   Trash2,
@@ -102,29 +106,27 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
   const usingCurrentMonth = filterMonth === ''
 
   // All fixed expenses (across all months) — used for summary when no filter
-  const allFixed = useMemo(
-    () =>
-      transactions
-        .filter((t) => t.category_group === 'fixed_expense')
-        .filter((t) => t.is_active !== false),
-    [transactions],
-  )
+  const allFixed = useMemo(() => {
+    const mapped = applySmartMappingToTransactions(transactions)
+    return mapped
+      .filter((t) => t.category_group === 'fixed_expense')
+      .filter((t) => t.is_active !== false)
+  }, [transactions])
 
   // Month-filtered list — FixedExpenses now honors the selected month so the
   // Resumo Geral and the table stay in sync.
-  const filtered = useMemo(
-    () =>
-      allFixed
-        .filter((t) => toYearMonth(t.date) === activeMonth)
-        .filter((t) => filterFreq === 'all' || t.frequency === filterFreq)
-        .filter((t) => {
-          if (filterStatus === 'pendente') return !t.paid_date
-          if (filterStatus === 'pago') return !!t.paid_date
-          return true
-        })
-        .sort((a, b) => toISODate(a.date).localeCompare(toISODate(b.date))),
-    [allFixed, activeMonth, filterFreq, filterStatus],
-  )
+  const filtered = useMemo(() => {
+    const list = allFixed
+      .filter((t) => toYearMonth(t.date) === activeMonth)
+      .filter((t) => filterFreq === 'all' || t.frequency === filterFreq)
+      .filter((t) => {
+        if (filterStatus === 'pendente') return !t.paid_date
+        if (filterStatus === 'pago') return !!t.paid_date
+        return true
+      })
+      .sort((a, b) => toISODate(a.date).localeCompare(toISODate(b.date)))
+    return deduplicateTransactions(list)
+  }, [allFixed, activeMonth, filterFreq, filterStatus])
 
   // Summary always reflects the active month (current or selected)
   const pendingCount = useMemo(() => filtered.filter((t) => !t.paid_date).length, [filtered])

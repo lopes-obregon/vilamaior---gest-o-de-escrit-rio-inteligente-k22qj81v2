@@ -34,6 +34,11 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { getVisibility, saveVisibility, type FinanceVisibility } from '@/services/finance-settings'
+import {
+  applySmartMappingToTransactions,
+  deduplicateTransactions,
+  autoLiquidateMatchingExpenses,
+} from '@/services/finance-mapping'
 
 type NavSection = 'resumo' | 'faturas' | 'movimentacoes' | 'contas-fixas' | 'contratos'
 
@@ -76,7 +81,15 @@ export default function Financeiro() {
 
   const loadTransactions = useCallback(() => {
     getTransactions()
-      .then(setTransactions)
+      .then(async (raw) => {
+        // 1. Smart description mapping
+        const mapped = applySmartMappingToTransactions(raw)
+        // 2. Automatic liquidation sync
+        const { transactions: synced } = await autoLiquidateMatchingExpenses(mapped)
+        // 3. Global deduplication
+        const deduped = deduplicateTransactions(synced)
+        setTransactions(deduped)
+      })
       .catch(() => {})
   }, [])
 

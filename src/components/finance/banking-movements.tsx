@@ -28,6 +28,10 @@ import { type Transaction } from '@/services/transactions'
 import { Plus, Upload, Pencil, Trash2, ArrowLeftRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
+import {
+  deduplicateTransactions,
+  applySmartMappingToTransactions,
+} from '@/services/finance-mapping'
 
 interface Props {
   transactions: Transaction[]
@@ -48,19 +52,19 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkAccountTypeOpen, setBulkAccountTypeOpen] = useState(false)
 
-  const filtered = useMemo(
-    () =>
-      transactions.filter((t) => {
-        if (t.category_group !== 'banking') return false
-        if (t.is_active === false) return false
-        if (filterAccount !== 'all' && t.account_type !== filterAccount) return false
-        if (filterType !== 'all' && t.type !== filterType) return false
-        if (filterStart && new Date(t.date) < new Date(filterStart)) return false
-        if (filterEnd && new Date(t.date) > new Date(filterEnd)) return false
-        return true
-      }),
-    [transactions, filterAccount, filterType, filterStart, filterEnd],
-  )
+  const filtered = useMemo(() => {
+    const mappedList = applySmartMappingToTransactions(transactions)
+    const baseFiltered = mappedList.filter((t) => {
+      if (t.category_group !== 'banking') return false
+      if (t.is_active === false) return false
+      if (filterAccount !== 'all' && t.account_type !== filterAccount) return false
+      if (filterType !== 'all' && t.type !== filterType) return false
+      if (filterStart && new Date(t.date) < new Date(filterStart)) return false
+      if (filterEnd && new Date(t.date) > new Date(filterEnd)) return false
+      return true
+    })
+    return deduplicateTransactions(baseFiltered)
+  }, [transactions, filterAccount, filterType, filterStart, filterEnd])
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
