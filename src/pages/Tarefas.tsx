@@ -461,6 +461,7 @@ export default function Tarefas() {
                       <div
                         ref={providedColumn.innerRef}
                         {...providedColumn.draggableProps}
+                        style={providedColumn.draggableProps.style as React.CSSProperties}
                         className={`w-80 shrink-0 flex flex-col rounded-xl border transition-all duration-200 ${
                           colorConfig.bg
                         } ${colorConfig.border} ${
@@ -574,6 +575,9 @@ export default function Tarefas() {
                                         ref={providedTask.innerRef}
                                         {...providedTask.draggableProps}
                                         {...providedTask.dragHandleProps}
+                                        style={
+                                          providedTask.draggableProps.style as React.CSSProperties
+                                        }
                                         onClick={() => openEditTask(task)}
                                         className={`cursor-pointer group select-none border bg-white transition-all duration-150 relative ${
                                           isBilling
