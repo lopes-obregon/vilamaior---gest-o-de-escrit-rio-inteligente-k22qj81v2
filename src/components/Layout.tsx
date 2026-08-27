@@ -81,6 +81,7 @@ export default function Layout() {
       icon: BookOpen,
       roles: ['admin', 'employee'],
     },
+    { name: 'Contratos', href: '/contratos', icon: FileText, roles: ['admin', 'employee'] },
     { name: 'Financeiro', href: '/financeiro', icon: DollarSign, roles: ['admin', 'employee'] },
     { name: 'Chat Mei', href: '/chat', icon: MessageSquare, roles: ['admin', 'employee'] },
     { name: 'WhatsApp', href: '/configuracoes/whatsapp', icon: Settings, roles: ['admin'] },
@@ -93,7 +94,9 @@ export default function Layout() {
   const showText = !collapsed
 
   const renderNavLink = (item: (typeof nav)[number]) => {
-    const isActive = location.pathname === item.href
+    const isActive =
+      location.pathname === item.href ||
+      (item.href === '/contratos' && location.pathname.startsWith('/contratos'))
     const linkContent = (
       <Link
         key={item.name}

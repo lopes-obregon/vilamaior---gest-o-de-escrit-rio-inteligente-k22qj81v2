@@ -1,32 +1,40 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 
+export type ContractStatus = 'ativo' | 'inativo' | 'suspenso' | 'rascunho' | 'encerrado'
+
 export interface Contract {
   id: string
   client_id: string
-  group_id: string
-  start_date: string
-  end_date: string
-  value: number
-  is_global: boolean
-  status: 'ativo' | 'inativo' | 'suspenso'
+  group_id?: string
+  title?: string
+  monthly_fee?: number
+  clauses?: string
+  start_date?: string
+  end_date?: string
+  value?: number
+  is_global?: boolean
+  status: ContractStatus
   parent_contract_id?: string
   created: string
   updated: string
   expand?: {
-    client_id?: { id: string; name: string }
+    client_id?: { id: string; name: string; tax_id?: string; email?: string }
     group_id?: { id: string; name: string }
   }
 }
 
 export interface ContractFormData {
-  client_id?: string
+  client_id: string
   group_id?: string
-  start_date: string
-  end_date: string
-  value: number
-  is_global: boolean
-  status: 'ativo' | 'inativo' | 'suspenso'
+  title?: string
+  monthly_fee?: number
+  clauses?: string
+  start_date?: string
+  end_date?: string
+  value?: number
+  is_global?: boolean
+  status: ContractStatus
 }
 
 export const getContracts = () =>
@@ -39,6 +47,15 @@ export const getContracts = () =>
     ),
   )
 
+export const getContractById = (id: string) =>
+  dedupeRequest(`contracts:${id}`, () =>
+    withRetry(() =>
+      pb.collection('contracts').getOne<Contract>(id, {
+        expand: 'client_id,group_id',
+      }),
+    ),
+  )
+
 export const getContractByClient = (clientId: string) =>
   pb.collection('contracts').getFullList<Contract>({
     filter: `client_id = "${clientId}"`,
@@ -46,7 +63,7 @@ export const getContractByClient = (clientId: string) =>
     sort: '-created',
   })
 
-export const createContract = (data: ContractFormData) =>
+export const createContract = (data: Partial<ContractFormData>) =>
   pb.collection('contracts').create<Contract>(data)
 
 export const updateContract = (id: string, data: Partial<ContractFormData>) =>

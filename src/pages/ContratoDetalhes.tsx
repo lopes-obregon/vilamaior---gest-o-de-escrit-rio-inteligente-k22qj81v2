@@ -1,0 +1,994 @@
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useParams, useNavigate, Link } from 'react-router-dom'
+import {
+  FileText,
+  ArrowLeft,
+  Save,
+  Plus,
+  Trash2,
+  UploadCloud,
+  Sparkles,
+  Bot,
+  Layers,
+  DollarSign,
+  User,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Pencil,
+  Copy,
+  Check,
+  RefreshCw,
+  FileCode,
+  FileCheck,
+  Building,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CardFooter,
+} from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { toast } from 'sonner'
+import {
+  getContractById,
+  updateContract,
+  type Contract,
+  type ContractStatus,
+} from '@/services/contracts'
+import { getServices, createService, type ServiceItem } from '@/services/services'
+import {
+  getContractServices,
+  createContractService,
+  updateContractService,
+  deleteContractService,
+  type ContractServiceItem,
+} from '@/services/contract-services'
+import {
+  getContractTemplates,
+  createContractTemplate,
+  updateContractTemplate,
+  extractContractWithAI,
+  type ContractTemplateItem,
+} from '@/services/contract-templates'
+import { getUsers } from '@/services/users'
+import { useRealtime } from '@/hooks/use-realtime'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
+
+export default function ContratoDetalhes() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+
+  // Base state
+  const [contract, setContract] = useState<Contract | null>(null)
+  const [clients, setClients] = useState<any[]>([])
+  const [allServices, setAllServices] = useState<ServiceItem[]>([])
+  const [contractServices, setContractServices] = useState<ContractServiceItem[]>([])
+  const [contractTemplates, setContractTemplates] = useState<ContractTemplateItem[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+
+  // Contract form fields
+  const [title, setTitle] = useState('')
+  const [clientId, setClientId] = useState('')
+  const [monthlyFee, setMonthlyFee] = useState<number>(0)
+  const [status, setStatus] = useState<ContractStatus>('rascunho')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [clauses, setClauses] = useState('')
+
+  // Template / AI extraction state
+  const [templateContent, setTemplateContent] = useState('')
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null)
+  const [isExtracting, setIsExtracting] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  // Inline Service Modal (Cadastrar novo serviço no catálogo)
+  const [isNewServiceModalOpen, setIsNewServiceModalOpen] = useState(false)
+  const [newServiceName, setNewServiceName] = useState('')
+  const [newServiceDesc, setNewServiceDesc] = useState('')
+  const [newServicePrice, setNewServicePrice] = useState<number>(0)
+  const [creatingService, setCreatingService] = useState(false)
+
+  // Add Service to Contract State
+  const [selectedCatalogServiceId, setSelectedCatalogServiceId] = useState<string>('')
+  const [serviceCustomPrice, setServiceCustomPrice] = useState<string>('')
+  const [addingContractService, setAddingContractService] = useState(false)
+
+  // Editing service inline
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
+  const [editingPriceVal, setEditingPriceVal] = useState<number>(0)
+
+  const loadAll = useCallback(async () => {
+    if (!id) return
+    try {
+      setLoading(true)
+      const [contractData, usersList, servicesList, cServicesList, cTemplatesList] =
+        await Promise.all([
+          getContractById(id),
+          getUsers({ sort: 'name' }),
+          getServices(),
+          getContractServices(id),
+          getContractTemplates(id),
+        ])
+
+      setContract(contractData)
+      setTitle(contractData.title || 'Contrato de Prestação de Serviços')
+      setClientId(contractData.client_id || '')
+      setMonthlyFee(contractData.monthly_fee ?? contractData.value ?? 0)
+      setStatus((contractData.status as ContractStatus) || 'rascunho')
+      setStartDate(contractData.start_date ? contractData.start_date.slice(0, 10) : '')
+      setEndDate(contractData.end_date ? contractData.end_date.slice(0, 10) : '')
+      setClauses(contractData.clauses || '')
+
+      setClients(usersList.filter((u) => u.role === 'client' || !u.role))
+      setAllServices(servicesList)
+      setContractServices(cServicesList)
+      setContractTemplates(cTemplatesList)
+
+      if (cTemplatesList.length > 0) {
+        setActiveTemplateId(cTemplatesList[0].id)
+        setTemplateContent(cTemplatesList[0].extracted_content || '')
+      } else {
+        // default template template text
+        const defaultMinuta = `# CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS\n\n## 1. DAS PARTES\n**CONTRATANTE:** ${
+          contractData.expand?.client_id?.name || '[Nome do Cliente]'
+        }\n**CONTRATADA:** [Razão Social do Escritório Contábil]\n\n## 2. DO OBJETO\nO presente contrato tem por objeto a prestação contínua de serviços profissionais especializados de contabilidade, fiscal e departamento pessoal.\n\n## 3. DOS SERVIÇOS E HONORÁRIOS\nA Contratada prestará os serviços acordados mediante o valor total mensal acordado entre as partes, com vencimento no dia 10 de cada mês.\n\n## 4. DA VIGÊNCIA E RESCISÃO\nO presente instrumento vigorará pelo prazo de 12 (doze) meses, renovável automaticamente por iguais períodos, podendo ser rescindido por qualquer das partes mediante aviso prévio por escrito de 30 (trinta) dias.`
+        setTemplateContent(defaultMinuta)
+      }
+    } catch (err) {
+      toast.error('Erro ao carregar dados do contrato: ' + getErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }, [id])
+
+  useEffect(() => {
+    loadAll()
+  }, [loadAll])
+
+  useRealtime('contracts', loadAll)
+  useRealtime('contract_services', loadAll)
+  useRealtime('contract_templates', loadAll)
+  useRealtime('services', loadAll)
+
+  // Calculations
+  const servicesTotal = useMemo(() => {
+    return contractServices.reduce((sum, cs) => {
+      const price =
+        typeof cs.custom_price === 'number' && !isNaN(cs.custom_price)
+          ? cs.custom_price
+          : cs.expand?.service_id?.default_price || 0
+      return sum + price
+    }, 0)
+  }, [contractServices])
+
+  const grandTotal = useMemo(() => {
+    const fee = Number(monthlyFee) || 0
+    return fee + servicesTotal
+  }, [monthlyFee, servicesTotal])
+
+  const formatCurrency = (val: number) =>
+    new Intl.NumberFormat('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    }).format(val || 0)
+
+  // Save Contract Form
+  const handleSaveContract = async () => {
+    if (!id) return
+    try {
+      setSaving(true)
+      await updateContract(id, {
+        title,
+        client_id: clientId,
+        monthly_fee: Number(monthlyFee) || 0,
+        value: Number(grandTotal) || 0,
+        status,
+        start_date: startDate || undefined,
+        end_date: endDate || undefined,
+        clauses,
+      })
+
+      // Save or update template content if present
+      if (activeTemplateId) {
+        await updateContractTemplate(activeTemplateId, {
+          extracted_content: templateContent,
+        })
+      } else if (templateContent) {
+        const createdTpl = await createContractTemplate({
+          contract_id: id,
+          extracted_content: templateContent,
+        })
+        setActiveTemplateId(createdTpl.id)
+      }
+
+      toast.success('Contrato e modelo salvos com sucesso!')
+    } catch (err) {
+      toast.error('Erro ao salvar contrato: ' + getErrorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  // Add existing service to contract
+  const handleAddServiceToContract = async () => {
+    if (!id || !selectedCatalogServiceId) {
+      toast.error('Selecione um serviço do catálogo')
+      return
+    }
+
+    try {
+      setAddingContractService(true)
+      const selected = allServices.find((s) => s.id === selectedCatalogServiceId)
+      const price =
+        serviceCustomPrice !== '' ? Number(serviceCustomPrice) : selected?.default_price || 0
+
+      await createContractService({
+        contract_id: id,
+        service_id: selectedCatalogServiceId,
+        custom_price: price,
+      })
+
+      toast.success('Serviço adicionado ao contrato!')
+      setSelectedCatalogServiceId('')
+      setServiceCustomPrice('')
+      const updatedCS = await getContractServices(id)
+      setContractServices(updatedCS)
+    } catch (err) {
+      toast.error('Erro ao adicionar serviço: ' + getErrorMessage(err))
+    } finally {
+      setAddingContractService(false)
+    }
+  }
+
+  // Create new service inline in catalog AND immediately attach to contract
+  const handleCreateNewServiceInline = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!id || !newServiceName.trim()) {
+      toast.error('Informe o nome do serviço')
+      return
+    }
+
+    try {
+      setCreatingService(true)
+      // 1. Create in global services catalog
+      const newSvc = await createService({
+        name: newServiceName.trim(),
+        description: newServiceDesc.trim(),
+        default_price: Number(newServicePrice) || 0,
+      })
+
+      // 2. Immediately link to this contract
+      await createContractService({
+        contract_id: id,
+        service_id: newSvc.id,
+        custom_price: Number(newServicePrice) || 0,
+      })
+
+      toast.success('Novo serviço cadastrado no catálogo e vinculado ao contrato!')
+      setIsNewServiceModalOpen(false)
+      setNewServiceName('')
+      setNewServiceDesc('')
+      setNewServicePrice(0)
+
+      // Refresh list
+      const [servicesList, updatedCS] = await Promise.all([getServices(), getContractServices(id)])
+      setAllServices(servicesList)
+      setContractServices(updatedCS)
+    } catch (err) {
+      toast.error('Erro ao cadastrar serviço: ' + getErrorMessage(err))
+    } finally {
+      setCreatingService(false)
+    }
+  }
+
+  // Remove service from contract
+  const handleRemoveService = async (csId: string) => {
+    try {
+      await deleteContractService(csId)
+      toast.success('Serviço removido do contrato')
+      setContractServices(contractServices.filter((cs) => cs.id !== csId))
+    } catch (err) {
+      toast.error('Erro ao remover serviço: ' + getErrorMessage(err))
+    }
+  }
+
+  // Update inline custom price
+  const handleSaveServicePrice = async (cs: ContractServiceItem) => {
+    try {
+      await updateContractService(cs.id, {
+        custom_price: Number(editingPriceVal) || 0,
+      })
+      toast.success('Preço do serviço atualizado')
+      setEditingServiceId(null)
+      if (id) {
+        const updated = await getContractServices(id)
+        setContractServices(updated)
+      }
+    } catch (err) {
+      toast.error('Erro ao salvar preço: ' + getErrorMessage(err))
+    }
+  }
+
+  // Handle AI File Upload
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file || !id) return
+
+    try {
+      setIsExtracting(true)
+      toast.info('Lendo arquivo e extraindo modelo com IA...')
+      const res = await extractContractWithAI(file)
+
+      if (res.extracted_content) {
+        setTemplateContent(res.extracted_content)
+        toast.success('Modelo de contrato extraído com sucesso pela IA!')
+
+        // Upload and link file in contract_templates
+        const formData = new FormData()
+        formData.append('contract_id', id)
+        formData.append('file', file)
+        formData.append('extracted_content', res.extracted_content)
+
+        if (activeTemplateId) {
+          await updateContractTemplate(activeTemplateId, formData)
+        } else {
+          const created = await createContractTemplate(formData)
+          setActiveTemplateId(created.id)
+        }
+      } else {
+        toast.warning(res.error || 'Nenhum texto pôde ser estruturado do documento.')
+      }
+    } catch (err) {
+      toast.error('Falha na extração por IA: ' + getErrorMessage(err))
+    } finally {
+      setIsExtracting(false)
+      // reset file input
+      e.target.value = ''
+    }
+  }
+
+  const handleCopyTemplate = () => {
+    navigator.clipboard.writeText(templateContent)
+    setCopied(true)
+    toast.success('Texto do contrato copiado para a área de transferência!')
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+        <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mb-3" />
+        <p className="text-base font-medium">Carregando detalhes do contrato...</p>
+      </div>
+    )
+  }
+
+  if (!contract) {
+    return (
+      <div className="max-w-xl mx-auto py-16 text-center space-y-4">
+        <AlertCircle className="w-12 h-12 text-amber-500 mx-auto" />
+        <h2 className="text-xl font-bold text-slate-800">Contrato não encontrado</h2>
+        <p className="text-sm text-slate-500">O contrato solicitado não existe ou foi removido.</p>
+        <Button asChild className="bg-blue-700 hover:bg-blue-800">
+          <Link to="/contratos">Voltar para Contratos</Link>
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+      {/* Top Navigation & Actions Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="icon"
+            asChild
+            className="h-9 w-9 border-slate-300 text-slate-600 hover:text-slate-900"
+          >
+            <Link to="/contratos">
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+          </Button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate max-w-md">
+                {title || 'Contrato de Prestação de Serviços'}
+              </h1>
+              <Badge
+                className={
+                  status === 'ativo'
+                    ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100'
+                    : status === 'rascunho'
+                      ? 'bg-amber-100 text-amber-800 hover:bg-amber-100'
+                      : status === 'suspenso'
+                        ? 'bg-orange-100 text-orange-800 hover:bg-orange-100'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-100'
+                }
+              >
+                {status}
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-slate-400" />
+              Cliente:{' '}
+              <strong className="text-slate-700">
+                {clients.find((c) => c.id === clientId)?.name ||
+                  contract.expand?.client_id?.name ||
+                  'Não selecionado'}
+              </strong>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            onClick={handleSaveContract}
+            disabled={saving}
+            className="bg-blue-700 hover:bg-blue-800 text-white shadow font-medium"
+          >
+            <Save className={`w-4 h-4 mr-1.5 ${saving ? 'animate-spin' : ''}`} />
+            {saving ? 'Salvando...' : 'Salvar Alterações'}
+          </Button>
+        </div>
+      </div>
+
+      {/* Main Grid: Left column (Dados + Serviços) & Right column (Modelo com IA + Total) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Side: 7 Cols */}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Seção 1: Dados do Contrato */}
+          <Card className="border-slate-200 shadow-sm bg-white">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-blue-700" />
+                Dados do Contrato
+              </CardTitle>
+              <CardDescription className="text-xs text-slate-500">
+                Informações gerais, cliente vinculado, mensalidade base e vigência.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="c-title" className="text-xs font-semibold text-slate-700">
+                    Título do Contrato *
+                  </Label>
+                  <Input
+                    id="c-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Ex: Contrato de Prestação de Serviços Contábeis"
+                  />
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="c-client" className="text-xs font-semibold text-slate-700">
+                    Cliente Vinculado *
+                  </Label>
+                  <Select value={clientId} onValueChange={setClientId}>
+                    <SelectTrigger id="c-client">
+                      <SelectValue placeholder="Selecione o cliente" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-56">
+                      {clients.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name} {c.tax_id ? `(${c.tax_id})` : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="c-fee" className="text-xs font-semibold text-slate-700">
+                    Mensalidade Base (R$)
+                  </Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                      R$
+                    </span>
+                    <Input
+                      id="c-fee"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="pl-9 font-semibold text-slate-900"
+                      value={monthlyFee || ''}
+                      onChange={(e) => setMonthlyFee(Number(e.target.value))}
+                      placeholder="0,00"
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Honorário ou mensalidade fixa do contrato.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="c-status" className="text-xs font-semibold text-slate-700">
+                    Status do Contrato
+                  </Label>
+                  <Select value={status} onValueChange={(val: ContractStatus) => setStatus(val)}>
+                    <SelectTrigger id="c-status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="rascunho">Rascunho</SelectItem>
+                      <SelectItem value="ativo">Ativo</SelectItem>
+                      <SelectItem value="suspenso">Suspenso</SelectItem>
+                      <SelectItem value="encerrado">Encerrado</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="c-start" className="text-xs font-semibold text-slate-700">
+                    Data de Início
+                  </Label>
+                  <Input
+                    id="c-start"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="c-end" className="text-xs font-semibold text-slate-700">
+                    Data de Término
+                  </Label>
+                  <Input
+                    id="c-end"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="c-clauses" className="text-xs font-semibold text-slate-700">
+                    Cláusulas Especiais / Observações
+                  </Label>
+                  <Textarea
+                    id="c-clauses"
+                    rows={3}
+                    value={clauses}
+                    onChange={(e) => setClauses(e.target.value)}
+                    placeholder="Ex: Pagamento até dia 10 de cada mês com reajuste anual pelo IGPM/IPCA..."
+                    className="text-xs"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Seção 2: Serviços Contratados */}
+          <Card className="border-slate-200 shadow-sm bg-white">
+            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-blue-700" />
+                  Serviços do Contrato
+                </CardTitle>
+                <CardDescription className="text-xs text-slate-500">
+                  Adicione serviços do catálogo global ou cadastre novos na hora.
+                </CardDescription>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setIsNewServiceModalOpen(true)}
+                className="text-blue-700 border-blue-200 hover:bg-blue-50 text-xs font-medium"
+              >
+                <Plus className="w-3.5 h-3.5 mr-1" />
+                Cadastrar Novo Serviço
+              </Button>
+            </CardHeader>
+
+            <CardContent className="p-5 space-y-4">
+              {/* Add Service Picker */}
+              <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-3">
+                <p className="text-xs font-semibold text-slate-700">
+                  Vincular Serviço ao Contrato:
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="flex-1">
+                    <Select
+                      value={selectedCatalogServiceId}
+                      onValueChange={(val) => {
+                        setSelectedCatalogServiceId(val)
+                        const svc = allServices.find((s) => s.id === val)
+                        if (svc && svc.default_price) {
+                          setServiceCustomPrice(String(svc.default_price))
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="bg-white text-xs">
+                        <SelectValue placeholder="Escolha um serviço do catálogo..." />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-56">
+                        {allServices.map((s) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.name} {s.default_price ? `(${formatCurrency(s.default_price)})` : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="w-full sm:w-36">
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="Preço (R$)"
+                      value={serviceCustomPrice}
+                      onChange={(e) => setServiceCustomPrice(e.target.value)}
+                      className="bg-white text-xs font-medium"
+                    />
+                  </div>
+
+                  <Button
+                    onClick={handleAddServiceToContract}
+                    disabled={!selectedCatalogServiceId || addingContractService}
+                    className="bg-blue-700 hover:bg-blue-800 text-white text-xs whitespace-nowrap font-medium"
+                  >
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    Adicionar
+                  </Button>
+                </div>
+              </div>
+
+              {/* Services Table/List */}
+              {contractServices.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-lg">
+                  <Layers className="w-6 h-6 mx-auto mb-1 text-slate-300" />
+                  <p className="text-xs font-medium">Nenhum serviço vinculado a este contrato.</p>
+                  <p className="text-[11px] text-slate-400">
+                    Selecione um serviço acima ou clique em "Cadastrar Novo Serviço".
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold text-slate-500 px-3 py-1">
+                    <span>Serviço</span>
+                    <span>Preço no Contrato</span>
+                  </div>
+
+                  {contractServices.map((cs) => {
+                    const svcName = cs.custom_name || cs.expand?.service_id?.name || 'Serviço'
+                    const svcDesc = cs.expand?.service_id?.description
+                    const currentPrice =
+                      typeof cs.custom_price === 'number' && !isNaN(cs.custom_price)
+                        ? cs.custom_price
+                        : cs.expand?.service_id?.default_price || 0
+
+                    const isEditing = editingServiceId === cs.id
+
+                    return (
+                      <div
+                        key={cs.id}
+                        className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3 rounded-lg border border-slate-200 hover:border-slate-300 bg-white shadow-xs gap-2"
+                      >
+                        <div className="space-y-0.5 max-w-sm">
+                          <p className="text-sm font-semibold text-slate-900">{svcName}</p>
+                          {svcDesc && (
+                            <p className="text-xs text-slate-500 line-clamp-1">{svcDesc}</p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                          {isEditing ? (
+                            <div className="flex items-center gap-1.5">
+                              <Input
+                                type="number"
+                                step="0.01"
+                                className="w-24 h-8 text-xs font-bold"
+                                value={editingPriceVal}
+                                onChange={(e) => setEditingPriceVal(Number(e.target.value))}
+                              />
+                              <Button
+                                size="sm"
+                                onClick={() => handleSaveServicePrice(cs)}
+                                className="h-8 px-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setEditingServiceId(null)}
+                                className="h-8 px-2 text-xs"
+                              >
+                                ✕
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900 text-sm">
+                                {formatCurrency(currentPrice)}
+                              </span>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => {
+                                  setEditingServiceId(cs.id)
+                                  setEditingPriceVal(currentPrice)
+                                }}
+                                className="h-7 w-7 text-slate-400 hover:text-slate-700"
+                                title="Editar preço customizado"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          )}
+
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleRemoveService(cs.id)}
+                            className="h-7 w-7 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                            title="Remover do contrato"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                  <div className="flex justify-between items-center px-3 py-2 bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 border border-slate-200">
+                    <span>Subtotal de Serviços ({contractServices.length}):</span>
+                    <span className="text-blue-700 font-bold text-sm">
+                      {formatCurrency(servicesTotal)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right Side: 5 Cols (Modelo com IA + Total Card) */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Seção 4: Valor Total Calculado */}
+          <Card className="border-blue-200 bg-gradient-to-br from-blue-900 to-indigo-950 text-white shadow-md">
+            <CardHeader className="pb-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-teal-300">
+                Resumo Financeiro do Contrato
+              </span>
+              <CardTitle className="text-2xl font-bold flex items-center justify-between mt-1">
+                <span>{formatCurrency(grandTotal)}</span>
+                <Badge className="bg-teal-500/20 text-teal-300 border border-teal-400/30 text-xs">
+                  Mensal
+                </Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 pt-2 text-xs">
+              <div className="flex justify-between py-1 border-b border-blue-800/60 text-slate-200">
+                <span>Mensalidade Base:</span>
+                <span className="font-semibold text-white">
+                  {formatCurrency(Number(monthlyFee) || 0)}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-blue-800/60 text-slate-200">
+                <span>Serviços Adicionais ({contractServices.length}):</span>
+                <span className="font-semibold text-white">{formatCurrency(servicesTotal)}</span>
+              </div>
+              <div className="flex justify-between pt-2 text-sm font-bold text-teal-300">
+                <span>Valor Final do Contrato:</span>
+                <span>{formatCurrency(grandTotal)} / mês</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Seção 3: Modelo de Contrato & Leitura por IA */}
+          <Card className="border-slate-200 shadow-sm bg-white flex flex-col">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Bot className="w-4 h-4 text-purple-600" />
+                  Modelo de Contrato & IA
+                </CardTitle>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleCopyTemplate}
+                    className="h-8 w-8 text-slate-500 hover:text-slate-800"
+                    title="Copiar texto do contrato"
+                  >
+                    {copied ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </Button>
+                </div>
+              </div>
+              <CardDescription className="text-xs text-slate-500">
+                Envie um PDF, DOCX ou TXT de modelo de contrato para extração inteligente com agente
+                Skip Cloud AI.
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="p-5 space-y-4 flex-1">
+              {/* Upload Box */}
+              <div className="border-2 border-dashed border-blue-200 hover:border-blue-400 bg-blue-50/40 rounded-xl p-4 text-center transition-colors relative">
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.doc,.txt,.rtf,.md"
+                  onChange={handleFileUpload}
+                  disabled={isExtracting}
+                  className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                />
+                <div className="flex flex-col items-center justify-center space-y-1.5">
+                  <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center">
+                    {isExtracting ? (
+                      <RefreshCw className="w-5 h-5 animate-spin text-purple-600" />
+                    ) : (
+                      <UploadCloud className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">
+                      {isExtracting
+                        ? 'Extraindo e formatando minuta com IA...'
+                        : 'Clique ou arraste um arquivo de modelo'}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Suporta PDF, DOCX, TXT e Markdown (até 15MB)
+                    </p>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] bg-purple-50 text-purple-700 border-purple-200 gap-1 mt-1"
+                  >
+                    <Sparkles className="w-3 h-3" /> Agente AI Nativo
+                  </Badge>
+                </div>
+              </div>
+
+              {/* Rich/Markdown Text Editor */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="template-text" className="text-xs font-semibold text-slate-700">
+                    Minuta Editável do Contrato
+                  </Label>
+                  <span className="text-[10px] text-slate-400">Suporta formatação Markdown</span>
+                </div>
+                <Textarea
+                  id="template-text"
+                  rows={14}
+                  value={templateContent}
+                  onChange={(e) => setTemplateContent(e.target.value)}
+                  placeholder="O conteúdo do modelo extraído pela IA ou digitado aparecerá aqui..."
+                  className="font-mono text-xs leading-relaxed bg-slate-50/50 border-slate-200 focus:bg-white resize-y"
+                />
+              </div>
+            </CardContent>
+
+            <CardFooter className="p-4 border-t border-slate-100 bg-slate-50/50 rounded-b-xl flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">
+                Você pode editar as cláusulas e serviços livremente.
+              </span>
+              <Button
+                size="sm"
+                onClick={handleSaveContract}
+                disabled={saving}
+                className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium h-8"
+              >
+                <Save className="w-3.5 h-3.5 mr-1" />
+                Salvar Minuta
+              </Button>
+            </CardFooter>
+          </Card>
+        </div>
+      </div>
+
+      {/* Modal: Cadastrar Novo Serviço no Catálogo Inline */}
+      <Dialog open={isNewServiceModalOpen} onOpenChange={setIsNewServiceModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
+              <Layers className="w-5 h-5 text-blue-700" />
+              Cadastrar Novo Serviço
+            </DialogTitle>
+            <DialogDescription>
+              Este serviço será adicionado ao catálogo global e vinculado automaticamente a este
+              contrato.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateNewServiceInline} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="s-name" className="text-xs font-semibold text-slate-700">
+                Nome do Serviço *
+              </Label>
+              <Input
+                id="s-name"
+                required
+                value={newServiceName}
+                onChange={(e) => setNewServiceName(e.target.value)}
+                placeholder="Ex: Auditoria e Perícia Contábil"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="s-desc" className="text-xs font-semibold text-slate-700">
+                Descrição
+              </Label>
+              <Textarea
+                id="s-desc"
+                rows={2}
+                value={newServiceDesc}
+                onChange={(e) => setNewServiceDesc(e.target.value)}
+                placeholder="Ex: Revisão analítica e perícia técnica de balanços..."
+                className="text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="s-price" className="text-xs font-semibold text-slate-700">
+                Preço Padrão (R$)
+              </Label>
+              <Input
+                id="s-price"
+                type="number"
+                step="0.01"
+                min="0"
+                value={newServicePrice || ''}
+                onChange={(e) => setNewServicePrice(Number(e.target.value))}
+                placeholder="0,00"
+              />
+            </div>
+
+            <DialogFooter className="pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsNewServiceModalOpen(false)}
+                disabled={creatingService}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={creatingService}
+                className="bg-blue-700 hover:bg-blue-800 text-white font-medium"
+              >
+                {creatingService ? 'Cadastrando...' : 'Salvar e Vincular ao Contrato'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
