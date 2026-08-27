@@ -17,7 +17,10 @@ export const api = {
   },
   deleteDocument: (id: string) => pb.collection('documents').delete(id),
 
-  getTasks: () => pb.collection('tasks').getFullList({ sort: '-created', expand: 'assignee_id' }),
+  getTasks: () =>
+    pb
+      .collection('tasks')
+      .getFullList({ sort: 'order,created', expand: 'assignee_id,client_id,column_id' }),
   createTask: (data: any) => pb.collection('tasks').create(data),
   updateTask: (id: string, data: any) => pb.collection('tasks').update(id, data),
   deleteTask: (id: string) => pb.collection('tasks').delete(id),
