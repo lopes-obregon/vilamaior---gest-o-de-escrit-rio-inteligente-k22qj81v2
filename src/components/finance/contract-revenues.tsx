@@ -37,12 +37,21 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
   const activeContracts = useMemo(
     () =>
       users.filter(
-        (u) => u.role === 'client' && u.contract_status === 'ativo' && u.contract_value > 0,
+        (u) =>
+          u.role === 'client' &&
+          (u.contract_status === 'ativo' || !u.contract_status) &&
+          (u.contract_value || 0) > 0,
       ),
     [users],
   )
 
-  const totalMonthly = activeContracts.reduce((s, u) => s + (u.contract_value || 0), 0)
+  const totalMonthly = activeContracts.reduce((s, u) => {
+    const val = u.contract_value || 0
+    const period = u.billing_period || 'mensal'
+    if (period === 'anual') return s + val / 12
+    if (period === 'trimestral') return s + val / 3
+    return s + val
+  }, 0)
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
@@ -164,26 +173,49 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
               <TableHeader className="bg-slate-50">
                 <TableRow>
                   <TableHead>Cliente</TableHead>
-                  <TableHead>Valor Mensal</TableHead>
+                  <TableHead>Periodicidade</TableHead>
+                  <TableHead>Valor Contrato</TableHead>
+                  <TableHead>Mensal Equiv.</TableHead>
                   <TableHead>Dia Faturamento</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {activeContracts.map((u) => (
-                  <TableRow key={u.id}>
-                    <TableCell className="font-medium text-slate-800">{u.name}</TableCell>
-                    <TableCell className="text-green-700 font-semibold">
-                      {fmt(u.contract_value || 0)}
-                    </TableCell>
-                    <TableCell className="text-slate-500">
-                      Dia {u.contract_billing_day || 5}
-                    </TableCell>
-                    <TableCell>
-                      <Badge className="bg-green-100 text-green-800">Ativo</Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {activeContracts.map((u) => {
+                  const val = u.contract_value || 0
+                  const period = u.billing_period || 'mensal'
+                  const monthlyEquiv =
+                    period === 'anual' ? val / 12 : period === 'trimestral' ? val / 3 : val
+                  return (
+                    <TableRow key={u.id}>
+                      <TableCell className="font-medium text-slate-800">{u.name}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={
+                            period === 'anual'
+                              ? 'bg-purple-50 text-purple-700 border-purple-200'
+                              : period === 'trimestral'
+                                ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                          }
+                        >
+                          {period.charAt(0).toUpperCase() + period.slice(1)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-slate-600">{fmt(val)}</TableCell>
+                      <TableCell className="text-green-700 font-semibold">
+                        {fmt(monthlyEquiv)}
+                      </TableCell>
+                      <TableCell className="text-slate-500">
+                        Dia {u.contract_billing_day || 5}
+                      </TableCell>
+                      <TableCell>
+                        <Badge className="bg-green-100 text-green-800">Ativo</Badge>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           </StickyTableContainer>

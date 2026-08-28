@@ -84,10 +84,19 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
     const activeContracts =
       context === 'pj'
         ? users.filter(
-            (u) => u.role === 'client' && u.contract_status === 'ativo' && u.contract_value > 0,
+            (u) =>
+              u.role === 'client' &&
+              (u.contract_status === 'ativo' || !u.contract_status) &&
+              u.contract_value > 0,
           )
         : []
-    const receitaPrevista = activeContracts.reduce((s, u) => s + (u.contract_value || 0), 0)
+    const receitaPrevista = activeContracts.reduce((s, u) => {
+      const val = u.contract_value || 0
+      const period = u.billing_period || 'mensal'
+      if (period === 'anual') return s + val / 12
+      if (period === 'trimestral') return s + val / 3
+      return s + val
+    }, 0)
     return {
       entradas,
       saidas,
@@ -153,9 +162,19 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
       context === 'pj'
         ? users
             .filter(
-              (u) => u.role === 'client' && u.contract_status === 'ativo' && u.contract_value > 0,
+              (u) =>
+                u.role === 'client' &&
+                (u.contract_status === 'ativo' || !u.contract_status) &&
+                u.contract_value > 0,
             )
             .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+            .map((u) => ({
+              id: u.id,
+              name: u.name,
+              contract_value: u.contract_value || 0,
+              contract_billing_day: u.contract_billing_day || 5,
+              billing_period: u.billing_period || 'mensal',
+            }))
         : [],
     [users, context],
   )
@@ -383,7 +402,13 @@ function CardDetailDialog({
   entradasTx: Transaction[]
   saidasTx: Transaction[]
   allTx: Transaction[]
-  contracts: { id: string; name: string; contract_value: number; contract_billing_day: number }[]
+  contracts: {
+    id: string
+    name: string
+    contract_value: number
+    contract_billing_day: number
+    billing_period?: string
+  }[]
   invoices: Invoice[]
   activeMonth: string
   fmt: (v: number) => string
@@ -449,7 +474,13 @@ function CardDetailDialog({
   )
 
   const total = isForecast
-    ? contracts.reduce((s, c) => s + (c.contract_value || 0), 0)
+    ? contracts.reduce((s, c) => {
+        const val = c.contract_value || 0
+        const period = c.billing_period || 'mensal'
+        if (period === 'anual') return s + val / 12
+        if (period === 'trimestral') return s + val / 3
+        return s + val
+      }, 0)
     : isSaldo
       ? entradasTx.reduce((s, t) => s + t.amount, 0) - saidasTx.reduce((s, t) => s + t.amount, 0)
       : rows.reduce((s, t) => s + t.amount, 0)
@@ -541,8 +572,10 @@ function CardDetailDialog({
                     {isForecast ? (
                       <>
                         <TableHead>Cliente</TableHead>
+                        <TableHead>Periodicidade</TableHead>
                         <TableHead>Dia de Faturamento</TableHead>
-                        <TableHead className="text-right">Valor Mensal</TableHead>
+                        <TableHead className="text-right">Valor Contrato</TableHead>
+                        <TableHead className="text-right">Valor Mensal Equiv.</TableHead>
                       </>
                     ) : isSaldo ? (
                       <>
@@ -566,17 +599,38 @@ function CardDetailDialog({
                 </TableHeader>
                 <TableBody>
                   {isForecast &&
-                    contracts.map((c) => (
-                      <TableRow key={c.id} className="hover:bg-slate-50/50">
-                        <TableCell className="font-medium text-slate-800">{c.name}</TableCell>
-                        <TableCell className="text-slate-500">
-                          Dia {c.contract_billing_day || 5}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold text-teal-700">
-                          {fmt(c.contract_value || 0)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    contracts.map((c) => {
+                      const val = c.contract_value || 0
+                      const period = c.billing_period || 'mensal'
+                      const monthlyEquiv =
+                        period === 'anual' ? val / 12 : period === 'trimestral' ? val / 3 : val
+                      return (
+                        <TableRow key={c.id} className="hover:bg-slate-50/50">
+                          <TableCell className="font-medium text-slate-800">{c.name}</TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className={
+                                period === 'anual'
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                  : period === 'trimestral'
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                              }
+                            >
+                              {period.charAt(0).toUpperCase() + period.slice(1)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-slate-500">
+                            Dia {c.contract_billing_day || 5}
+                          </TableCell>
+                          <TableCell className="text-right text-slate-600">{fmt(val)}</TableCell>
+                          <TableCell className="text-right font-semibold text-teal-700">
+                            {fmt(monthlyEquiv)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
 
                   {!isForecast &&
                     filteredRows.map((t) => {

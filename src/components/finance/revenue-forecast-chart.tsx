@@ -1,20 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Legend, Cell } from 'recharts'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { type Transaction } from '@/services/transactions'
-import {
-  ChartDetailModal,
-  type ModalTransaction,
-  type ModalForecastItem,
-} from '@/components/finance/chart-detail-modal'
-import { toYearMonth, toISODate, shortMonthLabel, MONTH_NAMES } from '@/lib/date-utils'
+import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell } from 'recharts'
+import { ChartDetailModal } from './chart-detail-modal'
+import type { AppUser } from '@/services/users'
+import type { Transaction } from '@/services/transactions'
 
 interface Props {
-  users: any[]
+  users: AppUser[]
   transactions: Transaction[]
   selectedMonth?: string | null
-  onMonthSelect?: (yearMonth: string) => void
+  onMonthSelect?: (month: string | null) => void
 }
 
 const chartConfig = {
@@ -22,50 +18,78 @@ const chartConfig = {
   previsto: { label: 'Receita Prevista', color: 'hsl(var(--chart-2))' },
 }
 
-interface ModalState {
-  monthLabel: string
-  seriesLabel: string
-  yearMonth: string
-  isForecast: boolean
+function formatMonthLabel(ym: string): string {
+  const [y, m] = ym.split('-')
+  const months = [
+    'Jan',
+    'Fev',
+    'Mar',
+    'Abr',
+    'Mai',
+    'Jun',
+    'Jul',
+    'Ago',
+    'Set',
+    'Out',
+    'Nov',
+    'Dez',
+  ]
+  const idx = parseInt(m, 10) - 1
+  return `${months[idx] || m}/${y.slice(2)}`
 }
 
-/**
- * Build a deduplicated, ordered list of YYYY-MM keys spanning from the earliest
- * transaction month up to (and including) `endMonth`, plus the projected months
- * following it. Timezone-safe: derived strictly from the YYYY-MM-DD stored in
- * the database via `toYearMonth` — no `new Date(t.date)` conversions.
- */
+function formatCurrency(val: number) {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    maximumFractionDigits: 0,
+  }).format(val)
+}
+
 function buildMonthKeys(
   transactions: Transaction[],
   currentYearMonth: string,
-  projectedCount: number,
+  forecastAhead = 6,
 ): string[] {
-  const keys = new Set<string>()
+  const set = new Set<string>()
+
+  // 1. All past months with active contract revenue transactions
   for (const t of transactions) {
-    const ym = toYearMonth(t.date)
-    if (ym) keys.add(ym)
+    if (t.is_active === false) continue
+    if (t.type !== 'entrada') continue
+    if (t.category_group !== 'contract_revenue') continue
+    if (!t.date) continue
+    const ym = t.date.slice(0, 7)
+    if (ym && ym.length === 7) set.add(ym)
   }
-  keys.add(currentYearMonth)
 
-  const sorted = Array.from(keys).sort()
-  const [cy, cm] = currentYearMonth.split('-').map((n) => parseInt(n, 10))
+  // 2. Current month is always included
+  set.add(currentYearMonth)
 
-  for (let i = 1; i <= projectedCount; i++) {
+  // 3. Exactly `forecastAhead` months ahead from now
+  const [cy, cm] = currentYearMonth.split('-').map(Number)
+  for (let i = 1; i <= forecastAhead; i++) {
     const d = new Date(cy, cm - 1 + i, 1)
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    sorted.push(ym)
+    set.add(ym)
   }
-  // Ensure strictly ascending and unique (dedupe after projecting forward)
-  return Array.from(new Set(sorted)).sort()
+
+  return Array.from(set).sort()
 }
 
 export function RevenueForecastChart({ users, transactions, selectedMonth, onMonthSelect }: Props) {
-  const [modal, setModal] = useState<ModalState | null>(null)
+  const [drilldown, setDrilldown] = useState<{
+    yearMonth: string
+    isForecast: boolean
+  } | null>(null)
 
   const activeContracts = useMemo(
     () =>
       users.filter(
-        (u) => u.role === 'client' && u.contract_status === 'ativo' && u.contract_value > 0,
+        (u) =>
+          u.role === 'client' &&
+          (u.contract_status === 'ativo' || !u.contract_status) &&
+          (u.contract_value || 0) > 0,
       ),
     [users],
   )
@@ -73,139 +97,210 @@ export function RevenueForecastChart({ users, transactions, selectedMonth, onMon
   const data = useMemo(() => {
     const now = new Date()
     const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-    const monthlyProjected = activeContracts.reduce((s, u) => s + (u.contract_value || 0), 0)
+
+    const getProjectedForMonthKey = (ym: string) => {
+      const parts = ym.split('-')
+      const monthNum = parseInt(parts[1], 10) || 1
+      return activeContracts.reduce((s, u) => {
+        const val = u.contract_value || 0
+        const period = u.billing_period || 'mensal'
+
+        if (period === 'mensal') {
+          return s + val
+        }
+
+        let startMonth = 1
+        if (u.contract_start_date && u.contract_start_date.length >= 7) {
+          const parsed = parseInt(u.contract_start_date.substring(5, 7), 10)
+          if (!isNaN(parsed) && parsed >= 1 && parsed <= 12) {
+            startMonth = parsed
+          }
+        }
+
+        if (period === 'trimestral') {
+          const diff = (monthNum - startMonth + 12) % 3
+          return diff === 0 ? s + val : s
+        }
+
+        if (period === 'anual') {
+          return monthNum === startMonth ? s + val : s
+        }
+
+        return s + val
+      }, 0)
+    }
 
     const monthKeys = buildMonthKeys(transactions, currentYearMonth, 6)
 
     // Aggregate realized revenue per YYYY-MM (deduplicated — Set of keys)
     const realizedByMonth = new Map<string, number>()
     for (const t of transactions) {
+      if (t.is_active === false) continue
       if (t.type !== 'entrada') continue
-      const ym = toYearMonth(t.date)
-      if (!ym) continue
+      if (t.category_group !== 'contract_revenue') continue
+      if (!t.date) continue
+      const ym = t.date.slice(0, 7)
       realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (t.amount || 0))
     }
 
     return monthKeys.map((ym) => ({
-      month: shortMonthLabel(ym),
       yearMonth: ym,
+      label: formatMonthLabel(ym),
       realizado: ym <= currentYearMonth ? realizedByMonth.get(ym) || 0 : 0,
-      previsto: ym >= currentYearMonth ? monthlyProjected : 0,
+      previsto: ym >= currentYearMonth ? getProjectedForMonthKey(ym) : 0,
     }))
   }, [users, transactions, activeContracts])
 
-  const fmt = (v: number) =>
-    new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-      maximumFractionDigits: 0,
-    }).format(v)
-
   const handleBarClick = (payload: any, series: 'realizado' | 'previsto') => {
-    if (!payload) return
-    const ym = payload.yearMonth
-    if (ym && onMonthSelect) {
-      onMonthSelect(ym)
+    const ym = payload?.yearMonth
+    if (!ym) return
+
+    // Notify parent for cross-filtering
+    if (onMonthSelect) {
+      onMonthSelect(selectedMonth === ym ? null : ym)
     }
-    setModal({
-      monthLabel: payload.month,
-      seriesLabel: series === 'realizado' ? 'Realizado' : 'Previsto',
+
+    // Open drilldown modal
+    setDrilldown({
       yearMonth: ym,
       isForecast: series === 'previsto',
     })
   }
 
-  const modalTransactions: ModalTransaction[] | undefined = modal
-    ? transactions
-        .filter((t) => t.type === 'entrada' && toYearMonth(t.date) === modal.yearMonth)
-        .map((t) => ({
-          id: t.id,
-          description: t.description,
-          category: t.category,
-          type: t.type,
-          date: toISODate(t.date),
-          amount: t.amount,
-        }))
-        .sort((a, b) => a.date.localeCompare(b.date))
-    : undefined
+  // Build items for drilldown modal
+  const drilldownTransactions = drilldown
+    ? transactions.filter((t) => {
+        if (t.is_active === false) return false
+        if (t.type !== 'entrada') return false
+        if (t.category_group !== 'contract_revenue') return false
+        return t.date?.slice(0, 7) === drilldown.yearMonth
+      })
+    : []
 
-  const modalForecastItems: ModalForecastItem[] | undefined = modal
-    ? activeContracts.map((u) => ({
-        id: u.id,
-        name: u.name,
-        contract_value: u.contract_value || 0,
-        contract_billing_day: u.contract_billing_day || 5,
-      }))
-    : undefined
+  const drilldownData = drilldown?.isForecast
+    ? activeContracts
+        .filter((u) => {
+          if (!drilldown?.yearMonth) return true
+          const parts = drilldown.yearMonth.split('-')
+          const monthNum = parseInt(parts[1], 10) || 1
+          const period = u.billing_period || 'mensal'
+          if (period === 'mensal') return true
+
+          let startMonth = 1
+          if (u.contract_start_date && u.contract_start_date.length >= 7) {
+            const parsed = parseInt(u.contract_start_date.substring(5, 7), 10)
+            if (!isNaN(parsed) && parsed >= 1 && parsed <= 12) {
+              startMonth = parsed
+            }
+          }
+
+          if (period === 'trimestral') {
+            return (monthNum - startMonth + 12) % 3 === 0
+          }
+          if (period === 'anual') {
+            return monthNum === startMonth
+          }
+          return true
+        })
+        .map((u) => ({
+          id: u.id,
+          name: `${u.name} (${u.billing_period || 'mensal'})`,
+          amount: u.contract_value || 0,
+          paid: false,
+        }))
+    : []
+
+  const drilldownTotal = drilldown?.isForecast
+    ? drilldownData.reduce((s, i) => s + i.amount, 0)
+    : drilldownTransactions.reduce((s, t) => s + (t.amount || 0), 0)
 
   return (
     <>
-      <Card className="shadow-sm border border-slate-200">
-        <CardHeader>
-          <CardTitle>Receita: Realizado vs Previsão</CardTitle>
-          <CardDescription>
-            Receita histórica realizada + projeção mensal baseada em contratos ativos. Clique nas
-            barras para detalhes.
-          </CardDescription>
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-semibold text-slate-800">
+            Receita Realizada vs. Prevista
+          </CardTitle>
+          <p className="text-xs text-slate-500">
+            Histórico real e projeção dos próximos 6 meses com base nos contratos ativos e sua
+            periodicidade (clique na barra para detalhes)
+          </p>
         </CardHeader>
         <CardContent>
-          <ChartContainer config={chartConfig} className="h-[300px] w-full">
-            <BarChart data={data}>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
-              <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={10} />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                tickMargin={10}
-                tickFormatter={(v) => fmt(v)}
-              />
-              <ChartTooltip content={<ChartTooltipContent />} formatter={(v: number) => fmt(v)} />
-              <Legend />
-              <Bar
-                dataKey="realizado"
-                fill="var(--color-realizado)"
-                radius={[6, 6, 0, 0]}
-                onClick={(data: any) => handleBarClick(data?.payload ?? data, 'realizado')}
-                style={{ cursor: 'pointer' }}
-              >
-                {data.map((entry) => (
-                  <Cell
-                    key={entry.yearMonth}
-                    fill="var(--color-realizado)"
-                    stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
-                    strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
-                  />
-                ))}
-              </Bar>
-              <Bar
-                dataKey="previsto"
-                fill="var(--color-previsto)"
-                radius={[6, 6, 0, 0]}
-                onClick={(data: any) => handleBarClick(data?.payload ?? data, 'previsto')}
-                style={{ cursor: 'pointer' }}
-              >
-                {data.map((entry) => (
-                  <Cell
-                    key={entry.yearMonth}
-                    fill="var(--color-previsto)"
-                    stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
-                    strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
-                  />
-                ))}
-              </Bar>
-            </BarChart>
+          <ChartContainer config={chartConfig} className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  fontSize={11}
+                  tickFormatter={(v) => `${v / 1000}k`}
+                />
+                <ChartTooltip
+                  content={<ChartTooltipContent formatter={(val) => formatCurrency(Number(val))} />}
+                />
+                <Bar
+                  dataKey="realizado"
+                  fill="var(--color-realizado)"
+                  radius={[4, 4, 0, 0]}
+                  cursor="pointer"
+                  onClick={(data: any) => handleBarClick(data?.payload ?? data, 'realizado')}
+                >
+                  {data.map((entry) => (
+                    <Cell
+                      key={`real-${entry.yearMonth}`}
+                      fill="var(--color-realizado)"
+                      stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
+                      strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
+                    />
+                  ))}
+                </Bar>
+                <Bar
+                  dataKey="previsto"
+                  fill="var(--color-previsto)"
+                  radius={[4, 4, 0, 0]}
+                  cursor="pointer"
+                  onClick={(data: any) => handleBarClick(data?.payload ?? data, 'previsto')}
+                >
+                  {data.map((entry) => (
+                    <Cell
+                      key={`prev-${entry.yearMonth}`}
+                      fill="var(--color-previsto)"
+                      fillOpacity={0.7}
+                      stroke={entry.yearMonth === selectedMonth ? 'hsl(var(--primary))' : 'none'}
+                      strokeWidth={entry.yearMonth === selectedMonth ? 3 : 0}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
           </ChartContainer>
+
+          <div className="flex items-center justify-center gap-6 mt-3 text-xs text-slate-500">
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 rounded-sm bg-[hsl(var(--chart-1))]" />
+              <span>Realizado</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-3 h-3 rounded-sm bg-[hsl(var(--chart-2))] opacity-70" />
+              <span>Previsto (contratos ativos)</span>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
       <ChartDetailModal
-        open={!!modal}
-        onOpenChange={(v) => !v && setModal(null)}
-        monthLabel={modal?.monthLabel ?? ''}
-        seriesLabel={modal?.seriesLabel ?? ''}
-        transactions={modal?.isForecast ? undefined : modalTransactions}
-        forecastItems={modal?.isForecast ? modalForecastItems : undefined}
-        isForecast={modal?.isForecast}
+        open={drilldown !== null}
+        onOpenChange={(open) => !open && setDrilldown(null)}
+        title={
+          drilldown?.isForecast
+            ? `Receita Prevista — ${drilldown ? formatMonthLabel(drilldown.yearMonth) : ''}`
+            : `Receita Realizada — ${drilldown ? formatMonthLabel(drilldown.yearMonth) : ''}`
+        }
+        totalAmount={drilldownTotal}
+        transactions={drilldownTransactions}
+        items={drilldownData}
       />
     </>
   )

@@ -92,7 +92,8 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         monthly_fee: Number(form.value),
         billing_period: form.billing_period,
         status: form.status as 'ativo' | 'inativo' | 'suspenso',
-      }      if (editContract) {
+      }
+      if (editContract) {
         await updateContract(editContract.id, data)
         toast.success('Contrato atualizado')
       } else {
@@ -210,9 +211,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   <Label className="text-xs">Periodicidade</Label>
                   <Select
                     value={form.billing_period}
-                    onValueChange={(v: BillingPeriod) =>
-                      setForm({ ...form, billing_period: v })
-                    }
+                    onValueChange={(v: BillingPeriod) => setForm({ ...form, billing_period: v })}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -227,10 +226,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
               </div>
               <div>
                 <Label className="text-xs">Status</Label>
-                <Select
-                  value={form.status}
-                  onValueChange={(v) => setForm({ ...form, status: v })}
-                >
+                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -239,7 +235,8 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                     <SelectItem value="inativo">Inativo</SelectItem>
                     <SelectItem value="suspenso">Suspenso</SelectItem>
                   </SelectContent>
-                </Select>              </div>
+                </Select>{' '}
+              </div>
               <div className="flex gap-2">
                 <Button type="submit" className="flex-1 bg-teal-600 hover:bg-teal-700">
                   Salvar

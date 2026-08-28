@@ -32,6 +32,7 @@ export interface ModalForecastItem {
   name: string
   contract_value: number
   contract_billing_day: number
+  billing_period?: string
 }
 
 interface Props {
@@ -59,7 +60,13 @@ export function ChartDetailModal({
   const displayTransactions = transactions ? deduplicateTransactions(transactions) : []
 
   const total = isForecast
-    ? (forecastItems?.reduce((s, i) => s + (i.contract_value || 0), 0) ?? 0)
+    ? (forecastItems?.reduce((s, i) => {
+        const val = i.contract_value || 0
+        const period = i.billing_period || 'mensal'
+        if (period === 'anual') return s + val / 12
+        if (period === 'trimestral') return s + val / 3
+        return s + val
+      }, 0) ?? 0)
     : (displayTransactions.reduce((s, t) => s + t.amount, 0) ?? 0)
 
   const isEmpty = isForecast
@@ -94,8 +101,10 @@ export function ChartDetailModal({
                     {isForecast ? (
                       <>
                         <TableHead>Cliente / Contrato</TableHead>
+                        <TableHead>Periodicidade</TableHead>
                         <TableHead>Dia Faturamento</TableHead>
-                        <TableHead className="text-right">Valor Mensal</TableHead>
+                        <TableHead className="text-right">Valor Contrato</TableHead>
+                        <TableHead className="text-right">Mensal Equiv.</TableHead>
                       </>
                     ) : (
                       <>
@@ -110,17 +119,38 @@ export function ChartDetailModal({
                 </TableHeader>
                 <TableBody>
                   {isForecast &&
-                    forecastItems?.map((item) => (
-                      <TableRow key={item.id} className="hover:bg-slate-50/50">
-                        <TableCell className="font-medium text-slate-800">{item.name}</TableCell>
-                        <TableCell className="text-slate-500">
-                          Dia {item.contract_billing_day || 5}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold text-green-700">
-                          {fmt(item.contract_value || 0)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    forecastItems?.map((item) => {
+                      const val = item.contract_value || 0
+                      const period = item.billing_period || 'mensal'
+                      const monthlyEquiv =
+                        period === 'anual' ? val / 12 : period === 'trimestral' ? val / 3 : val
+                      return (
+                        <TableRow key={item.id} className="hover:bg-slate-50/50">
+                          <TableCell className="font-medium text-slate-800">{item.name}</TableCell>
+                          <TableCell>
+                            <Badge
+                              variant="outline"
+                              className={
+                                period === 'anual'
+                                  ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                  : period === 'trimestral'
+                                    ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                    : 'bg-blue-50 text-blue-700 border-blue-200'
+                              }
+                            >
+                              {period.charAt(0).toUpperCase() + period.slice(1)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-slate-500">
+                            Dia {item.contract_billing_day || 5}
+                          </TableCell>
+                          <TableCell className="text-right text-slate-600">{fmt(val)}</TableCell>
+                          <TableCell className="text-right font-semibold text-green-700">
+                            {fmt(monthlyEquiv)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
                   {!isForecast &&
                     displayTransactions.map((t) => (
                       <TableRow key={t.id} className="hover:bg-slate-50/50">
