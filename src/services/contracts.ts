@@ -2,6 +2,7 @@ import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 
 export type ContractStatus = 'ativo' | 'inativo' | 'suspenso' | 'rascunho' | 'encerrado'
+export type BillingPeriod = 'mensal' | 'trimestral' | 'anual'
 
 export interface Contract {
   id: string
@@ -9,6 +10,7 @@ export interface Contract {
   group_id?: string
   title?: string
   monthly_fee?: number
+  billing_period?: BillingPeriod
   clauses?: string
   start_date?: string
   end_date?: string
@@ -19,7 +21,13 @@ export interface Contract {
   created: string
   updated: string
   expand?: {
-    client_id?: { id: string; name: string; tax_id?: string; email?: string }
+    client_id?: {
+      id: string
+      name: string
+      tax_id?: string
+      email?: string
+      billing_period?: BillingPeriod
+    }
     group_id?: { id: string; name: string }
   }
 }
@@ -29,6 +37,7 @@ export interface ContractFormData {
   group_id?: string
   title?: string
   monthly_fee?: number
+  billing_period?: BillingPeriod
   clauses?: string
   start_date?: string
   end_date?: string

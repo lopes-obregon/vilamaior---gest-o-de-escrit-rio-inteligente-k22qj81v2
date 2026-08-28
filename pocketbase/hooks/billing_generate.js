@@ -32,11 +32,45 @@ routerAdd(
         0,
       )
 
+      // Helper to check if a client/contract is due in refMonth based on periodicidade
+      // periodicidade: 'mensal' (every month), 'trimestral' (months 1, 4, 7, 10 or aligned with start date), 'anual' (month 1 or aligned with start date)
+      var isDueInMonth = function (record, month) {
+        var period = record.getString('billing_period') || 'mensal'
+        if (period === 'mensal') return true
+
+        var start = record.getString('contract_start_date') || ''
+        var startMonth = 1
+        if (start && start.length >= 7) {
+          var parsedM = parseInt(start.substring(5, 7), 10)
+          if (!isNaN(parsedM) && parsedM >= 1 && parsedM <= 12) {
+            startMonth = parsedM
+          }
+        }
+
+        if (period === 'trimestral') {
+          // Occurs every 3 months starting from startMonth (or default 1, 4, 7, 10)
+          var diff = (month - startMonth + 12) % 3
+          return diff === 0
+        }
+
+        if (period === 'anual') {
+          // Occurs once a year in startMonth
+          return month === startMonth
+        }
+
+        return true
+      }
+
       var grouped = {}
       var individual = []
 
       for (var i = 0; i < clients.length; i++) {
         var c = clients[i]
+        // Check periodicity for this client
+        if (!isDueInMonth(c, refMonth)) {
+          continue
+        }
+
         var gid = c.getString('grupo_id')
         if (gid) {
           if (!grouped[gid]) grouped[gid] = []
@@ -131,10 +165,18 @@ routerAdd(
         var totalAmount = 0
         for (var m = 0; m < members.length; m++) {
           var amt = members[m].get('contract_value') || 0
+          var periodMem = members[m].getString('billing_period') || 'mensal'
+          var periodDesc =
+            periodMem === 'anual'
+              ? 'Honorários anuais'
+              : periodMem === 'trimestral'
+                ? 'Honorários trimestrais'
+                : 'Honorários mensais'
+
           items.push({
             client_id: members[m].id,
             name: members[m].getString('name') || members[m].getString('email'),
-            description: 'Honorarios mensais',
+            description: periodDesc,
             amount: amt,
           })
           totalAmount += amt
@@ -148,11 +190,19 @@ routerAdd(
       for (var k = 0; k < individual.length; k++) {
         var client = individual[k]
         var amtInd = client.get('contract_value') || 0
+        var periodInd = client.getString('billing_period') || 'mensal'
+        var periodDescInd =
+          periodInd === 'anual'
+            ? 'Honorários anuais'
+            : periodInd === 'trimestral'
+              ? 'Honorários trimestrais'
+              : 'Honorários mensais'
+
         var itemsInd = [
           {
             client_id: client.id,
             name: client.getString('name') || client.getString('email'),
-            description: 'Honorarios mensais',
+            description: periodDescInd,
             amount: amtInd,
           },
         ]

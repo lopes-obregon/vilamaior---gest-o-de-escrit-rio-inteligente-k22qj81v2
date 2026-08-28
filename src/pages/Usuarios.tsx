@@ -186,6 +186,7 @@ export default function Usuarios() {
                     <TableHead>Email</TableHead>
                     <TableHead>Telefone</TableHead>
                     <TableHead>CPF/CNPJ</TableHead>
+                    <TableHead>Contrato</TableHead>
                     <TableHead>Classificação</TableHead>
                     <TableHead>Grupo</TableHead>
                     <TableHead>Descrição</TableHead>
@@ -201,6 +202,23 @@ export default function Usuarios() {
                       </TableCell>
                       <TableCell className="text-slate-500">{u.phone || '-'}</TableCell>
                       <TableCell className="text-slate-500">{u.tax_id || '-'}</TableCell>
+                      <TableCell>
+                        {u.contract_value ? (
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-xs text-slate-800">
+                              {new Intl.NumberFormat('pt-BR', {
+                                style: 'currency',
+                                currency: 'BRL',
+                              }).format(u.contract_value)}
+                            </span>
+                            <span className="text-[10px] text-slate-500 capitalize">
+                              {u.billing_period || 'mensal'}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </TableCell>
                       <TableCell>
                         {u.classification && (
                           <span

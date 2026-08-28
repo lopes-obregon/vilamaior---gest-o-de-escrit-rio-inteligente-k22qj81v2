@@ -58,6 +58,7 @@ import {
   updateContract,
   type Contract,
   type ContractStatus,
+  type BillingPeriod,
 } from '@/services/contracts'
 import { getServices, createService, type ServiceItem } from '@/services/services'
 import {
@@ -95,6 +96,7 @@ export default function ContratoDetalhes() {
   const [title, setTitle] = useState('')
   const [clientId, setClientId] = useState('')
   const [monthlyFee, setMonthlyFee] = useState<number>(0)
+  const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>('mensal')
   const [status, setStatus] = useState<ContractStatus>('rascunho')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -139,6 +141,7 @@ export default function ContratoDetalhes() {
       setTitle(contractData.title || 'Contrato de Prestação de Serviços')
       setClientId(contractData.client_id || '')
       setMonthlyFee(contractData.monthly_fee ?? contractData.value ?? 0)
+      setBillingPeriod((contractData.billing_period as BillingPeriod) || 'mensal')
       setStatus((contractData.status as ContractStatus) || 'rascunho')
       setStartDate(contractData.start_date ? contractData.start_date.slice(0, 10) : '')
       setEndDate(contractData.end_date ? contractData.end_date.slice(0, 10) : '')
@@ -206,6 +209,7 @@ export default function ContratoDetalhes() {
         title,
         client_id: clientId,
         monthly_fee: Number(monthlyFee) || 0,
+        billing_period: billingPeriod,
         value: Number(grandTotal) || 0,
         status,
         start_date: startDate || undefined,
@@ -508,7 +512,7 @@ export default function ContratoDetalhes() {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="c-fee" className="text-xs font-semibold text-slate-700">
-                    Mensalidade Base (R$)
+                    Valor / Honorário Base (R$)
                   </Label>
                   <div className="relative">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
@@ -526,7 +530,29 @@ export default function ContratoDetalhes() {
                     />
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    Honorário ou mensalidade fixa do contrato.
+                    Valor do contrato cobrado conforme a periodicidade.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="c-periodicity" className="text-xs font-semibold text-slate-700">
+                    Periodicidade de Cobrança
+                  </Label>
+                  <Select
+                    value={billingPeriod}
+                    onValueChange={(val: BillingPeriod) => setBillingPeriod(val)}
+                  >
+                    <SelectTrigger id="c-periodicity">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="mensal">Mensal (todo mês)</SelectItem>
+                      <SelectItem value="trimestral">Trimestral (a cada 3 meses)</SelectItem>
+                      <SelectItem value="anual">Anual (1x por ano)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-slate-400">
+                    Define a recorrência da fatura e distribuição da receita.
                   </p>
                 </div>
 
@@ -785,14 +811,14 @@ export default function ContratoDetalhes() {
               </span>
               <CardTitle className="text-2xl font-bold flex items-center justify-between mt-1">
                 <span>{formatCurrency(grandTotal)}</span>
-                <Badge className="bg-teal-500/20 text-teal-300 border border-teal-400/30 text-xs">
-                  Mensal
+                <Badge className="bg-teal-500/20 text-teal-300 border border-teal-400/30 text-xs capitalize">
+                  {billingPeriod}
                 </Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 pt-2 text-xs">
               <div className="flex justify-between py-1 border-b border-blue-800/60 text-slate-200">
-                <span>Mensalidade Base:</span>
+                <span>Valor Base ({billingPeriod}):</span>
                 <span className="font-semibold text-white">
                   {formatCurrency(Number(monthlyFee) || 0)}
                 </span>
@@ -801,9 +827,38 @@ export default function ContratoDetalhes() {
                 <span>Serviços Adicionais ({contractServices.length}):</span>
                 <span className="font-semibold text-white">{formatCurrency(servicesTotal)}</span>
               </div>
+              <div className="flex justify-between py-1 border-b border-blue-800/60 text-slate-200">
+                <span>Total por Cobrança ({billingPeriod}):</span>
+                <span className="font-semibold text-white">{formatCurrency(grandTotal)}</span>
+              </div>
+              {billingPeriod === 'anual' && (
+                <div className="flex justify-between py-1 border-b border-blue-800/60 text-teal-200">
+                  <span>Equivalente Mensal (÷ 12):</span>
+                  <span className="font-semibold">{formatCurrency(grandTotal / 12)} / mês</span>
+                </div>
+              )}
+              {billingPeriod === 'trimestral' && (
+                <div className="flex justify-between py-1 border-b border-blue-800/60 text-teal-200">
+                  <span>Equivalente Mensal (÷ 3):</span>
+                  <span className="font-semibold">{formatCurrency(grandTotal / 3)} / mês</span>
+                </div>
+              )}
+              {billingPeriod === 'mensal' && (
+                <div className="flex justify-between py-1 border-b border-blue-800/60 text-teal-200">
+                  <span>Total Anual Estimado (x 12):</span>
+                  <span className="font-semibold">{formatCurrency(grandTotal * 12)} / ano</span>
+                </div>
+              )}
               <div className="flex justify-between pt-2 text-sm font-bold text-teal-300">
-                <span>Valor Final do Contrato:</span>
-                <span>{formatCurrency(grandTotal)} / mês</span>
+                <span>Valor Final da Cobrança:</span>
+                <span>
+                  {formatCurrency(grandTotal)} /{' '}
+                  {billingPeriod === 'anual'
+                    ? 'ano'
+                    : billingPeriod === 'trimestral'
+                      ? 'trimestre'
+                      : 'mês'}
+                </span>
               </div>
             </CardContent>
           </Card>

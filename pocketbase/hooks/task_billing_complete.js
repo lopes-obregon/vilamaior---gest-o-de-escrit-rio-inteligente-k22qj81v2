@@ -155,21 +155,37 @@ routerAdd(
         for (var m = 0; m < groupMembers.length; m++) {
           var mem = groupMembers[m]
           var memAmt = mem.get('contract_value') || 0
+          var periodMem = mem.getString('billing_period') || 'mensal'
+          var periodDesc =
+            periodMem === 'anual'
+              ? 'Honorários anuais'
+              : periodMem === 'trimestral'
+                ? 'Honorários trimestrais'
+                : 'Honorários mensais'
+
           items.push({
             client_id: mem.id,
             name: mem.getString('name') || mem.getString('email'),
-            description: 'Honorários mensais',
+            description: periodDesc,
             amount: memAmt,
           })
           amount += memAmt
         }
       } else {
         var clientAmt = client.get('contract_value') || 0
+        var clientPeriod = client.getString('billing_period') || 'mensal'
+        var clientDesc =
+          clientPeriod === 'anual'
+            ? 'Honorários anuais'
+            : clientPeriod === 'trimestral'
+              ? 'Honorários trimestrais'
+              : 'Honorários mensais'
+
         amount = clientAmt
         items.push({
           client_id: client.id,
           name: clientName,
-          description: 'Honorários mensais',
+          description: clientDesc,
           amount: clientAmt,
         })
       }

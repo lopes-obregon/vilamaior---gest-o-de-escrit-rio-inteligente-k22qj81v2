@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-08-28T18:52:04.833Z",
+  "generatedAt": "2026-08-28T19:09:01.158Z",
   "collections": [
     {
       "name": "users",
@@ -126,6 +126,13 @@
           "type": "bool",
           "required": false,
           "system": false
+        },
+        {
+          "name": "billing_period",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["mensal", "trimestral", "anual"]
         }
       ],
       "indexes": [
@@ -1078,6 +1085,13 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "billing_period",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["mensal", "trimestral", "anual"]
         }
       ],
       "indexes": [

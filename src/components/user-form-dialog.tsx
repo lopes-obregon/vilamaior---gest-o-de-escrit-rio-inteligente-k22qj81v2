@@ -43,6 +43,7 @@ export function UserFormDialog({
     tax_id: '',
     description: '',
     contract_value: '',
+    billing_period: 'mensal',
     contract_billing_day: '5',
     contract_status: 'ativo',
     contract_start_date: '',
@@ -67,6 +68,7 @@ export function UserFormDialog({
         tax_id: user.tax_id || '',
         description: user.description || '',
         contract_value: user.contract_value || '',
+        billing_period: user.billing_period || 'mensal',
         contract_billing_day: String(user.contract_billing_day || '5'),
         contract_status: user.contract_status || 'ativo',
         contract_start_date: user.contract_start_date
@@ -88,6 +90,7 @@ export function UserFormDialog({
         tax_id: '',
         description: '',
         contract_value: '',
+        billing_period: 'mensal',
         contract_billing_day: '5',
         contract_status: 'ativo',
         contract_start_date: '',
@@ -112,6 +115,7 @@ export function UserFormDialog({
         tax_id: form.tax_id,
         description: form.description,
         contract_value: form.contract_value ? Number(form.contract_value) : 0,
+        billing_period: form.billing_period,
         contract_billing_day: Number(form.contract_billing_day) || 5,
         contract_status: form.contract_status,
         contract_start_date: form.contract_start_date || null,
@@ -267,6 +271,22 @@ export function UserFormDialog({
                     value={form.contract_value}
                     onChange={(e) => setForm({ ...form, contract_value: e.target.value })}
                   />
+                </div>
+                <div>
+                  <Label>Periodicidade</Label>
+                  <Select
+                    value={form.billing_period}
+                    onValueChange={(v) => setForm({ ...form, billing_period: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="mensal">Mensal</SelectItem>
+                      <SelectItem value="trimestral">Trimestral</SelectItem>
+                      <SelectItem value="anual">Anual</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
               <div>

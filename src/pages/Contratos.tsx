@@ -46,6 +46,7 @@ import {
   deleteContract,
   type Contract,
   type ContractStatus,
+  type BillingPeriod,
 } from '@/services/contracts'
 import { getUsers } from '@/services/users'
 import { useRealtime } from '@/hooks/use-realtime'
@@ -65,6 +66,7 @@ export default function Contratos() {
   const [newTitle, setNewTitle] = useState('Contrato de Prestação de Serviços')
   const [newClientId, setNewClientId] = useState('')
   const [newMonthlyFee, setNewMonthlyFee] = useState<number>(0)
+  const [newBillingPeriod, setNewBillingPeriod] = useState<BillingPeriod>('mensal')
   const [newStatus, setNewStatus] = useState<ContractStatus>('rascunho')
   const [newStartDate, setNewStartDate] = useState(new Date().toISOString().slice(0, 10))
 
@@ -114,9 +116,16 @@ export default function Contratos() {
     const total = contracts.length
     const active = contracts.filter((c) => c.status === 'ativo').length
     const draft = contracts.filter((c) => (c.status || 'rascunho') === 'rascunho').length
+    // Calculate monthly equivalent considering periodicity
     const monthlyTotal = contracts
       .filter((c) => c.status === 'ativo')
-      .reduce((sum, c) => sum + (c.monthly_fee ?? c.value ?? 0), 0)
+      .reduce((sum, c) => {
+        const val = c.monthly_fee ?? c.value ?? 0
+        const period = c.billing_period || 'mensal'
+        if (period === 'anual') return sum + val / 12
+        if (period === 'trimestral') return sum + val / 3
+        return sum + val
+      }, 0)
 
     return { total, active, draft, monthlyTotal }
   }, [contracts])
@@ -126,6 +135,7 @@ export default function Contratos() {
     setNewClientId(clients[0]?.id || '')
     const firstClient = clients[0]
     setNewMonthlyFee(firstClient?.contract_value || 0)
+    setNewBillingPeriod((firstClient?.billing_period as BillingPeriod) || 'mensal')
     setNewStatus('rascunho')
     setNewStartDate(new Date().toISOString().slice(0, 10))
     setIsCreateOpen(true)
@@ -134,8 +144,9 @@ export default function Contratos() {
   const handleClientChange = (clientId: string) => {
     setNewClientId(clientId)
     const selected = clients.find((c) => c.id === clientId)
-    if (selected && selected.contract_value) {
-      setNewMonthlyFee(selected.contract_value)
+    if (selected) {
+      if (selected.contract_value) setNewMonthlyFee(selected.contract_value)
+      if (selected.billing_period) setNewBillingPeriod(selected.billing_period as BillingPeriod)
     }
   }
 
@@ -152,6 +163,7 @@ export default function Contratos() {
         title: newTitle || 'Contrato de Prestação de Serviços',
         client_id: newClientId,
         monthly_fee: Number(newMonthlyFee) || 0,
+        billing_period: newBillingPeriod,
         value: Number(newMonthlyFee) || 0,
         status: newStatus,
         start_date: newStartDate,
@@ -188,6 +200,38 @@ export default function Contratos() {
       style: 'currency',
       currency: 'BRL',
     }).format(val || 0)
+
+  const getPeriodBadge = (period?: string) => {
+    const p = period || 'mensal'
+    if (p === 'anual') {
+      return (
+        <Badge
+          variant="outline"
+          className="bg-purple-50 text-purple-700 border-purple-200 text-[10px] font-semibold"
+        >
+          Anual
+        </Badge>
+      )
+    }
+    if (p === 'trimestral') {
+      return (
+        <Badge
+          variant="outline"
+          className="bg-sky-50 text-sky-700 border-sky-200 text-[10px] font-semibold"
+        >
+          Trimestral
+        </Badge>
+      )
+    }
+    return (
+      <Badge
+        variant="outline"
+        className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-semibold"
+      >
+        Mensal
+      </Badge>
+    )
+  }
 
   const getStatusBadge = (status: ContractStatus | string) => {
     switch (status) {
@@ -307,7 +351,7 @@ export default function Contratos() {
           <CardContent className="p-4 flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Receita Mensal Ativa
+                Receita Mensal Equiv.
               </p>
               <h3 className="text-xl font-bold text-slate-900 mt-1">
                 {formatCurrency(metrics.monthlyTotal)}
@@ -316,7 +360,7 @@ export default function Contratos() {
             <div className="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-700">
               <TrendingUp className="w-5 h-5" />
             </div>
-          </CardContent>
+          </CardContent>{' '}
         </Card>
       </div>
 
@@ -410,10 +454,11 @@ export default function Contratos() {
                 <CardHeader className="p-5 pb-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
                           Contrato
                         </span>
+                        {getPeriodBadge(contract.billing_period)}
                         {getStatusBadge(contract.status || 'rascunho')}
                       </div>
                       <CardTitle className="text-base font-bold text-slate-900 group-hover:text-blue-700 transition-colors line-clamp-1 mt-1">
@@ -432,10 +477,22 @@ export default function Contratos() {
                 <CardContent className="p-5 pt-2 pb-4 space-y-3 flex-1">
                   <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs">
                     <div>
-                      <span className="text-slate-500 block">Mensalidade</span>
+                      <span className="text-slate-500 block">
+                        Valor ({contract.billing_period || 'mensal'})
+                      </span>
                       <span className="font-bold text-slate-900 text-sm">
                         {formatCurrency(monthlyValue)}
                       </span>
+                      {contract.billing_period === 'anual' && (
+                        <span className="text-[10px] text-purple-700 font-medium block">
+                          ~{formatCurrency(monthlyValue / 12)}/mês
+                        </span>
+                      )}
+                      {contract.billing_period === 'trimestral' && (
+                        <span className="text-[10px] text-sky-700 font-medium block">
+                          ~{formatCurrency(monthlyValue / 3)}/mês
+                        </span>
+                      )}
                     </div>
                     <div>
                       <span className="text-slate-500 block">Data Início</span>
@@ -528,7 +585,7 @@ export default function Contratos() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="fee" className="text-xs font-semibold text-slate-700">
-                  Mensalidade (R$)
+                  Valor Base (R$)
                 </Label>
                 <Input
                   id="fee"
@@ -542,24 +599,40 @@ export default function Contratos() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="status" className="text-xs font-semibold text-slate-700">
-                  Status
+                <Label htmlFor="periodicity" className="text-xs font-semibold text-slate-700">
+                  Periodicidade
                 </Label>
                 <Select
-                  value={newStatus}
-                  onValueChange={(val: ContractStatus) => setNewStatus(val)}
+                  value={newBillingPeriod}
+                  onValueChange={(val: BillingPeriod) => setNewBillingPeriod(val)}
                 >
-                  <SelectTrigger id="status">
+                  <SelectTrigger id="periodicity">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="rascunho">Rascunho</SelectItem>
-                    <SelectItem value="ativo">Ativo</SelectItem>
-                    <SelectItem value="suspenso">Suspenso</SelectItem>
-                    <SelectItem value="encerrado">Encerrado</SelectItem>
+                    <SelectItem value="mensal">Mensal</SelectItem>
+                    <SelectItem value="trimestral">Trimestral</SelectItem>
+                    <SelectItem value="anual">Anual</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="status" className="text-xs font-semibold text-slate-700">
+                Status
+              </Label>
+              <Select value={newStatus} onValueChange={(val: ContractStatus) => setNewStatus(val)}>
+                <SelectTrigger id="status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="rascunho">Rascunho</SelectItem>
+                  <SelectItem value="ativo">Ativo</SelectItem>
+                  <SelectItem value="suspenso">Suspenso</SelectItem>
+                  <SelectItem value="encerrado">Encerrado</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">

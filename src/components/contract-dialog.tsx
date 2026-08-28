@@ -16,6 +16,7 @@ import {
   createContract,
   updateContract,
   type Contract,
+  type BillingPeriod,
 } from '@/services/contracts'
 import { useRealtime } from '@/hooks/use-realtime'
 import { toast } from 'sonner'
@@ -36,6 +37,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     start_date: '',
     end_date: '',
     value: 0,
+    billing_period: 'mensal' as BillingPeriod,
     status: 'ativo',
   })
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -61,6 +63,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       start_date: new Date().toISOString().slice(0, 10),
       end_date: '',
       value: client?.contract_value || 0,
+      billing_period: (client?.billing_period as BillingPeriod) || 'mensal',
       status: 'ativo',
     })
     setShowForm(true)
@@ -71,7 +74,8 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     setForm({
       start_date: c.start_date ? c.start_date.slice(0, 10) : '',
       end_date: c.end_date ? c.end_date.slice(0, 10) : '',
-      value: c.value || 0,
+      value: c.monthly_fee ?? c.value ?? 0,
+      billing_period: (c.billing_period as BillingPeriod) || 'mensal',
       status: c.status || 'ativo',
     })
     setShowForm(true)
@@ -85,10 +89,10 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         start_date: form.start_date,
         end_date: form.end_date,
         value: Number(form.value),
-        is_global: false,
+        monthly_fee: Number(form.value),
+        billing_period: form.billing_period,
         status: form.status as 'ativo' | 'inativo' | 'suspenso',
-      }
-      if (editContract) {
+      }      if (editContract) {
         await updateContract(editContract.id, data)
         toast.success('Contrato atualizado')
       } else {
@@ -146,7 +150,10 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   </div>
                   <div className="flex gap-4 text-sm">
                     <span className="text-slate-500">
-                      Valor: <strong className="text-green-700">{fmt(c.value || 0)}</strong>
+                      Valor:{' '}
+                      <strong className="text-green-700">
+                        {fmt(c.monthly_fee ?? c.value ?? 0)} / {c.billing_period || 'mensal'}
+                      </strong>
                     </span>
                     <Badge
                       className={
@@ -190,32 +197,49 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label>Valor (R$)</Label>
+                  <Label className="text-xs">Valor Base (R$)</Label>
                   <Input
                     type="number"
                     step="0.01"
-                    required
                     value={form.value || ''}
                     onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
+                    placeholder="0,00"
                   />
                 </div>
                 <div>
-                  <Label>Status</Label>
+                  <Label className="text-xs">Periodicidade</Label>
                   <Select
-                    value={form.status}
-                    onValueChange={(v) => setForm({ ...form, status: v })}
+                    value={form.billing_period}
+                    onValueChange={(v: BillingPeriod) =>
+                      setForm({ ...form, billing_period: v })
+                    }
                   >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ativo">Ativo</SelectItem>
-                      <SelectItem value="inativo">Inativo</SelectItem>
-                      <SelectItem value="suspenso">Suspenso</SelectItem>
+                      <SelectItem value="mensal">Mensal</SelectItem>
+                      <SelectItem value="trimestral">Trimestral</SelectItem>
+                      <SelectItem value="anual">Anual</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
+              <div>
+                <Label className="text-xs">Status</Label>
+                <Select
+                  value={form.status}
+                  onValueChange={(v) => setForm({ ...form, status: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ativo">Ativo</SelectItem>
+                    <SelectItem value="inativo">Inativo</SelectItem>
+                    <SelectItem value="suspenso">Suspenso</SelectItem>
+                  </SelectContent>
+                </Select>              </div>
               <div className="flex gap-2">
                 <Button type="submit" className="flex-1 bg-teal-600 hover:bg-teal-700">
                   Salvar
