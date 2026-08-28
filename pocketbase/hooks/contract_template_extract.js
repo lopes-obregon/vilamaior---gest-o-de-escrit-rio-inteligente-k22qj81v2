@@ -29,7 +29,21 @@ routerAdd(
       return e.badRequestError('Arquivo muito grande. Limite de 15MB.')
     }
 
-    const bytes = f.bytes
+    let bytes
+    const reader = f.reader.open()
+    try {
+      bytes = new Uint8Array(f.size)
+      let total = 0
+      while (total < f.size) {
+        const n = reader.read(bytes.subarray(total))
+        if (n <= 0) break
+        total += n
+      }
+      if (total < f.size) bytes = bytes.subarray(0, total)
+    } finally {
+      reader.close()
+    }
+
     if (!bytes || bytes.length === 0) {
       return e.badRequestError('Não foi possível ler o arquivo.')
     }
