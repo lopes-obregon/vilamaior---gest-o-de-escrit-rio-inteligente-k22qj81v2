@@ -3,6 +3,7 @@ import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 
 export type ContractStatus = 'ativo' | 'inativo' | 'suspenso' | 'rascunho' | 'encerrado'
 export type BillingPeriod = 'mensal' | 'trimestral' | 'anual'
+export type ContractorType = 'office' | 'user' | 'custom'
 
 export interface Contract {
   id: string
@@ -18,6 +19,10 @@ export interface Contract {
   is_global?: boolean
   status: ContractStatus
   parent_contract_id?: string
+  contractor_type?: ContractorType
+  contractor_name?: string
+  contractor_doc_type?: 'CNPJ' | 'CPF'
+  contractor_tax_id?: string
   created: string
   updated: string
   expand?: {
@@ -44,6 +49,10 @@ export interface ContractFormData {
   value?: number
   is_global?: boolean
   status: ContractStatus
+  contractor_type?: ContractorType
+  contractor_name?: string
+  contractor_doc_type?: 'CNPJ' | 'CPF'
+  contractor_tax_id?: string
 }
 
 export const getContracts = () =>

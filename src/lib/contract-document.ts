@@ -1,3 +1,15 @@
+export interface ContractorInfo {
+  name: string
+  docType?: 'CNPJ' | 'CPF' | string
+  taxId?: string
+  email?: string
+  phone?: string
+  address?: string
+  cityState?: string
+  representativeName?: string
+  representativeRole?: string
+}
+
 export interface ContractDocumentData {
   title: string
   clientName: string
@@ -18,6 +30,8 @@ export interface ContractDocumentData {
   servicesTotal: number
   grandTotal: number
   templateContent?: string
+  // Identificação da Contratada (Escritório ou Usuário que monta)
+  contractor?: ContractorInfo
 }
 
 function formatBRL(val: number): string {
@@ -588,8 +602,14 @@ export function generateContractPrintHtml(data: ContractDocumentData): string {
       <div class="signatures-grid">
         <div class="signature-block">
           <div class="signature-line"></div>
-          <div class="signature-name">CONTRATADA</div>
-          <div class="signature-role">Escritório Contábil & Financeiro</div>
+          <div class="signature-name">${escapeHtml(data.contractor?.name || 'Escritório Contábil & Financeiro')}</div>
+          <div class="signature-role">
+            CONTRATADA${
+              data.contractor?.taxId
+                ? ` • ${escapeHtml(data.contractor.docType || 'DOC')}: ${escapeHtml(data.contractor.taxId)}`
+                : ''
+            }
+          </div>
         </div>
         <div class="signature-block">
           <div class="signature-line"></div>

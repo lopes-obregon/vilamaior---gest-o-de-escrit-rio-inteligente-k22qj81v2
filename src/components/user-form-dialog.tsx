@@ -252,6 +252,21 @@ export function UserFormDialog({
               </SelectContent>
             </Select>
           </div>
+
+          {(form.role === 'admin' || form.role === 'employee') && (
+            <div>
+              <Label>CPF / CNPJ do Usuário</Label>
+              <Input
+                value={form.tax_id}
+                placeholder="000.000.000-00 ou 00.000.000/0001-00"
+                onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Usado para identificação nos contratos quando você optar por assinar como usuário.
+              </p>
+            </div>
+          )}
+
           {form.role === 'client' && (
             <>
               <div className="grid grid-cols-2 gap-4">

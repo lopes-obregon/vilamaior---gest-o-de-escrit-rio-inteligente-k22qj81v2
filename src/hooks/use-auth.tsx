@@ -7,6 +7,8 @@ export interface User {
   name: string
   role: 'admin' | 'employee' | 'client'
   avatar?: string
+  tax_id?: string
+  phone?: string
 }
 
 interface AuthContextType {

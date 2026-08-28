@@ -23,9 +23,11 @@ import {
   FileCode,
   FileCheck,
   Building,
+  Building2,
   Printer,
   Download,
   Eye,
+  Settings2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -62,6 +64,7 @@ import {
   type Contract,
   type ContractStatus,
   type BillingPeriod,
+  type ContractorType,
 } from '@/services/contracts'
 import { getServices, createService, type ServiceItem } from '@/services/services'
 import {
@@ -80,17 +83,26 @@ import {
 } from '@/services/contract-templates'
 import { getUsers } from '@/services/users'
 import { useRealtime } from '@/hooks/use-realtime'
+import { useAuth } from '@/hooks/use-auth'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { ContractPrintDialog } from '@/components/contract-print-dialog'
+import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import {
   type ContractDocumentData,
+  type ContractorInfo,
   printContractDocument,
   downloadContractDocument,
 } from '@/lib/contract-document'
+import {
+  getOfficeSettings,
+  type OfficeSettings,
+  DEFAULT_OFFICE_SETTINGS,
+} from '@/services/office-settings'
 
 export default function ContratoDetalhes() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { user: currentUser } = useAuth()
 
   // Base state
   const [contract, setContract] = useState<Contract | null>(null)
@@ -98,6 +110,7 @@ export default function ContratoDetalhes() {
   const [allServices, setAllServices] = useState<ServiceItem[]>([])
   const [contractServices, setContractServices] = useState<ContractServiceItem[]>([])
   const [contractTemplates, setContractTemplates] = useState<ContractTemplateItem[]>([])
+  const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -110,6 +123,12 @@ export default function ContratoDetalhes() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [clauses, setClauses] = useState('')
+
+  // Identification (Contratada)
+  const [contractorType, setContractorType] = useState<ContractorType>('office')
+  const [customContractorName, setCustomContractorName] = useState('')
+  const [customContractorDocType, setCustomContractorDocType] = useState<'CNPJ' | 'CPF'>('CNPJ')
+  const [customContractorTaxId, setCustomContractorTaxId] = useState('')
 
   // Template / AI extraction state
   const [templateContent, setTemplateContent] = useState('')
@@ -135,21 +154,24 @@ export default function ContratoDetalhes() {
 
   // Print & Document modal state
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
+  const [isOfficeModalOpen, setIsOfficeModalOpen] = useState(false)
 
   const loadAll = useCallback(async () => {
     if (!id) return
     try {
       setLoading(true)
-      const [contractData, usersList, servicesList, cServicesList, cTemplatesList] =
+      const [contractData, usersList, servicesList, cServicesList, cTemplatesList, officeData] =
         await Promise.all([
           getContractById(id),
           getUsers({ sort: 'name' }),
           getServices(),
           getContractServices(id),
           getContractTemplates(id),
+          getOfficeSettings(),
         ])
 
       setContract(contractData)
+      setOfficeSettings(officeData)
       setTitle(contractData.title || 'Contrato de Prestação de Serviços')
       setClientId(contractData.client_id || '')
       setMonthlyFee(contractData.monthly_fee ?? contractData.value ?? 0)
@@ -158,6 +180,11 @@ export default function ContratoDetalhes() {
       setStartDate(contractData.start_date ? contractData.start_date.slice(0, 10) : '')
       setEndDate(contractData.end_date ? contractData.end_date.slice(0, 10) : '')
       setClauses(contractData.clauses || '')
+
+      setContractorType(contractData.contractor_type || 'office')
+      setCustomContractorName(contractData.contractor_name || '')
+      setCustomContractorDocType(contractData.contractor_doc_type || 'CNPJ')
+      setCustomContractorTaxId(contractData.contractor_tax_id || '')
 
       setClients(usersList.filter((u) => u.role === 'client' || !u.role))
       setAllServices(servicesList)
@@ -189,6 +216,7 @@ export default function ContratoDetalhes() {
   useRealtime('contract_services', loadAll)
   useRealtime('contract_templates', loadAll)
   useRealtime('services', loadAll)
+  useRealtime('office_settings', loadAll)
 
   // Calculations
   const servicesTotal = useMemo(() => {
@@ -211,6 +239,52 @@ export default function ContratoDetalhes() {
       style: 'currency',
       currency: 'BRL',
     }).format(val || 0)
+
+  // Calculate resolved contractor info based on contractorType choice
+  const resolvedContractor: ContractorInfo = useMemo(() => {
+    if (contractorType === 'user') {
+      const userTax = currentUser?.tax_id || ''
+      const docType = userTax.length === 18 ? 'CNPJ' : 'CPF'
+      return {
+        name: currentUser?.name || 'Usuário Responsável',
+        docType,
+        taxId: userTax,
+        email: currentUser?.email,
+        phone: currentUser?.phone,
+      }
+    }
+
+    if (contractorType === 'custom') {
+      return {
+        name:
+          customContractorName.trim() ||
+          officeSettings?.office_name ||
+          DEFAULT_OFFICE_SETTINGS.office_name,
+        docType: customContractorDocType,
+        taxId: customContractorTaxId.trim(),
+      }
+    }
+
+    // Default: 'office'
+    return {
+      name: officeSettings?.office_name || DEFAULT_OFFICE_SETTINGS.office_name,
+      docType: officeSettings?.doc_type || DEFAULT_OFFICE_SETTINGS.doc_type,
+      taxId: officeSettings?.tax_id || '',
+      email: officeSettings?.email,
+      phone: officeSettings?.phone,
+      address: officeSettings?.address,
+      cityState: officeSettings?.city_state,
+      representativeName: officeSettings?.representative_name,
+      representativeRole: officeSettings?.representative_role,
+    }
+  }, [
+    contractorType,
+    currentUser,
+    customContractorName,
+    customContractorDocType,
+    customContractorTaxId,
+    officeSettings,
+  ])
 
   // Document data object prepared for printing and export
   const documentData: ContractDocumentData = useMemo(() => {
@@ -249,6 +323,7 @@ export default function ContratoDetalhes() {
       servicesTotal,
       grandTotal,
       templateContent,
+      contractor: resolvedContractor,
     }
   }, [
     contract,
@@ -265,6 +340,7 @@ export default function ContratoDetalhes() {
     servicesTotal,
     grandTotal,
     templateContent,
+    resolvedContractor,
   ])
 
   // Direct Print handler
@@ -294,6 +370,10 @@ export default function ContratoDetalhes() {
         start_date: startDate || undefined,
         end_date: endDate || undefined,
         clauses,
+        contractor_type: contractorType,
+        contractor_name: customContractorName,
+        contractor_doc_type: customContractorDocType,
+        contractor_tax_id: customContractorTaxId,
       })
 
       // Save or update template content if present
@@ -727,6 +807,185 @@ export default function ContratoDetalhes() {
             </CardContent>
           </Card>
 
+          {/* Seção Nova: Identificação da CONTRATADA no Contrato */}
+          <Card className="border-slate-200 shadow-sm bg-white">
+            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-700" />
+                  Identificação da Contratada no Documento
+                </CardTitle>
+                <CardDescription className="text-xs text-slate-500">
+                  Escolha livremente quem assina e figura como prestador de serviços neste contrato.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsOfficeModalOpen(true)}
+                className="text-blue-700 border-blue-200 hover:bg-blue-50 text-xs font-medium"
+              >
+                <Settings2 className="w-3.5 h-3.5 mr-1" />
+                Configurar Escritório
+              </Button>
+            </CardHeader>
+            <CardContent className="p-5 space-y-4">
+              {/* Seletor de Opção de Identificação */}
+              <div className="space-y-1.5">
+                <Label htmlFor="c-contractor-type" className="text-xs font-semibold text-slate-700">
+                  Quem é a CONTRATADA neste contrato?
+                </Label>
+                <Select
+                  value={contractorType}
+                  onValueChange={(val: ContractorType) => setContractorType(val)}
+                >
+                  <SelectTrigger id="c-contractor-type" className="bg-white text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="office">
+                      🏢 Dados do Escritório ({officeSettings?.office_name || 'Escritório Contábil'}
+                      )
+                    </SelectItem>
+                    <SelectItem value="user">
+                      👤 Usuário Atual ({currentUser?.name || 'Eu'})
+                    </SelectItem>
+                    <SelectItem value="custom">
+                      ✏️ Personalizado (Digitar nome e documento para este contrato)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Preview e campos de acordo com a seleção */}
+              {contractorType === 'office' && (
+                <div className="p-3.5 bg-blue-50/60 border border-blue-200/80 rounded-lg space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-blue-900 uppercase tracking-wider">
+                      Identificação Configurada do Escritório
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className="bg-white text-blue-700 border-blue-300 text-[10px]"
+                    >
+                      Padrão do Sistema
+                    </Badge>
+                  </div>
+                  <p className="font-bold text-slate-900 text-sm">
+                    {officeSettings?.office_name || 'Escritório Contábil & Financeiro'}
+                  </p>
+                  <p className="text-slate-600 text-xs">
+                    {officeSettings?.doc_type || 'CNPJ'}:{' '}
+                    <strong>
+                      {officeSettings?.tax_id ||
+                        'Não informado (clique em "Configurar Escritório")'}
+                    </strong>
+                  </p>
+                  {officeSettings?.email && (
+                    <p className="text-slate-500 text-[11px]">E-mail: {officeSettings.email}</p>
+                  )}
+                  {officeSettings?.phone && (
+                    <p className="text-slate-500 text-[11px]">Telefone: {officeSettings.phone}</p>
+                  )}
+                </div>
+              )}
+
+              {contractorType === 'user' && (
+                <div className="p-3.5 bg-indigo-50/60 border border-indigo-200/80 rounded-lg space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider">
+                      Identificação do Usuário Logado
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className="bg-white text-indigo-700 border-indigo-300 text-[10px]"
+                    >
+                      Profissional Individual
+                    </Badge>
+                  </div>
+                  <p className="font-bold text-slate-900 text-sm">
+                    {currentUser?.name || 'Usuário Atual'}
+                  </p>
+                  <p className="text-slate-600 text-xs">
+                    {currentUser?.tax_id ? (
+                      <>
+                        CPF/CNPJ: <strong>{currentUser.tax_id}</strong>
+                      </>
+                    ) : (
+                      <span className="text-amber-700 font-medium">
+                        (CPF/CNPJ não cadastrado no seu perfil de usuário)
+                      </span>
+                    )}
+                  </p>
+                  {currentUser?.email && (
+                    <p className="text-slate-500 text-[11px]">E-mail: {currentUser.email}</p>
+                  )}
+                </div>
+              )}
+
+              {contractorType === 'custom' && (
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="custom-name" className="text-xs font-semibold text-slate-700">
+                      Nome / Razão Social da Contratada *
+                    </Label>
+                    <Input
+                      id="custom-name"
+                      value={customContractorName}
+                      onChange={(e) => setCustomContractorName(e.target.value)}
+                      placeholder="Ex: Fulano de Tal Contabilidade ME"
+                      className="bg-white text-xs font-medium"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="space-y-1.5 sm:col-span-1">
+                      <Label
+                        htmlFor="custom-doctype"
+                        className="text-xs font-semibold text-slate-700"
+                      >
+                        Documento
+                      </Label>
+                      <Select
+                        value={customContractorDocType}
+                        onValueChange={(val: 'CNPJ' | 'CPF') => setCustomContractorDocType(val)}
+                      >
+                        <SelectTrigger id="custom-doctype" className="bg-white text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="CNPJ">CNPJ</SelectItem>
+                          <SelectItem value="CPF">CPF</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <Label
+                        htmlFor="custom-taxid"
+                        className="text-xs font-semibold text-slate-700"
+                      >
+                        Número do {customContractorDocType}
+                      </Label>
+                      <Input
+                        id="custom-taxid"
+                        value={customContractorTaxId}
+                        onChange={(e) => setCustomContractorTaxId(e.target.value)}
+                        placeholder={
+                          customContractorDocType === 'CNPJ'
+                            ? '00.000.000/0001-00'
+                            : '000.000.000-00'
+                        }
+                        className="bg-white text-xs font-medium"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Seção 2: Serviços Contratados */}
           <Card className="border-slate-200 shadow-sm bg-white">
             <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
@@ -1126,6 +1385,30 @@ export default function ContratoDetalhes() {
         open={isPrintModalOpen}
         onOpenChange={setIsPrintModalOpen}
         contractData={documentData}
+        officeSettings={officeSettings}
+        currentUser={currentUser}
+        onOfficeSaved={(updated) => setOfficeSettings(updated)}
+        onContractorChange={(c) => {
+          if (c.name === officeSettings?.office_name) {
+            setContractorType('office')
+          } else if (c.name === currentUser?.name) {
+            setContractorType('user')
+          } else {
+            setContractorType('custom')
+            setCustomContractorName(c.name)
+            setCustomContractorDocType((c.docType as any) || 'CNPJ')
+            setCustomContractorTaxId(c.taxId || '')
+          }
+        }}
+      />
+
+      {/* Modal: Configurações do Escritório */}
+      <OfficeSettingsDialog
+        open={isOfficeModalOpen}
+        onOpenChange={setIsOfficeModalOpen}
+        onSaved={(saved) => {
+          setOfficeSettings(saved)
+        }}
       />
 
       {/* Modal: Cadastrar Novo Serviço no Catálogo Inline */}

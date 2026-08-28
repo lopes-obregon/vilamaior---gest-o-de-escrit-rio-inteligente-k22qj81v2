@@ -23,6 +23,8 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { api } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
+import { Building2 } from 'lucide-react'
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -38,6 +40,8 @@ export default function Layout() {
       return false
     }
   })
+
+  const [officeSettingsOpen, setOfficeSettingsOpen] = useState(false)
 
   const toggleCollapsed = () => {
     const next = !collapsed
@@ -162,18 +166,51 @@ export default function Layout() {
         >
           {filteredNav.map(renderNavLink)}
         </nav>
-        {/* Collapse toggle button */}
+        {/* Escritório Settings Button in Sidebar & Collapse Toggle */}
         <div
           className={cn(
             'absolute bottom-0 left-0 right-0 border-t border-blue-800 h-16 flex items-center',
-            collapsed ? 'justify-center' : 'justify-end px-4',
+            collapsed ? 'justify-center p-2' : 'justify-between px-3',
           )}
         >
+          {(user?.role === 'admin' || user?.role === 'employee') && (
+            <>
+              {collapsed ? (
+                <Tooltip delayDuration={200}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setOfficeSettingsOpen(true)}
+                      className="text-slate-300 hover:text-white hover:bg-blue-800 transition-colors"
+                      title="Dados do Escritório"
+                    >
+                      <Building2 size={18} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" className="bg-blue-950 text-white border-blue-800">
+                    Dados do Escritório
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setOfficeSettingsOpen(true)}
+                  className="text-slate-300 hover:text-white hover:bg-blue-800 transition-colors text-xs font-medium px-2 h-8 flex items-center gap-1.5"
+                >
+                  <Building2 size={15} />
+                  <span>Dados Escritório</span>
+                </Button>
+              )}
+            </>
+          )}
+
           <Button
             variant="ghost"
             size="icon"
             onClick={toggleCollapsed}
-            className="text-slate-300 hover:text-white hover:bg-blue-800 transition-colors"
+            className="text-slate-300 hover:text-white hover:bg-blue-800 transition-colors shrink-0"
           >
             {collapsed ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
           </Button>
@@ -217,6 +254,8 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      <OfficeSettingsDialog open={officeSettingsOpen} onOpenChange={setOfficeSettingsOpen} />
     </div>
   )
 }

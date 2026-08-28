@@ -19,6 +19,8 @@ import {
   RefreshCw,
   Trash2,
   Printer,
+  Building2,
+  Settings2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -48,19 +50,32 @@ import {
   type Contract,
   type ContractStatus,
   type BillingPeriod,
+  type ContractorType,
 } from '@/services/contracts'
 import { getUsers } from '@/services/users'
 import { useRealtime } from '@/hooks/use-realtime'
+import { useAuth } from '@/hooks/use-auth'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
-import { printContractDocument } from '@/lib/contract-document'
+import { printContractDocument, type ContractorInfo } from '@/lib/contract-document'
+import {
+  getOfficeSettings,
+  type OfficeSettings,
+  DEFAULT_OFFICE_SETTINGS,
+} from '@/services/office-settings'
+import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 
 export default function Contratos() {
   const navigate = useNavigate()
+  const { user: currentUser } = useAuth()
   const [contracts, setContracts] = useState<Contract[]>([])
   const [clients, setClients] = useState<any[]>([])
+  const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
+
+  // Office settings dialog
+  const [isOfficeModalOpen, setIsOfficeModalOpen] = useState(false)
 
   // Create modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -71,6 +86,12 @@ export default function Contratos() {
   const [newBillingPeriod, setNewBillingPeriod] = useState<BillingPeriod>('mensal')
   const [newStatus, setNewStatus] = useState<ContractStatus>('rascunho')
   const [newStartDate, setNewStartDate] = useState(new Date().toISOString().slice(0, 10))
+  const [newContractorType, setNewContractorType] = useState<ContractorType>('office')
+  const [newCustomContractorName, setNewCustomContractorName] = useState('')
+  const [newCustomContractorDocType, setNewCustomContractorDocType] = useState<'CNPJ' | 'CPF'>(
+    'CNPJ',
+  )
+  const [newCustomContractorTaxId, setNewCustomContractorTaxId] = useState('')
 
   // Delete modal state
   const [contractToDelete, setContractToDelete] = useState<Contract | null>(null)
@@ -79,12 +100,14 @@ export default function Contratos() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true)
-      const [contractsList, usersList] = await Promise.all([
+      const [contractsList, usersList, officeData] = await Promise.all([
         getContracts(),
         getUsers({ sort: 'name' }),
+        getOfficeSettings(),
       ])
       setContracts(contractsList)
       setClients(usersList.filter((u) => u.role === 'client' || !u.role))
+      setOfficeSettings(officeData)
     } catch (err) {
       toast.error('Erro ao carregar contratos: ' + getErrorMessage(err))
     } finally {
@@ -98,6 +121,7 @@ export default function Contratos() {
 
   useRealtime('contracts', loadData)
   useRealtime('users', loadData)
+  useRealtime('office_settings', loadData)
 
   const filteredContracts = useMemo(() => {
     return contracts.filter((c) => {
@@ -140,6 +164,10 @@ export default function Contratos() {
     setNewBillingPeriod((firstClient?.billing_period as BillingPeriod) || 'mensal')
     setNewStatus('rascunho')
     setNewStartDate(new Date().toISOString().slice(0, 10))
+    setNewContractorType('office')
+    setNewCustomContractorName('')
+    setNewCustomContractorDocType('CNPJ')
+    setNewCustomContractorTaxId('')
     setIsCreateOpen(true)
   }
 
@@ -170,6 +198,10 @@ export default function Contratos() {
         status: newStatus,
         start_date: newStartDate,
         is_global: false,
+        contractor_type: newContractorType,
+        contractor_name: newCustomContractorName,
+        contractor_doc_type: newCustomContractorDocType,
+        contractor_tax_id: newCustomContractorTaxId,
       })
 
       toast.success('Contrato criado com sucesso!')
@@ -284,22 +316,33 @@ export default function Contratos() {
             Gerencie contratos de clientes, serviços prestados, mensalidades e minutas com IA.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsOfficeModalOpen(true)}
+            className="border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold"
+            title="Configurar Razão Social, CNPJ/CPF e cabeçalho do escritório"
+          >
+            <Building2 className="w-3.5 h-3.5 mr-1.5 text-blue-700" />
+            Dados do Escritório
+          </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={loadData}
             disabled={loading}
-            className="text-slate-600 hover:text-slate-900"
+            className="text-slate-600 hover:text-slate-900 text-xs"
           >
-            <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             Atualizar
           </Button>
           <Button
             onClick={handleOpenCreate}
-            className="bg-blue-700 hover:bg-blue-800 text-white shadow-sm font-medium"
+            size="sm"
+            className="bg-blue-700 hover:bg-blue-800 text-white shadow-sm font-medium text-xs"
           >
-            <Plus className="w-4 h-4 mr-1.5" />
+            <Plus className="w-3.5 h-3.5 mr-1.5" />
             Novo Contrato
           </Button>
         </div>
@@ -528,6 +571,38 @@ export default function Contratos() {
                       size="sm"
                       onClick={() => {
                         const monthly = contract.monthly_fee ?? contract.value ?? 0
+                        let contractor: ContractorInfo
+                        if (contract.contractor_type === 'user') {
+                          contractor = {
+                            name: currentUser?.name || 'Usuário Responsável',
+                            docType: currentUser?.tax_id?.length === 18 ? 'CNPJ' : 'CPF',
+                            taxId: currentUser?.tax_id || '',
+                            email: currentUser?.email,
+                          }
+                        } else if (contract.contractor_type === 'custom') {
+                          contractor = {
+                            name:
+                              contract.contractor_name ||
+                              officeSettings?.office_name ||
+                              DEFAULT_OFFICE_SETTINGS.office_name,
+                            docType: contract.contractor_doc_type || 'CNPJ',
+                            taxId: contract.contractor_tax_id || '',
+                          }
+                        } else {
+                          contractor = {
+                            name:
+                              officeSettings?.office_name || DEFAULT_OFFICE_SETTINGS.office_name,
+                            docType: officeSettings?.doc_type || 'CNPJ',
+                            taxId: officeSettings?.tax_id || '',
+                            email: officeSettings?.email,
+                            phone: officeSettings?.phone,
+                            address: officeSettings?.address,
+                            cityState: officeSettings?.city_state,
+                            representativeName: officeSettings?.representative_name,
+                            representativeRole: officeSettings?.representative_role,
+                          }
+                        }
+
                         printContractDocument({
                           title: contract.title || 'Contrato de Prestação de Serviços',
                           clientName: contract.expand?.client_id?.name || 'Cliente',
@@ -542,6 +617,7 @@ export default function Contratos() {
                           services: [],
                           servicesTotal: 0,
                           grandTotal: monthly,
+                          contractor,
                         })
                         toast.success('Abrindo impressão do contrato...')
                       }}
@@ -679,7 +755,72 @@ export default function Contratos() {
               />
             </div>
 
+            {/* Seletor de Identificação da Contratada */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-100">
+              <Label htmlFor="new-contractor" className="text-xs font-semibold text-slate-700">
+                Identificação da CONTRATADA
+              </Label>
+              <Select
+                value={newContractorType}
+                onValueChange={(val: ContractorType) => setNewContractorType(val)}
+              >
+                <SelectTrigger id="new-contractor" className="text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="office">
+                    🏢 Dados do Escritório ({officeSettings?.office_name || 'Escritório Contábil'})
+                  </SelectItem>
+                  <SelectItem value="user">
+                    👤 Usuário Atual ({currentUser?.name || 'Eu'})
+                  </SelectItem>
+                  <SelectItem value="custom">✏️ Personalizado</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {newContractorType === 'custom' && (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+                <div>
+                  <Label className="text-[11px]">Nome / Razão Social</Label>
+                  <Input
+                    value={newCustomContractorName}
+                    onChange={(e) => setNewCustomContractorName(e.target.value)}
+                    placeholder="Ex: Nome da Contratada"
+                    className="text-xs bg-white mt-1"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <Label className="text-[11px]">Documento</Label>
+                    <Select
+                      value={newCustomContractorDocType}
+                      onValueChange={(val: 'CNPJ' | 'CPF') => setNewCustomContractorDocType(val)}
+                    >
+                      <SelectTrigger className="text-xs bg-white mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="CNPJ">CNPJ</SelectItem>
+                        <SelectItem value="CPF">CPF</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="col-span-2">
+                    <Label className="text-[11px]">Número do Documento</Label>
+                    <Input
+                      value={newCustomContractorTaxId}
+                      onChange={(e) => setNewCustomContractorTaxId(e.target.value)}
+                      placeholder="00.000.000/0000-00"
+                      className="text-xs bg-white mt-1"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <DialogFooter className="pt-3">
+              {' '}
               <Button
                 type="button"
                 variant="outline"
@@ -699,6 +840,13 @@ export default function Contratos() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Modal: Configurações do Escritório */}
+      <OfficeSettingsDialog
+        open={isOfficeModalOpen}
+        onOpenChange={setIsOfficeModalOpen}
+        onSaved={(updated) => setOfficeSettings(updated)}
+      />
 
       {/* Modal: Confirm Delete */}
       <Dialog open={!!contractToDelete} onOpenChange={(open) => !open && setContractToDelete(null)}>

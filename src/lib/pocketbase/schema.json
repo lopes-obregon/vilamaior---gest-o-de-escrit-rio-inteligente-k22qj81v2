@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-08-28T19:46:47.573Z",
+  "generatedAt": "2026-08-28T19:59:29.090Z",
   "collections": [
     {
       "name": "users",
@@ -1092,6 +1092,32 @@
           "required": false,
           "system": false,
           "selectValues": ["mensal", "trimestral", "anual"]
+        },
+        {
+          "name": "contractor_type",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["office", "user", "custom"]
+        },
+        {
+          "name": "contractor_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contractor_doc_type",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["CNPJ", "CPF"]
+        },
+        {
+          "name": "contractor_tax_id",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1363,6 +1389,89 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_ct_contract ON contract_templates (contract_id)"]
+    },
+    {
+      "name": "office_settings",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "office_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "doc_type",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["CNPJ", "CPF"]
+        },
+        {
+          "name": "tax_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "phone",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "address",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "city_state",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "representative_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "representative_role",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
     }
   ]
 }
