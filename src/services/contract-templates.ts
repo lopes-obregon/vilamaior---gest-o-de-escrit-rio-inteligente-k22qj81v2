@@ -20,11 +20,43 @@ export const getContractTemplates = (contractId: string) =>
     ),
   )
 
+export const MAX_CONTRACT_TEMPLATE_LENGTH = 50000
+
+function sanitizeTemplatePayload(
+  data: FormData | Record<string, any>,
+): FormData | Record<string, any> {
+  if (data instanceof FormData) {
+    if (data.has('extracted_content')) {
+      const val = data.get('extracted_content')
+      if (typeof val === 'string' && val.length > MAX_CONTRACT_TEMPLATE_LENGTH) {
+        data.set('extracted_content', val.slice(0, MAX_CONTRACT_TEMPLATE_LENGTH))
+      }
+    }
+    return data
+  }
+
+  if (data && typeof data === 'object') {
+    if (
+      typeof data.extracted_content === 'string' &&
+      data.extracted_content.length > MAX_CONTRACT_TEMPLATE_LENGTH
+    ) {
+      return {
+        ...data,
+        extracted_content: data.extracted_content.slice(0, MAX_CONTRACT_TEMPLATE_LENGTH),
+      }
+    }
+  }
+
+  return data
+}
+
 export const createContractTemplate = (data: FormData | Record<string, any>) =>
-  pb.collection('contract_templates').create<ContractTemplateItem>(data)
+  pb.collection('contract_templates').create<ContractTemplateItem>(sanitizeTemplatePayload(data))
 
 export const updateContractTemplate = (id: string, data: FormData | Record<string, any>) =>
-  pb.collection('contract_templates').update<ContractTemplateItem>(id, data)
+  pb
+    .collection('contract_templates')
+    .update<ContractTemplateItem>(id, sanitizeTemplatePayload(data))
 
 export const deleteContractTemplate = (id: string) => pb.collection('contract_templates').delete(id)
 
