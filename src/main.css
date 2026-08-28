@@ -73,6 +73,24 @@
   }
 }
 
+@media print {
+  /* Hide application chrome when printing directly from main screen */
+  header,
+  aside,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  main {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+}
+
 @layer utilities {
   @keyframes fade-in {
     from {

@@ -18,6 +18,7 @@ import {
   Archive,
   RefreshCw,
   Trash2,
+  Printer,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,6 +52,7 @@ import {
 import { getUsers } from '@/services/users'
 import { useRealtime } from '@/hooks/use-realtime'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { printContractDocument } from '@/lib/contract-document'
 
 export default function Contratos() {
   const navigate = useNavigate()
@@ -511,21 +513,51 @@ export default function Contratos() {
                 </CardContent>
 
                 <div className="p-4 pt-0 border-t border-slate-100 mt-auto flex items-center justify-between gap-2 bg-slate-50/40 rounded-b-xl">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setContractToDelete(contract)}
-                    className="text-slate-400 hover:text-red-600 hover:bg-red-50 h-8 px-2"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setContractToDelete(contract)}
+                      className="text-slate-400 hover:text-red-600 hover:bg-red-50 h-8 px-2"
+                      title="Excluir contrato"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        const monthly = contract.monthly_fee ?? contract.value ?? 0
+                        printContractDocument({
+                          title: contract.title || 'Contrato de Prestação de Serviços',
+                          clientName: contract.expand?.client_id?.name || 'Cliente',
+                          clientTaxId: contract.expand?.client_id?.tax_id || '',
+                          clientEmail: contract.expand?.client_id?.email || '',
+                          monthlyFee: monthly,
+                          billingPeriod: (contract.billing_period as any) || 'mensal',
+                          status: contract.status || 'rascunho',
+                          startDate: contract.start_date,
+                          endDate: contract.end_date,
+                          clauses: contract.clauses,
+                          services: [],
+                          servicesTotal: 0,
+                          grandTotal: monthly,
+                        })
+                        toast.success('Abrindo impressão do contrato...')
+                      }}
+                      className="text-slate-500 hover:text-blue-700 hover:bg-blue-50 h-8 px-2"
+                      title="Imprimir contrato rápido"
+                    >
+                      <Printer className="w-4 h-4" />
+                    </Button>
+                  </div>
                   <Button
                     size="sm"
                     asChild
                     className="bg-blue-700 hover:bg-blue-800 text-white font-medium text-xs h-8 ml-auto"
                   >
                     <Link to={`/contratos/${contract.id}`}>
-                      Gerenciar Contrato
+                      Gerenciar
                       <ArrowRight className="w-3.5 h-3.5 ml-1" />
                     </Link>
                   </Button>

@@ -3,11 +3,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell } from 'recharts'
 import { ChartDetailModal } from './chart-detail-modal'
-import type { AppUser } from '@/services/users'
 import type { Transaction } from '@/services/transactions'
 
 interface Props {
-  users: AppUser[]
+  users: any[]
   transactions: Transaction[]
   selectedMonth?: string | null
   onMonthSelect?: (month: string | null) => void
@@ -293,14 +292,11 @@ export function RevenueForecastChart({ users, transactions, selectedMonth, onMon
       <ChartDetailModal
         open={drilldown !== null}
         onOpenChange={(open) => !open && setDrilldown(null)}
-        title={
-          drilldown?.isForecast
-            ? `Receita Prevista — ${drilldown ? formatMonthLabel(drilldown.yearMonth) : ''}`
-            : `Receita Realizada — ${drilldown ? formatMonthLabel(drilldown.yearMonth) : ''}`
-        }
-        totalAmount={drilldownTotal}
-        transactions={drilldownTransactions}
-        items={drilldownData}
+        monthLabel={drilldown ? formatMonthLabel(drilldown.yearMonth) : ''}
+        seriesLabel={drilldown?.isForecast ? 'Receita Prevista' : 'Receita Realizada'}
+        isForecast={drilldown?.isForecast}
+        transactions={drilldownTransactions as any}
+        forecastItems={drilldownData as any}
       />
     </>
   )

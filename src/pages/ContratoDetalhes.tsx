@@ -23,6 +23,9 @@ import {
   FileCode,
   FileCheck,
   Building,
+  Printer,
+  Download,
+  Eye,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -78,6 +81,12 @@ import {
 import { getUsers } from '@/services/users'
 import { useRealtime } from '@/hooks/use-realtime'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { ContractPrintDialog } from '@/components/contract-print-dialog'
+import {
+  type ContractDocumentData,
+  printContractDocument,
+  downloadContractDocument,
+} from '@/lib/contract-document'
 
 export default function ContratoDetalhes() {
   const { id } = useParams<{ id: string }>()
@@ -123,6 +132,9 @@ export default function ContratoDetalhes() {
   // Editing service inline
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
   const [editingPriceVal, setEditingPriceVal] = useState<number>(0)
+
+  // Print & Document modal state
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
 
   const loadAll = useCallback(async () => {
     if (!id) return
@@ -199,6 +211,73 @@ export default function ContratoDetalhes() {
       style: 'currency',
       currency: 'BRL',
     }).format(val || 0)
+
+  // Document data object prepared for printing and export
+  const documentData: ContractDocumentData = useMemo(() => {
+    const matchedClient = clients.find((c) => c.id === clientId) || contract?.expand?.client_id
+    const clientName = matchedClient?.name || 'Cliente'
+    const clientTaxId = matchedClient?.tax_id || ''
+    const clientEmail = matchedClient?.email || ''
+
+    const mappedServices = contractServices.map((cs) => {
+      const name = cs.custom_name || cs.expand?.service_id?.name || 'Serviço'
+      const description = cs.expand?.service_id?.description
+      const price =
+        typeof cs.custom_price === 'number' && !isNaN(cs.custom_price)
+          ? cs.custom_price
+          : cs.expand?.service_id?.default_price || 0
+      return {
+        id: cs.id,
+        name,
+        description,
+        price,
+      }
+    })
+
+    return {
+      title: title || 'Contrato de Prestação de Serviços',
+      clientName,
+      clientTaxId,
+      clientEmail,
+      monthlyFee: Number(monthlyFee) || 0,
+      billingPeriod,
+      status,
+      startDate,
+      endDate,
+      clauses,
+      services: mappedServices,
+      servicesTotal,
+      grandTotal,
+      templateContent,
+    }
+  }, [
+    contract,
+    clients,
+    clientId,
+    title,
+    monthlyFee,
+    billingPeriod,
+    status,
+    startDate,
+    endDate,
+    clauses,
+    contractServices,
+    servicesTotal,
+    grandTotal,
+    templateContent,
+  ])
+
+  // Direct Print handler
+  const handleDirectPrint = () => {
+    printContractDocument(documentData)
+    toast.success('Abrindo visualização de impressão...')
+  }
+
+  // Direct Download handler
+  const handleDirectDownload = () => {
+    downloadContractDocument(documentData)
+    toast.success('Download do documento do contrato iniciado!')
+  }
 
   // Save Contract Form
   const handleSaveContract = async () => {
@@ -451,13 +530,47 @@ export default function ContratoDetalhes() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsPrintModalOpen(true)}
+            className="border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold shadow-xs"
+            title="Visualizar documento formatado para envio/impressão"
+          >
+            <Eye className="w-3.5 h-3.5 mr-1.5 text-slate-600" />
+            Visualizar Contrato
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDirectDownload}
+            className="border-blue-200 text-blue-700 hover:bg-blue-50 text-xs font-semibold shadow-xs"
+            title="Baixar contrato em arquivo para enviar ao cliente"
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" />
+            Baixar Contrato
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDirectPrint}
+            className="border-slate-300 text-slate-800 hover:bg-slate-100 text-xs font-semibold shadow-xs"
+            title="Imprimir contrato ou Salvar como PDF"
+          >
+            <Printer className="w-3.5 h-3.5 mr-1.5 text-blue-700" />
+            Imprimir Contrato
+          </Button>
+
           <Button
             onClick={handleSaveContract}
             disabled={saving}
-            className="bg-blue-700 hover:bg-blue-800 text-white shadow font-medium"
+            size="sm"
+            className="bg-blue-700 hover:bg-blue-800 text-white shadow font-semibold text-xs"
           >
-            <Save className={`w-4 h-4 mr-1.5 ${saving ? 'animate-spin' : ''}`} />
+            <Save className={`w-3.5 h-3.5 mr-1.5 ${saving ? 'animate-spin' : ''}`} />
             {saving ? 'Salvando...' : 'Salvar Alterações'}
           </Button>
         </div>
@@ -861,8 +974,29 @@ export default function ContratoDetalhes() {
                 </span>
               </div>
             </CardContent>
+            <CardFooter className="pt-0 pb-3 px-6 flex items-center justify-between border-t border-blue-800/40 mt-1 gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleDirectDownload}
+                className="text-xs text-teal-300 hover:text-white hover:bg-blue-800/50 h-8 px-2"
+              >
+                <Download className="w-3.5 h-3.5 mr-1" />
+                Baixar
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleDirectPrint}
+                className="text-xs bg-blue-800/60 hover:bg-blue-800 text-white border-blue-600 h-8 font-medium"
+              >
+                <Printer className="w-3.5 h-3.5 mr-1 text-teal-300" />
+                Imprimir / PDF
+              </Button>
+            </CardFooter>
           </Card>
-
           {/* Seção 3: Modelo de Contrato & Leitura por IA */}
           <Card className="border-slate-200 shadow-sm bg-white flex flex-col">
             <CardHeader className="pb-3 border-b border-slate-100">
@@ -872,6 +1006,15 @@ export default function ContratoDetalhes() {
                   Modelo de Contrato & IA
                 </CardTitle>
                 <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setIsPrintModalOpen(true)}
+                    className="h-8 w-8 text-slate-500 hover:text-blue-700"
+                    title="Pré-visualizar documento pronto"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </Button>
                   <Button
                     variant="ghost"
                     size="icon"
@@ -953,19 +1096,37 @@ export default function ContratoDetalhes() {
               <span className="text-[11px] text-slate-500">
                 Você pode editar as cláusulas e serviços livremente.
               </span>
-              <Button
-                size="sm"
-                onClick={handleSaveContract}
-                disabled={saving}
-                className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium h-8"
-              >
-                <Save className="w-3.5 h-3.5 mr-1" />
-                Salvar Minuta
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsPrintModalOpen(true)}
+                  className="border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-medium h-8"
+                >
+                  <Eye className="w-3.5 h-3.5 mr-1" />
+                  Visualizar Documento
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleSaveContract}
+                  disabled={saving}
+                  className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium h-8"
+                >
+                  <Save className="w-3.5 h-3.5 mr-1" />
+                  Salvar Minuta
+                </Button>
+              </div>
             </CardFooter>
           </Card>
         </div>
       </div>
+
+      {/* Modal: Pré-visualização e Impressão do Contrato */}
+      <ContractPrintDialog
+        open={isPrintModalOpen}
+        onOpenChange={setIsPrintModalOpen}
+        contractData={documentData}
+      />
 
       {/* Modal: Cadastrar Novo Serviço no Catálogo Inline */}
       <Dialog open={isNewServiceModalOpen} onOpenChange={setIsNewServiceModalOpen}>
