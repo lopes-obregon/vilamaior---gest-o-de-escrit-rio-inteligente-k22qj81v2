@@ -66,7 +66,7 @@ import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 
 export default function Contratos() {
   const navigate = useNavigate()
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, canWrite } = useAuth()
   const [contracts, setContracts] = useState<Contract[]>([])
   const [clients, setClients] = useState<any[]>([])
   const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null)
@@ -337,14 +337,16 @@ export default function Contratos() {
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             Atualizar
           </Button>
-          <Button
-            onClick={handleOpenCreate}
-            size="sm"
-            className="bg-blue-700 hover:bg-blue-800 text-white shadow-sm font-medium text-xs"
-          >
-            <Plus className="w-3.5 h-3.5 mr-1.5" />
-            Novo Contrato
-          </Button>
+          {canWrite && (
+            <Button
+              size="sm"
+              onClick={openCreateModal}
+              className="bg-blue-900 hover:bg-blue-800 text-white font-medium shadow-xs"
+            >
+              <Plus className="w-3.5 h-3.5 mr-1.5" />
+              Novo Contrato
+            </Button>
+          )}{' '}
         </div>
       </div>
 

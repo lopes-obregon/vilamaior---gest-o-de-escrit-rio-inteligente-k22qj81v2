@@ -12,11 +12,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { useRealtime } from '@/hooks/use-realtime'
+import { Plus, Clock, Info } from 'lucide-react'
+import { AppointmentContextDialog } from '@/components/agenda/appointment-context-dialog'
 
 export default function Agenda() {
   const [appointments, setAppointments] = useState<any[]>([])
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ title: '', start: '', end: '' })
+  const [contextOpen, setContextOpen] = useState(false)
+  const [contextAppointment, setContextAppointment] = useState<any>(null)
 
   const load = () => api.getAppointments().then(setAppointments)
   useEffect(() => {
@@ -92,26 +96,57 @@ export default function Agenda() {
         {appointments.map((app) => (
           <div
             key={app.id}
-            className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex justify-between items-center hover:shadow-md transition-shadow"
+            onClick={() => {
+              setContextAppointment(app)
+              setContextOpen(true)
+            }}
+            className="p-4 rounded-xl border border-slate-200 flex items-center justify-between hover:border-blue-200 hover:bg-blue-50/20 cursor-pointer transition-all group"
           >
             <div>
-              <h3 className="font-semibold text-slate-800 text-lg">{app.title}</h3>
-              <p className="text-sm text-slate-500 mt-1">
-                {new Date(app.start_date).toLocaleString()} -{' '}
-                {new Date(app.end_date).toLocaleTimeString()}
+              <p className="font-semibold text-slate-800 group-hover:text-blue-900 transition-colors">
+                {app.title}
+              </p>
+              <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                {new Date(app.start_date).toLocaleString('pt-BR')} -{' '}
+                {new Date(app.end_date).toLocaleTimeString('pt-BR')}
               </p>
             </div>
-            <div
-              className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${app.status === 'agendado' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800'}`}
-            >
-              {app.status}
+            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-xs text-blue-700 hover:text-blue-900 h-8 px-2 flex items-center gap-1"
+                onClick={() => {
+                  setContextAppointment(app)
+                  setContextOpen(true)
+                }}
+              >
+                <Info className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Ver Contexto</span>
+              </Button>
+              <div
+                className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${
+                  app.status === 'agendado'
+                    ? 'bg-blue-100 text-blue-800'
+                    : 'bg-green-100 text-green-800'
+                }`}
+              >
+                {app.status}
+              </div>
             </div>
           </div>
-        ))}
+        ))}{' '}
         {appointments.length === 0 && (
           <p className="text-slate-500 text-center py-8">Nenhum compromisso agendado.</p>
         )}
       </div>
+
+      <AppointmentContextDialog
+        open={contextOpen}
+        onOpenChange={setContextOpen}
+        appointment={contextAppointment}
+      />
     </div>
   )
 }

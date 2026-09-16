@@ -17,6 +17,14 @@ import { createTransaction } from '@/services/transactions'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { GroupCombobox } from '@/components/group-combobox'
+import {
+  cleanDocument,
+  formatDocument,
+  validateTaxId,
+  fetchCnpjBrasilApi,
+} from '@/lib/document-validator'
+import pb from '@/lib/pocketbase/client'
+import { Loader2, Search, CheckCircle, AlertTriangle } from 'lucide-react'
 
 interface UserFormDialogProps {
   open: boolean
@@ -55,6 +63,12 @@ export function UserFormDialog({
   const [hasGroup, setHasGroup] = useState(false)
   const [autoRevenue, setAutoRevenue] = useState(true)
   const [autoRenew, setAutoRenew] = useState(false)
+  const [searchingCnpj, setSearchingCnpj] = useState(false)
+  const [docValidation, setDocValidation] = useState<{
+    valid?: boolean
+    message?: string
+    isDuplicate?: boolean
+  }>({})
 
   useEffect(() => {
     if (user) {
@@ -103,16 +117,126 @@ export function UserFormDialog({
     }
     setAutoTask(true)
     setAutoRevenue(true)
+    setDocValidation({})
   }, [user, open])
+
+  const handleDocumentChange = async (val: string) => {
+    const formatted = formatDocument(val)
+    setForm((prev) => ({ ...prev, tax_id: formatted }))
+
+    const clean = cleanDocument(val)
+    if (!clean) {
+      setDocValidation({})
+      return
+    }
+
+    if (clean.length === 11 || clean.length === 14) {
+      const validation = validateTaxId(clean)
+      if (!validation.valid) {
+        setDocValidation({ valid: false, message: validation.message })
+        return
+      }
+
+      // Check duplicates in PocketBase
+      try {
+        const filter =
+          isEdit && user?.id ? `tax_id = '${clean}' && id != '${user.id}'` : `tax_id = '${clean}'`
+        const existing = await pb.collection('users').getList(1, 1, { filter })
+        if (existing.totalItems > 0) {
+          setDocValidation({
+            valid: false,
+            isDuplicate: true,
+            message: `Documento já cadastrado para o cliente: ${existing.items[0].name || existing.items[0].email}`,
+          })
+          return
+        }
+      } catch (err) {
+        console.error('Erro ao verificar duplicidade de tax_id:', err)
+      }
+
+      setDocValidation({ valid: true })
+
+      // Auto-fetch if 14 digits (CNPJ) and creating or name is empty
+      if (clean.length === 14 && (!form.name || !isEdit)) {
+        consultarCnpj(clean)
+      }
+    } else {
+      setDocValidation({})
+    }
+  }
+
+  const consultarCnpj = async (cnpjToSearch?: string) => {
+    const raw = cnpjToSearch || form.tax_id
+    const clean = cleanDocument(raw)
+    if (clean.length !== 14) {
+      toast.error('Digite um CNPJ completo (14 dígitos) para consultar.')
+      return
+    }
+
+    setSearchingCnpj(true)
+    try {
+      const data = await fetchCnpjBrasilApi(clean)
+      toast.success('Dados da empresa encontrados na Receita Federal!')
+      setForm((prev) => {
+        let suggestedClassification = prev.classification
+        if (data.opcao_pelo_mei) suggestedClassification = 'MEI'
+        else if (data.opcao_pelo_simples) suggestedClassification = 'Simples Nacional'
+
+        let fullDesc = prev.description
+        const address = [data.logradouro, data.numero, data.bairro, data.municipio, data.uf]
+          .filter(Boolean)
+          .join(', ')
+
+        if (address && !fullDesc.includes(address)) {
+          fullDesc = fullDesc ? `${fullDesc}\nEndereço: ${address}` : `Endereço: ${address}`
+        }
+
+        return {
+          ...prev,
+          name: data.razao_social || data.nome_fantasia || prev.name,
+          phone: data.ddd_telefone_1 ? `+55 ${data.ddd_telefone_1}` : prev.phone,
+          email: data.email ? data.email.toLowerCase() : prev.email,
+          classification: suggestedClassification || prev.classification,
+          description: fullDesc,
+        }
+      })
+    } catch (err: any) {
+      toast.warning(
+        err?.message || 'Consulta automática falhou. Prossiga com o preenchimento manual.',
+      )
+    } finally {
+      setSearchingCnpj(false)
+    }
+  }
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
+      const cleanDoc = cleanDocument(form.tax_id)
+      if (cleanDoc) {
+        const val = validateTaxId(cleanDoc)
+        if (!val.valid) {
+          toast.error(val.message || 'Documento inválido.')
+          return
+        }
+
+        // Verify duplicate before submit
+        const filter =
+          isEdit && user?.id
+            ? `tax_id = '${cleanDoc}' && id != '${user.id}'`
+            : `tax_id = '${cleanDoc}'`
+        const existing = await pb.collection('users').getList(1, 1, { filter })
+        if (existing.totalItems > 0) {
+          toast.error(`Documento duplicado: já cadastrado para "${existing.items[0].name}"`)
+          return
+        }
+      }
+
       const data: Record<string, unknown> = {
         name: form.name,
         phone: form.phone,
         role: form.role,
-        tax_id: form.tax_id,
+        tax_id: cleanDoc,
         description: form.description,
         contract_value: form.contract_value ? Number(form.contract_value) : 0,
         billing_period: form.billing_period,
@@ -269,15 +393,64 @@ export function UserFormDialog({
 
           {form.role === 'client' && (
             <>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>CPF/CNPJ</Label>
+              <div>
+                <div className="flex items-center justify-between">
+                  <Label>CPF/CNPJ do Cliente</Label>
+                  {cleanDocument(form.tax_id).length === 14 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => consultarCnpj()}
+                      disabled={searchingCnpj}
+                      className="text-xs text-blue-700 hover:text-blue-900 h-6 px-1.5"
+                    >
+                      {searchingCnpj ? (
+                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                      ) : (
+                        <Search className="w-3 h-3 mr-1" />
+                      )}
+                      Consultar Receita / BrasilAPI
+                    </Button>
+                  )}
+                </div>
+                <div className="relative mt-1">
                   <Input
                     value={form.tax_id}
-                    placeholder="000.000.000-00"
-                    onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
+                    placeholder="000.000.000-00 ou 00.000.000/0001-00"
+                    onChange={(e) => handleDocumentChange(e.target.value)}
+                    className={
+                      docValidation.valid === false
+                        ? 'border-red-500 focus-visible:ring-red-500'
+                        : docValidation.valid === true
+                          ? 'border-emerald-500 focus-visible:ring-emerald-500'
+                          : ''
+                    }
                   />
+                  {docValidation.valid === true && (
+                    <CheckCircle className="w-4 h-4 text-emerald-600 absolute right-3 top-1/2 -translate-y-1/2" />
+                  )}
+                  {docValidation.valid === false && (
+                    <AlertTriangle className="w-4 h-4 text-red-500 absolute right-3 top-1/2 -translate-y-1/2" />
+                  )}
                 </div>
+                {docValidation.message && (
+                  <p
+                    className={`text-xs mt-1 ${
+                      docValidation.valid === false ? 'text-red-600 font-medium' : 'text-slate-500'
+                    }`}
+                  >
+                    {docValidation.message}
+                  </p>
+                )}
+                {searchingCnpj && (
+                  <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
+                    <Loader2 className="w-3 h-3 animate-spin" /> Consultando dados na BrasilAPI...
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label>Valor do Contrato (R$)</Label>
                   <Input
@@ -288,21 +461,25 @@ export function UserFormDialog({
                   />
                 </div>
                 <div>
-                  <Label>Periodicidade</Label>
+                  <Label>Perfil de Acesso</Label>
                   <Select
-                    value={form.billing_period}
-                    onValueChange={(v) => setForm({ ...form, billing_period: v })}
+                    value={form.role}
+                    onValueChange={(val: any) => setForm({ ...form, role: val })}
                   >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="mensal">Mensal</SelectItem>
-                      <SelectItem value="trimestral">Trimestral</SelectItem>
-                      <SelectItem value="anual">Anual</SelectItem>
+                      <SelectItem value="client">Cliente</SelectItem>
+                      <SelectItem value="viewer">
+                        Recepcionista (Somente Leitura / Viewer)
+                      </SelectItem>
+                      <SelectItem value="staff">Consultor (Staff)</SelectItem>
+                      <SelectItem value="employee">Funcionário Padrão</SelectItem>
+                      <SelectItem value="admin">Gestor (Administrador)</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
+                </div>{' '}
               </div>
               <div>
                 <Label>Classificação</Label>

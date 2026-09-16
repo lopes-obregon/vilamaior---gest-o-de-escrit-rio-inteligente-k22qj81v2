@@ -57,7 +57,7 @@ const classColor: Record<string, string> = {
 const isPlaceholderEmail = (email: string) => /^client_[0-9a-f-]+@placeholder\.com$/.test(email)
 
 export default function Usuarios() {
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, canWrite, isAdmin } = useAuth()
   const [users, setUsers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -140,9 +140,11 @@ export default function Usuarios() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold text-slate-800">Clientes & Equipe</h1>
-        <Button onClick={openCreate} className="bg-teal-600 hover:bg-teal-700 shadow-sm">
-          <Plus size={18} className="mr-1" /> Novo
-        </Button>
+        {canWrite && (
+          <Button onClick={openCreate} className="bg-teal-600 hover:bg-teal-700 shadow-sm">
+            <Plus size={18} className="mr-1" /> Novo
+          </Button>
+        )}
       </div>
 
       {loading ? (
@@ -307,24 +309,30 @@ export default function Usuarios() {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => openEdit(u)}
-                            className="h-8 w-8"
-                          >
-                            <Pencil size={14} className="text-slate-500" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => openDelete(u)}
-                            className="h-8 w-8"
-                          >
-                            <Trash2 size={14} className="text-red-500" />
-                          </Button>
+                          {canWrite && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openEdit(u)}
+                              className="h-8 w-8"
+                              title="Editar"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                          )}
+                          {isAdmin && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openDelete(u)}
+                              className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                              title="Excluir"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          )}
                         </div>
-                      </TableCell>
+                      </TableCell>{' '}
                     </TableRow>
                   ))}
                 </TableBody>

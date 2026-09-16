@@ -1,15 +1,15 @@
 {
-  "generatedAt": "2026-09-16T00:37:19.950Z",
+  "generatedAt": "2026-09-16T18:04:37.961Z",
   "collections": [
     {
       "name": "users",
       "type": "auth",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee' || id = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee' || id = @request.auth.id)",
-        "create": "",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee' || id = @request.auth.id)",
-        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || id = @request.auth.id)"
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'staff' || @request.auth.role = 'employee') && role != 'admin') || id = @request.auth.id)",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -43,7 +43,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["admin", "employee", "client"]
+          "selectValues": ["admin", "staff", "viewer", "employee", "client"]
         },
         {
           "name": "phone",
@@ -138,7 +138,8 @@
       "indexes": [
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)",
         "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''",
-        "CREATE INDEX `idx_users_grupo_id` ON `users` (grupo_id)"
+        "CREATE INDEX `idx_users_grupo_id` ON `users` (grupo_id)",
+        "CREATE UNIQUE INDEX `idx_users_tax_id_unique` ON `users` (tax_id) WHERE tax_id != ''"
       ]
     },
     {
@@ -148,8 +149,8 @@
         "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
         "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
         "create": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -220,9 +221,9 @@
       "apiRules": {
         "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
         "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
-        "create": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || client_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -293,9 +294,9 @@
       "apiRules": {
         "list": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id)",
         "view": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id)",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -997,8 +998,8 @@
       "apiRules": {
         "list": "@request.auth.id != ''",
         "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != '' && @request.auth.role != 'client'",
-        "update": "@request.auth.id != '' && @request.auth.role != 'client'",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -1472,6 +1473,81 @@
         }
       ],
       "indexes": []
+    },
+    {
+      "name": "audit_logs",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "create": "@request.auth.id != ''",
+        "update": null,
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "collection_name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "record_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "action",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["create", "update", "delete", "system_alert"]
+        },
+        {
+          "name": "actor_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "actor_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "changes",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "details",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_audit_collection_record ON audit_logs (collection_name, record_id)",
+        "CREATE INDEX idx_audit_created ON audit_logs (created)",
+        "CREATE INDEX idx_audit_actor ON audit_logs (actor_id)"
+      ]
     }
   ]
 }

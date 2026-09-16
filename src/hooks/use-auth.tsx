@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import pb from '@/lib/pocketbase/client'
 
+export type UserRole = 'admin' | 'staff' | 'viewer' | 'employee' | 'client'
+
 export interface User {
   id: string
   email: string
   name: string
-  role: 'admin' | 'employee' | 'client'
+  role: UserRole
   avatar?: string
   tax_id?: string
   phone?: string
@@ -14,12 +16,15 @@ export interface User {
 interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
-  signUp: (email: string, pass: string, name: string, role: string) => Promise<{ error: any }>
-  signIn: (email: string, pass: string) => Promise<{ error: any }>
+  isAdmin: boolean
+  isStaff: boolean
+  isViewer: boolean
+  canWrite: boolean
+  signUp: (email: string, password: string, name: string, role?: string) => Promise<any>
+  signIn: (email: string, password: string) => Promise<any>
   signOut: () => void
   loading: boolean
 }
-
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export const useAuth = () => {
@@ -55,7 +60,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [])
 
-  const signUp = async (email: string, pass: string, name: string, role: string) => {
+  const signUp = async (email: string, pass: string, name: string, role: string = 'client') => {
     try {
       await pb
         .collection('users')
@@ -80,8 +85,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     pb.authStore.clear()
   }
 
+  const isAdmin = user?.role === 'admin'
+  const isStaff = user?.role === 'staff' || user?.role === 'employee' || isAdmin
+  const isViewer = user?.role === 'viewer'
+  const canWrite = !isViewer && (isAdmin || isStaff)
+
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, signUp, signIn, signOut, loading }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated,
+        isAdmin,
+        isStaff,
+        isViewer,
+        canWrite,
+        signUp,
+        signIn,
+        signOut,
+        loading,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

@@ -39,7 +39,17 @@ import {
   MAX_FILE_SIZE,
 } from '@/lib/document-utils'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
-import { Search, Eye, Download, FileText, File, Trash2, Upload, AlertCircle } from 'lucide-react'
+import {
+  Search,
+  Eye,
+  Download,
+  FileText,
+  File,
+  Trash2,
+  Upload,
+  AlertCircle,
+  Sparkles,
+} from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,11 +63,13 @@ import {
 import pb from '@/lib/pocketbase/client'
 
 export default function Documentos() {
-  const { user } = useAuth()
+  const { user, canWrite, isAdmin } = useAuth()
   const [docs, setDocs] = useState<any[]>([])
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ name: '', file: null as File | null, exp: '' })
   const [uploading, setUploading] = useState(false)
+  const [detectingDate, setDetectingDate] = useState(false)
+  const [detectedDateNotice, setDetectedDateNotice] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [filterType, setFilterType] = useState('all')
   const [filterStart, setFilterStart] = useState('')
@@ -87,6 +99,49 @@ export default function Documentos() {
       return true
     })
   }, [docs, search, filterType, filterStart, filterEnd])
+
+  const handleFileChange = async (file: File | null) => {
+    if (!file) {
+      setForm((prev) => ({ ...prev, file: null }))
+      setDetectedDateNotice(null)
+      return
+    }
+    const validation = validateFile(file)
+    if (!validation.valid) {
+      toast.error(validation.error)
+      return
+    }
+    setForm((prev) => ({
+      ...prev,
+      file,
+      name: prev.name || file.name.replace(/\.[^/.]+$/, ''),
+    }))
+
+    // Try auto-detecting expiry date from file
+    setDetectingDate(true)
+    setDetectedDateNotice(null)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await pb.send('/backend/v1/detect-document-expiry', {
+        method: 'POST',
+        body: fd,
+      })
+      if (res?.has_detected_expiry && res?.detected_expiry_date) {
+        setForm((prev) => ({ ...prev, exp: res.detected_expiry_date }))
+        setDetectedDateNotice(
+          `Data de validade detectada no documento (${new Date(res.detected_expiry_date + 'T00:00:00').toLocaleDateString('pt-BR')}). Confirme ou ajuste antes de salvar.`,
+        )
+        toast.info('Data de validade pré-preenchida para sua conferência.', {
+          icon: <Sparkles className="w-4 h-4 text-teal-600" />,
+        })
+      }
+    } catch (detectErr) {
+      console.log('Detecção de validade falhou ou ignorada:', detectErr)
+    } finally {
+      setDetectingDate(false)
+    }
+  }
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -177,68 +232,84 @@ export default function Documentos() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold text-slate-800">Documentos</h1>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-teal-600 hover:bg-teal-700 shadow-sm">
-              <Upload className="w-4 h-4 mr-1" /> Enviar
-            </Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Novo Documento</DialogTitle>
-            </DialogHeader>
-            <form onSubmit={save} className="space-y-4">
-              <div>
-                <Label>Nome</Label>
-                <Input
-                  required
-                  placeholder="Nome do documento"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Arquivo</Label>
-                <Input
-                  type="file"
-                  required
-                  accept=".pdf,.xml,.csv"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0] || null
-                    if (file) {
-                      const v = validateFile(file)
-                      if (!v.valid) {
-                        toast.error(v.error)
-                        e.target.value = ''
-                        return
-                      }
-                    }
-                    setForm({ ...form, file })
-                  }}
-                />
-                <p className="text-xs text-slate-400 mt-1">
-                  Formatos aceitos: {ALLOWED_EXTENSIONS.map((e) => e.toUpperCase()).join(', ')} ·
-                  Máximo: {Math.round(MAX_FILE_SIZE / 1048576)}MB
-                </p>
-              </div>
-              <div>
-                <Label>Validade (opcional)</Label>
-                <Input
-                  type="date"
-                  value={form.exp}
-                  onChange={(e) => setForm({ ...form, exp: e.target.value })}
-                />
-              </div>
-              <Button
-                type="submit"
-                className="w-full bg-teal-600 hover:bg-teal-700"
-                disabled={uploading}
-              >
-                {uploading ? 'Enviando...' : 'Salvar'}
+        {canWrite && (
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-teal-600 hover:bg-teal-700 shadow-sm">
+                <Upload size={18} className="mr-1" /> Enviar Documento
               </Button>
-            </form>
-          </DialogContent>
-        </Dialog>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Novo Documento</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={save} className="space-y-4">
+                <div>
+                  <Label>Nome</Label>
+                  <Input
+                    required
+                    placeholder="Nome do documento"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Arquivo</Label>
+                  <Input
+                    type="file"
+                    required
+                    accept=".pdf,.xml,.csv,.docx,.odt,.txt"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null
+                      handleFileChange(file)
+                    }}
+                  />
+                  <div className="flex items-center justify-between text-xs text-slate-400 mt-1">
+                    <span>
+                      Formatos aceitos: {ALLOWED_EXTENSIONS.map((e) => e.toUpperCase()).join(', ')}{' '}
+                      · Máximo: {Math.round(MAX_FILE_SIZE / 1048576)}MB
+                    </span>
+                    {detectingDate && (
+                      <span className="text-teal-600 font-medium flex items-center gap-1">
+                        <Sparkles className="w-3 h-3 animate-spin" /> Verificando validade no
+                        texto...
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <Label>Data de Validade (opcional)</Label>
+                    {form.exp && (
+                      <span className="text-xs text-slate-500 font-normal">Requer confirmação</span>
+                    )}
+                  </div>
+                  <Input
+                    type="date"
+                    value={form.exp}
+                    onChange={(e) => {
+                      setForm({ ...form, exp: e.target.value })
+                      setDetectedDateNotice(null)
+                    }}
+                  />
+                  {detectedDateNotice && (
+                    <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200 mt-1.5 flex items-start gap-1.5">
+                      <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>{detectedDateNotice}</span>
+                    </p>
+                  )}
+                </div>
+                <Button
+                  type="submit"
+                  className="w-full bg-teal-600 hover:bg-teal-700"
+                  disabled={uploading}
+                >
+                  {uploading ? 'Enviando...' : 'Salvar'}
+                </Button>
+              </form>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
@@ -368,15 +439,17 @@ export default function Documentos() {
                     >
                       <Download className="w-4 h-4 text-slate-500" />
                     </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => setDeleteDoc(doc)}
-                      title="Excluir"
-                    >
-                      <Trash2 className="w-4 h-4 text-red-500" />
-                    </Button>
+                    {isAdmin && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        onClick={() => setDeleteDoc(doc)}
+                        title="Excluir"
+                      >
+                        <Trash2 className="w-4 h-4 text-red-500" />
+                      </Button>
+                    )}
                   </div>
                 </TableCell>
               </TableRow>

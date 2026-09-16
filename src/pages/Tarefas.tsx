@@ -88,6 +88,7 @@ const COLUMN_COLOR_MAP: Record<
 }
 
 export default function Tarefas() {
+  const { canWrite } = useAuth()
   const [columns, setColumns] = useState<TaskColumn[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
@@ -382,13 +383,15 @@ export default function Tarefas() {
             Novo Quadro
           </Button>
 
-          <Button
-            onClick={() => openNewTaskInColumn(columns[0]?.id || '')}
-            className="bg-blue-900 hover:bg-blue-800 text-white shadow-sm"
-          >
-            <Plus className="w-4 h-4 mr-1.5" />
-            Nova Tarefa
-          </Button>
+          {canWrite && (
+            <Button
+              onClick={() => openNewTaskInColumn(columns[0]?.id || '')}
+              className="bg-blue-900 hover:bg-blue-800 text-white shadow-sm"
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Nova Tarefa
+            </Button>
+          )}
         </div>
       </div>
 
