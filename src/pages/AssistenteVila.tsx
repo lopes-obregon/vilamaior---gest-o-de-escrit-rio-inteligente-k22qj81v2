@@ -13,6 +13,10 @@ import {
   Loader2,
   RefreshCw,
   Wrench,
+  Printer,
+  FileSpreadsheet,
+  AlertCircle,
+  Lightbulb,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -24,19 +28,31 @@ import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/hooks/use-toast'
 import { oVilaAgentService, type AgentConversation } from '@/services/agent'
 import type { DisplayMessage } from '@/lib/skipAi'
+import {
+  extractVilaReport,
+  cleanMessageContent,
+  printVilaReport,
+  type VilaReportData,
+} from '@/lib/vila-report'
 
 const SUGGESTIONS = [
   {
-    icon: TrendingUp,
-    label: 'Gestão Financeira',
+    icon: Printer,
+    label: 'Relatório Financeiro Imprimível',
     prompt:
-      'Apresente um relatório resumido da gestão financeira do escritório com saldo, receitas e despesas.',
+      'Gere um relatório financeiro do mês para impressão com receitas, faturas em aberto e despesas.',
   },
   {
-    icon: RefreshCw,
-    label: 'Reativação de Leads',
+    icon: TrendingUp,
+    label: 'Onde estou perdendo dinheiro?',
     prompt:
-      'Quais leads ou clientes estão inativos no sistema e qual a melhor abordagem para reativá-los?',
+      'Analise onde estou perdendo dinheiro ou deixando de receber: faturas em aberto/vencidas e inadimplência.',
+  },
+  {
+    icon: Lightbulb,
+    label: 'Melhorias na Rotina do Escritório',
+    prompt:
+      'O que posso melhorar na rotina do escritório? Analise tarefas pendentes, contratos e documentos.',
   },
   {
     icon: Tractor,
@@ -49,6 +65,12 @@ const SUGGESTIONS = [
     label: 'Transportadora',
     prompt:
       'O que uma empresa transportadora precisa apresentar para contratar o escritório contábil e quais exigências burocráticas (ANTT, CTe, sindicatos) devemos mapear?',
+  },
+  {
+    icon: RefreshCw,
+    label: 'Reativação de Leads',
+    prompt:
+      'Quais leads ou clientes estão inativos no sistema e qual a melhor abordagem prática para reativá-los?',
   },
 ]
 
@@ -63,6 +85,7 @@ export default function AssistenteVila() {
   const [loading, setLoading] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [activeToolName, setActiveToolName] = useState<string | null>(null)
+  const [printingMessageId, setPrintingMessageId] = useState<string | null>(null)
 
   const abortControllerRef = useRef<AbortController | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -213,6 +236,25 @@ export default function AssistenteVila() {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
       handleSend()
+    }
+  }
+
+  const handlePrintReport = async (msgId: string, reportData: VilaReportData) => {
+    try {
+      setPrintingMessageId(msgId)
+      await printVilaReport(reportData)
+      toast({
+        title: 'Relatório pronto para impressão',
+        description: 'A janela de impressão foi aberta em formato A4 timbrado.',
+      })
+    } catch (err: any) {
+      toast({
+        title: 'Erro ao imprimir relatório',
+        description: err.message || 'Falha ao processar o relatório.',
+        variant: 'destructive',
+      })
+    } finally {
+      setPrintingMessageId(null)
     }
   }
 
@@ -410,7 +452,98 @@ export default function AssistenteVila() {
                         }`}
                       >
                         {msg.content ? (
-                          <div className="whitespace-pre-wrap space-y-2">{msg.content}</div>
+                          <div className="space-y-3">
+                            <div className="whitespace-pre-wrap leading-relaxed">
+                              {cleanMessageContent(msg.content)}
+                            </div>
+
+                            {/* Detecção e Bloco de Relatório Imprimível */}
+                            {!isUser &&
+                              (() => {
+                                const report = extractVilaReport(msg.content)
+                                if (!report) return null
+
+                                const isPrinting = printingMessageId === (msg.id || String(index))
+                                return (
+                                  <div className="mt-3 p-3.5 bg-teal-50/90 border border-teal-200/80 rounded-xl space-y-3">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-teal-100 pb-2.5">
+                                      <div className="flex items-center gap-2">
+                                        <div className="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                                          <FileSpreadsheet className="w-4 h-4" />
+                                        </div>
+                                        <div>
+                                          <h4 className="text-xs font-bold text-teal-950">
+                                            {report.title}
+                                          </h4>
+                                          <p className="text-[11px] text-teal-700">
+                                            {report.period ? `Período: ${report.period} • ` : ''}
+                                            {report.rows.length}{' '}
+                                            {report.rows.length === 1 ? 'registro' : 'registros'}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <Button
+                                        size="sm"
+                                        onClick={() =>
+                                          handlePrintReport(msg.id || String(index), report)
+                                        }
+                                        disabled={isPrinting}
+                                        className="bg-teal-700 hover:bg-teal-800 text-white font-medium text-xs gap-1.5 shadow-sm h-8 self-start sm:self-auto"
+                                      >
+                                        {isPrinting ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <Printer className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>Gerar relatório para impressão</span>
+                                      </Button>
+                                    </div>
+
+                                    {/* Prévia condensada das linhas */}
+                                    <div className="overflow-x-auto rounded-lg border border-teal-100/80 bg-white">
+                                      <table className="w-full text-[11px] text-left border-collapse">
+                                        <thead>
+                                          <tr className="bg-teal-100/50 text-teal-900 border-b border-teal-100">
+                                            {report.columns.map((col, cIdx) => (
+                                              <th
+                                                key={cIdx}
+                                                className="px-2.5 py-1.5 font-semibold"
+                                              >
+                                                {col}
+                                              </th>
+                                            ))}
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 text-slate-700">
+                                          {report.rows.slice(0, 5).map((row, rIdx) => (
+                                            <tr key={rIdx} className="hover:bg-slate-50/70">
+                                              {row.map((val, cellIdx) => (
+                                                <td key={cellIdx} className="px-2.5 py-1.5">
+                                                  {String(val)}
+                                                </td>
+                                              ))}
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                      {report.rows.length > 5 && (
+                                        <div className="px-2.5 py-1 text-[10px] text-teal-700 bg-teal-50/50 text-center font-medium border-t border-teal-100">
+                                          + {report.rows.length - 5} itens no relatório impresso
+                                          completo
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {report.summary && (
+                                      <div className="text-[11px] font-semibold text-teal-900 flex items-center justify-between bg-white px-2.5 py-1.5 rounded-md border border-teal-100">
+                                        <span>Totais apurados:</span>
+                                        <span>{report.summary}</span>
+                                      </div>
+                                    )}
+                                  </div>
+                                )
+                              })()}
+                          </div>
                         ) : (
                           <div className="flex items-center gap-2 text-slate-500 italic py-1">
                             <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
