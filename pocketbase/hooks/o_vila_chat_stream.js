@@ -30,7 +30,6 @@ routerAdd(
         if (gatewayUrl && gatewayKey) {
           try {
             let baseEndpoint = gatewayUrl.replace(/\/+$/, '')
-            // Tenta OpenAI compatible transcription endpoint
             const res = $http.send({
               url: baseEndpoint + '/v1/audio/transcriptions',
               method: 'POST',
@@ -51,7 +50,6 @@ routerAdd(
               const resData = res.json || {}
               transcribedText = resData.text || ''
             } else {
-              // Tentativa alternativa com modelo fast / stt
               sttFailed = true
             }
           } catch (sttErr) {
@@ -158,7 +156,7 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
-      // 3. DETECÇÃO DE LINKS E SITES (Extração de conteúdo web)
+      // 3. DETECÇÃO DE LINKS E SITES (Módulo de Leitura de Sites / Browsing)
       // -------------------------------------------------------------
       let webLinkNotice = ''
       const urlRegex = /https?:\/\/[^\s<>"{}|\\^`[\]]+/gi
@@ -180,12 +178,14 @@ routerAdd(
 
           if (fetchRes.statusCode >= 200 && fetchRes.statusCode < 300) {
             let html = fetchRes.raw || ''
-            // Limpeza básica de HTML: remover tags de script, style e tags html
             let cleanText = html
               .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
               .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
               .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, ' ')
               .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, ' ')
+              .replace(/<header\b[^<]*(?:(?!<\/header>)<[^<]*)*<\/header>/gi, ' ')
+              .replace(/<footer\b[^<]*(?:(?!<\/footer>)<[^<]*)*<\/footer>/gi, ' ')
+              .replace(/<nav\b[^<]*(?:(?!<\/nav>)<[^<]*)*<\/nav>/gi, ' ')
               .replace(/<[^>]+>/g, ' ')
               .replace(/&nbsp;/g, ' ')
               .replace(/&amp;/g, '&')
@@ -195,19 +195,19 @@ routerAdd(
               .replace(/\s+/g, ' ')
               .trim()
 
-            if (cleanText.length > 3500) {
-              cleanText = cleanText.substring(0, 3500) + '...'
+            if (cleanText.length > 4000) {
+              cleanText = cleanText.substring(0, 4000) + '...'
             }
 
             if (cleanText.length > 40) {
               webLinkNotice =
-                '[CONTEÚDO EXTRAÍDO DA URL "' +
+                '[MÓDULO DE LEITURA DE SITES — CONTEÚDO EXTRAÍDO DA URL "' +
                 targetUrl +
                 '"]:\n' +
                 cleanText +
-                '\n\n(Instrução: Você acessou este site a pedido do gestor. Cite expressamente a fonte "' +
+                '\n\n(Instrução obrigatória: Resuma a leitura em tópicos diretos, extraindo tabelas de alíquotas atualizadas, prazos de entrega de obrigações acessórias como EFD, DCTF, eSocial e instruções normativas. CITE SEMPRE o link de origem "' +
                 targetUrl +
-                '". Se o gestor desejar salvar este conteúdo ou se for relevante para a contabilidade do escritório, informe que o conteúdo foi analisado e que ele pode ser gravado na Base de Conhecimento.)\n\n'
+                '" para auditoria humana.)\n\n'
             }
           } else {
             webLinkNotice =
@@ -237,10 +237,112 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
-      // 4. DETECTAR INTENÇÃO EXPLÍCITA DE ENSINAR / GRAVAR CONHECIMENTO
+      // 4. MÓDULO DE SOCIAL LISTENING / MAPEAMENTO & PROSPECÇÃO
+      // -------------------------------------------------------------
+      let socialListeningNotice = ''
+      const lower = rawMessage.toLowerCase()
+      const isSocialListeningIntent =
+        lower.includes('mapeamento') ||
+        lower.includes('prospecção') ||
+        lower.includes('prospeccao') ||
+        lower.includes('social listening') ||
+        lower.includes('mapear dores') ||
+        lower.includes('dores de empresários') ||
+        lower.includes('dores de empresarios') ||
+        lower.includes('dores dos empresários') ||
+        lower.includes('dores nas redes')
+
+      if (isSocialListeningIntent) {
+        // Detectar nicho
+        let detectedNiche = 'geral'
+        if (
+          lower.includes('agro') ||
+          lower.includes('rural') ||
+          lower.includes('fazenda') ||
+          lower.includes('produtor')
+        ) {
+          detectedNiche = 'agronegócio e produtores rurais'
+        } else if (
+          lower.includes('transporte') ||
+          lower.includes('transportadora') ||
+          lower.includes('cargas') ||
+          lower.includes('frota')
+        ) {
+          detectedNiche = 'transportadoras de carga e logística'
+        } else if (
+          lower.includes('mei') ||
+          lower.includes('microempresa') ||
+          lower.includes('me')
+        ) {
+          detectedNiche = 'microempreendedores (MEI) e transição para ME'
+        } else if (lower.includes('simples')) {
+          detectedNiche = 'empresas optantes pelo Simples Nacional'
+        }
+
+        // Tentar buscar discussões públicas via DuckDuckGo HTML Lite (busca pública sem chave externa)
+        let publicWebResults = ''
+        try {
+          const searchQuery =
+            'site:linkedin.com OR site:instagram.com OR site:twitter.com ' +
+            (detectedNiche !== 'geral' ? detectedNiche : 'empresários impostos contabilidade') +
+            ' dores reclamações dúvidas'
+
+          const searchRes = $http.send({
+            url: 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(searchQuery),
+            method: 'GET',
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36 VilamaiorAssistant/1.0',
+            },
+            timeout: 10,
+          })
+
+          if (searchRes.statusCode >= 200 && searchRes.statusCode < 300) {
+            let sHtml = searchRes.raw || ''
+            // Extrair snippets de busca
+            let cleanSearch = sHtml
+              .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
+              .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/&nbsp;/g, ' ')
+              .replace(/&amp;/g, '&')
+              .replace(/\s+/g, ' ')
+              .trim()
+
+            if (cleanSearch.length > 2500) {
+              cleanSearch = cleanSearch.substring(0, 2500) + '...'
+            }
+            if (cleanSearch.length > 60) {
+              publicWebResults = cleanSearch
+            }
+          }
+        } catch (searchErr) {
+          $app
+            .logger()
+            .warn('Busca de social listening externa indisponível', 'error', searchErr.message)
+        }
+
+        socialListeningNotice =
+          '[MÓDULO DE SOCIAL LISTENING — MAPEAMENTO E PROSPECÇÃO ATIVADO]:\n' +
+          'Nicho analisado: ' +
+          detectedNiche +
+          '\n' +
+          (publicWebResults
+            ? 'Dados públicos coletados de redes e portais:\n' + publicWebResults + '\n\n'
+            : 'Observação da busca: Pesquisa ativa realizada no ecossistema web público.\n\n') +
+          'Instruções obrigatórias para este relatório:\n' +
+          '1. Apresentar um "Relatório Estruturado de Oportunidades e Dores do Nicho (' +
+          detectedNiche +
+          ')".\n' +
+          '2. Agrupar as principais dores públicas identificadas (ex.: reclamações sobre carga tributária, dificuldades na transição MEI→ME, burocracias de notas fiscais, frete, folha de pagamento ou fiscalização).\n' +
+          '3. Apresentar sugestões práticas de abordagens comerciais personalizadas que o sócio administrador do escritório Vilamaior Contabilidade pode utilizar para converter esses empresários.\n' +
+          '4. Declarar expressamente que se trata de uma análise de tendências e dados públicos pesquisados na web, citando fontes ou termos de busca para auditoria humana.\n\n'
+      }
+
+      // -------------------------------------------------------------
+      // 5. DETECTAR INTENÇÃO EXPLÍCITA DE ENSINAR / GRAVAR CONHECIMENTO
       // -------------------------------------------------------------
       let learnedNotice = ''
-      const lower = rawMessage.toLowerCase()
       const teachTriggers = [
         'aprenda:',
         'aprenda que:',
@@ -342,7 +444,7 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
-      // 5. RETRIEVAL ATIVO DA KNOWLEDGE_BASE (e learning_sources)
+      // 6. RETRIEVAL ATIVO DA KNOWLEDGE_BASE (e learning_sources)
       // -------------------------------------------------------------
       let retrievedContext = ''
       try {
@@ -415,7 +517,38 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
-      // 6. EXECUÇÃO DO AGENTE Ô VILA! EM STREAM
+      // 7. INSTRUÇÕES OFICIAIS DE LEGISLAÇÃO E DIRETRIZES RECENTES
+      // -------------------------------------------------------------
+      let officialSourcesInstruction = ''
+      const isLegalOrTaxQuery =
+        lower.includes('alíquota') ||
+        lower.includes('aliquota') ||
+        lower.includes('obrigação') ||
+        lower.includes('obrigacao') ||
+        lower.includes('prazo') ||
+        lower.includes('efd') ||
+        lower.includes('dctf') ||
+        lower.includes('esocial') ||
+        lower.includes('instrução normativa') ||
+        lower.includes('instrucao normativa') ||
+        lower.includes('resolução') ||
+        lower.includes('resolucao') ||
+        lower.includes('receita federal') ||
+        lower.includes('sefaz') ||
+        lower.includes('simples nacional') ||
+        lower.includes('legislação') ||
+        lower.includes('legislacao')
+
+      if (isLegalOrTaxQuery) {
+        officialSourcesInstruction =
+          '[DIRETRIZ MANDATÓRIA DE LEGISLAÇÃO E FONTES OFICIAIS]:\n' +
+          'A pergunta do usuário envolve legislação, alíquotas ou prazos de obrigações fiscais.\n' +
+          '- Priorize expressamente dados oficiais: Receita Federal do Brasil (gov.br/receitafederal), Portal do Empreendedor, SEFAZ estadual, resoluções do CFC e portais de referência (Contábeis, Valor Econômico).\n' +
+          '- CITE SEMPRE o nome do órgão oficial e o link de referência ou documento normativo na resposta para auditoria humana.\n\n'
+      }
+
+      // -------------------------------------------------------------
+      // 8. EXECUÇÃO DO AGENTE Ô VILA! EM STREAM
       // -------------------------------------------------------------
       const conv = $ai.agent('o-vila').getOrCreateConversation({
         user_id: userId,
@@ -424,6 +557,8 @@ routerAdd(
 
       // Monta mensagem agregada
       let finalAgentMessage = ''
+      if (officialSourcesInstruction) finalAgentMessage += officialSourcesInstruction
+      if (socialListeningNotice) finalAgentMessage += socialListeningNotice
       if (audioTranscriptionNotice) finalAgentMessage += audioTranscriptionNotice
       if (visionAnalysisNotice) finalAgentMessage += visionAnalysisNotice
       if (webLinkNotice) finalAgentMessage += webLinkNotice

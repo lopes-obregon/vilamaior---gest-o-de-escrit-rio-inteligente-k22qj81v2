@@ -74,28 +74,34 @@ import {
 
 const SUGGESTIONS = [
   {
+    icon: Globe,
+    label: 'Prazos de Obrigações Acessórias',
+    prompt:
+      'Prazos de obrigações acessórias deste mês (com fontes oficiais: Receita Federal, Portal do Empreendedor, SEFAZ e CFC)',
+  },
+  {
+    icon: Radio,
+    label: 'Social Listening: Dores do Agronegócio',
+    prompt:
+      'Mapear dores de empresários do agronegócio nas redes sociais e portais públicos, gerando relatório de oportunidades comerciais para o escritório',
+  },
+  {
+    icon: RefreshCw,
+    label: 'Mudanças no Simples Nacional',
+    prompt:
+      'Analisar mudanças recentes no Simples Nacional citando as fontes oficiais e tabelas de alíquotas atualizadas',
+  },
+  {
     icon: HelpCircle,
     label: 'Consultoria MEI e Regras',
     prompt:
       'Quais são os limites atuais de faturamento do MEI, regras de emissão de NFS-e e o valor das guias DAS mensais?',
   },
   {
-    icon: RefreshCw,
-    label: 'Desenquadramento MEI para ME',
-    prompt:
-      'Como funciona o desenquadramento do MEI quando ultrapassa o limite de faturamento e quais os passos para virar ME?',
-  },
-  {
     icon: Printer,
     label: 'Relatório Financeiro Imprimível',
     prompt:
       'Gere um relatório financeiro do mês para impressão com receitas, faturas em aberto e despesas.',
-  },
-  {
-    icon: TrendingUp,
-    label: 'Onde estou perdendo dinheiro?',
-    prompt:
-      'Analise onde estou perdendo dinheiro ou deixando de receber: faturas em aberto/vencidas e inadimplência.',
   },
   {
     icon: Tractor,
@@ -108,6 +114,12 @@ const SUGGESTIONS = [
     label: 'Transportadora de Cargas',
     prompt:
       'O que uma empresa transportadora precisa apresentar para contratar o escritório contábil e quais exigências burocráticas (ANTT, CTe, sindicatos) devemos mapear?',
+  },
+  {
+    icon: TrendingUp,
+    label: 'Onde estou perdendo dinheiro?',
+    prompt:
+      'Analise onde estou perdendo dinheiro ou deixando de receber: faturas em aberto/vencidas e inadimplência.',
   },
 ]
 
