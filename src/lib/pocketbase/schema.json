@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-16T20:05:19.165Z",
+  "generatedAt": "2026-09-16T20:37:02.871Z",
   "collections": [
     {
       "name": "users",
@@ -507,9 +507,21 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tags",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": []
+      "indexes": ["CREATE INDEX `idx_kb_category` ON `knowledge_base` (category)"]
     },
     {
       "name": "whatsapp_config",

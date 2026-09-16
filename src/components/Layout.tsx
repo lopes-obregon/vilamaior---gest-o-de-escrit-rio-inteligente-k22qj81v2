@@ -115,12 +115,6 @@ export default function Layout() {
       roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
     },
     {
-      name: 'Base de Conhecimento',
-      href: '/conhecimento',
-      icon: BookOpen,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
-    },
-    {
       name: 'Contratos',
       href: '/contratos',
       icon: FileText,
@@ -136,12 +130,6 @@ export default function Layout() {
       name: 'Ô Vila!',
       href: '/assistente',
       icon: Bot,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
-    },
-    {
-      name: 'Chat Mei',
-      href: '/chat',
-      icon: MessageSquare,
       roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
     },
     { name: 'Integrações', href: '/integracoes', icon: Plug, roles: ['admin'] },

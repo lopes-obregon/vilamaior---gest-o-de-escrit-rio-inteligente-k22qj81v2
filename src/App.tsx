@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from '@/components/ui/toaster'
 import { Toaster as Sonner } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -11,10 +11,9 @@ import Login from './pages/Login'
 import Agenda from './pages/Agenda'
 import Documentos from './pages/Documentos'
 import Tarefas from './pages/Tarefas'
+import ChecklistGestor from './pages/ChecklistGestor'
 import Resultados from './pages/Resultados'
 import Usuarios from './pages/Usuarios'
-import Conhecimento from './pages/KnowledgeBase'
-import Chat from './pages/Chat'
 import WhatsApp from './pages/WhatsApp'
 import Portal from './pages/Portal'
 import Financeiro from './pages/Financeiro'
@@ -22,7 +21,6 @@ import Contratos from './pages/Contratos'
 import ContratoDetalhes from './pages/ContratoDetalhes'
 import AssistenteVila from './pages/AssistenteVila'
 import Integracoes from './pages/Integracoes'
-import ChecklistGestor from './pages/ChecklistGestor'
 import NotFound from './pages/NotFound'
 
 const App = () => (
@@ -43,9 +41,9 @@ const App = () => (
               <Route path="/checklist-gestor" element={<ChecklistGestor />} />
               <Route path="/resultados" element={<Resultados />} />
               <Route path="/usuarios" element={<Usuarios />} />
-              <Route path="/conhecimento" element={<Conhecimento />} />
+              <Route path="/conhecimento" element={<Navigate to="/assistente" replace />} />
               <Route path="/assistente" element={<AssistenteVila />} />
-              <Route path="/chat" element={<Chat />} />
+              <Route path="/chat" element={<Navigate to="/assistente" replace />} />
               <Route path="/financeiro" element={<Financeiro />} />
               <Route path="/contratos" element={<Contratos />} />
               <Route path="/contratos/:id" element={<ContratoDetalhes />} />

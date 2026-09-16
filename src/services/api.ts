@@ -25,8 +25,27 @@ export const api = {
   updateTask: (id: string, data: any) => pb.collection('tasks').update(id, data),
   deleteTask: (id: string) => pb.collection('tasks').delete(id),
 
-  getKB: () => pb.collection('knowledge_base').getFullList({ sort: '-created' }),
-  createKB: (data: any) => pb.collection('knowledge_base').create(data),
+  getKB: (options?: { category?: string; search?: string }) => {
+    const filters: string[] = []
+    if (options?.category && options.category !== 'todas') {
+      filters.push(`category = "${options.category}"`)
+    }
+    if (options?.search) {
+      filters.push(
+        `(title ~ "${options.search}" || content ~ "${options.search}" || tags ~ "${options.search}")`,
+      )
+    }
+    return pb.collection('knowledge_base').getFullList({
+      sort: '-created',
+      filter: filters.length > 0 ? filters.join(' && ') : undefined,
+    })
+  },
+  createKB: (data: { title: string; content: string; category?: string; tags?: string }) =>
+    pb.collection('knowledge_base').create(data),
+  updateKB: (
+    id: string,
+    data: { title?: string; content?: string; category?: string; tags?: string },
+  ) => pb.collection('knowledge_base').update(id, data),
   deleteKB: (id: string) => pb.collection('knowledge_base').delete(id),
 
   getUsers: () =>
