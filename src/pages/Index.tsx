@@ -12,6 +12,9 @@ import {
   ArrowDownLeft,
   ChevronRight,
   ShieldAlert,
+  Receipt,
+  FileCheck2,
+  AlertCircle,
 } from 'lucide-react'
 import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
@@ -20,6 +23,14 @@ import pb from '@/lib/pocketbase/client'
 import { formatBRDate } from '@/lib/date-utils'
 
 interface DashboardData {
+  // Novos 3 widgets
+  openInvoicesCount: number
+  openInvoicesTotal: number
+  upcomingInvoices: any[]
+  activeContractsTotalMonthly: number
+  activeContractsTotalCount: number
+  overdueTasksCount: number
+  // Widgets anteriores mantidos
   mrr: number
   activeContractsCount: number
   expiringDocsCount: number
@@ -34,6 +45,12 @@ interface DashboardData {
 export default function Index() {
   const { user } = useAuth()
   const [data, setData] = useState<DashboardData>({
+    openInvoicesCount: 0,
+    openInvoicesTotal: 0,
+    upcomingInvoices: [],
+    activeContractsTotalMonthly: 0,
+    activeContractsTotalCount: 0,
+    overdueTasksCount: 0,
     mrr: 0,
     activeContractsCount: 0,
     expiringDocsCount: 0,
@@ -64,6 +81,8 @@ export default function Index() {
         tasksRes,
         recentDocsRes,
         recentApptsRes,
+        openInvoicesRes,
+        overdueTasksRes,
       ] = await Promise.all([
         // 1a. Active contracts collection
         pb.collection('contracts').getList(1, 200, {
@@ -104,6 +123,16 @@ export default function Index() {
         pb.collection('appointments').getList(1, 3, {
           sort: '-created',
           fields: 'id,title,created',
+        }),
+        // 4. ITEM 1: Faturas em aberto (status != 'pago' && status != 'cancelado')
+        pb.collection('invoices').getList(1, 50, {
+          filter: "status = 'pendente' || status = 'em_atraso'",
+          sort: 'due_date',
+          expand: 'client_id',
+        }),
+        // 5. ITEM 1: Tarefas vencidas (prazo passado e não concluídas)
+        pb.collection('tasks').getList(1, 1, {
+          filter: `status != 'concluido' && due_date != '' && due_date < '${todayStr}'`,
         }),
       ])
 
@@ -159,7 +188,21 @@ export default function Index() {
         .sort((a, b) => new Date(b.created).getTime() - new Date(a.created).getTime())
         .slice(0, 5)
 
+      // ITEM 1: Faturas em aberto cálculo de soma e lista das mais próximas
+      const openInvoicesItems = openInvoicesRes.items || []
+      const openInvoicesTotal = openInvoicesItems.reduce(
+        (sum, inv) => sum + Number(inv.amount || 0),
+        0,
+      )
+      const upcomingInvoices = openInvoicesItems.slice(0, 3)
+
       setData({
+        openInvoicesCount: openInvoicesRes.totalItems,
+        openInvoicesTotal,
+        upcomingInvoices,
+        activeContractsTotalMonthly: totalMrr,
+        activeContractsTotalCount: activeCount,
+        overdueTasksCount: overdueTasksRes.totalItems,
         mrr: totalMrr,
         activeContractsCount: activeCount,
         expiringDocsCount: docsRes.totalItems,
@@ -186,6 +229,7 @@ export default function Index() {
   useRealtime('transactions', loadDashboardData)
   useRealtime('appointments', loadDashboardData)
   useRealtime('tasks', loadDashboardData)
+  useRealtime('invoices', loadDashboardData)
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -212,9 +256,169 @@ export default function Index() {
         </div>
       </div>
 
-      {/* TOP 3 MANDATORY WIDGETS */}
+      {/* ITEM 1: 3 WIDGETS RESUMIDOS NO TOPO DO DASHBOARD */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* WIDGET 1: Receita Recorrente Mensal (MRR) */}
+        {/* WIDGET RESUMO 1: Faturas em Aberto */}
+        <Card className="border-l-4 border-l-rose-600 shadow-sm hover:shadow-md transition-shadow bg-white flex flex-col justify-between">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <div>
+              <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                <Receipt className="w-4 h-4 text-rose-600" />
+                Faturas em Aberto
+              </CardTitle>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {data.openInvoicesCount}{' '}
+                {data.openInvoicesCount === 1 ? 'fatura pendente' : 'faturas pendentes'}
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <Receipt className="w-5 h-5" />
+            </div>
+          </CardHeader>
+          <CardContent className="pt-1 space-y-2">
+            <div className="text-2xl font-black text-rose-950 tracking-tight">
+              {loading ? '...' : formatCurrency(data.openInvoicesTotal)}
+            </div>
+
+            {/* Lista das mais próximas do vencimento */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-100">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+                Mais próximas do vencimento:
+              </span>
+              {data.upcomingInvoices.length === 0 ? (
+                <p className="text-xs text-slate-400">Nenhuma fatura em aberto.</p>
+              ) : (
+                data.upcomingInvoices.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex items-center justify-between text-xs py-1 px-1.5 rounded bg-slate-50 border border-slate-100"
+                  >
+                    <span className="truncate max-w-[150px] font-medium text-slate-700">
+                      {inv.expand?.client_id?.name || inv.invoice_number || 'Fatura'}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-slate-500 text-[11px]">
+                        {inv.due_date ? formatBRDate(inv.due_date) : '-'}
+                      </span>
+                      <span className="font-bold text-rose-700">
+                        {formatCurrency(Number(inv.amount || 0))}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span className="text-slate-500">Gestão de cobrança</span>
+              <Link
+                to="/financeiro"
+                className="font-medium text-rose-700 hover:text-rose-900 flex items-center gap-0.5"
+              >
+                Ver faturas <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* WIDGET RESUMO 2: Contratos Ativos */}
+        <Card className="border-l-4 border-l-blue-600 shadow-sm hover:shadow-md transition-shadow bg-white flex flex-col justify-between">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <div>
+              <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                <FileCheck2 className="w-4 h-4 text-blue-600" />
+                Contratos Ativos
+              </CardTitle>
+              <p className="text-xs text-slate-500 mt-0.5">Receita mensal equivalente calculada</p>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <FileCheck2 className="w-5 h-5" />
+            </div>
+          </CardHeader>
+          <CardContent className="pt-1 space-y-3">
+            <div>
+              <div className="text-2xl font-black text-blue-950 tracking-tight">
+                {loading ? '...' : `${data.activeContractsTotalCount} contratos`}
+              </div>
+              <p className="text-xs font-semibold text-blue-800 mt-0.5">
+                {loading ? '...' : `${formatCurrency(data.activeContractsTotalMonthly)} / mês`}
+              </p>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-blue-50/60 border border-blue-100 text-xs text-slate-600 space-y-1">
+              <div className="flex justify-between">
+                <span>Receita mensal normalizada:</span>
+                <strong className="text-blue-900">
+                  {formatCurrency(data.activeContractsTotalMonthly)}
+                </strong>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Ponderada por planos mensais, trimestrais e anuais.
+              </p>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span className="text-slate-500">Carteira de clientes</span>
+              <Link
+                to="/contratos"
+                className="font-medium text-blue-700 hover:text-blue-900 flex items-center gap-0.5"
+              >
+                Gerenciar contratos <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* WIDGET RESUMO 3: Tarefas Vencidas com link direto para o Kanban */}
+        <Card className="border-l-4 border-l-amber-600 shadow-sm hover:shadow-md transition-shadow bg-white flex flex-col justify-between">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <div>
+              <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 text-amber-600" />
+                Tarefas Vencidas
+              </CardTitle>
+              <p className="text-xs text-slate-500 mt-0.5">Prazo expirado e pendentes</p>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+          </CardHeader>
+          <CardContent className="pt-1 space-y-3">
+            <div>
+              <div className="text-2xl font-black text-amber-950 tracking-tight">
+                {loading ? '...' : data.overdueTasksCount}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {data.overdueTasksCount === 0
+                  ? 'Nenhuma tarefa em atraso. Tudo em dia!'
+                  : 'Requer atenção imediata da equipe.'}
+              </p>
+            </div>
+
+            <div className="p-2.5 rounded-lg bg-amber-50/60 border border-amber-100 text-xs text-amber-900">
+              {data.overdueTasksCount > 0 ? (
+                <span>⚠️ Existem obrigações contábeis com prazo expirado.</span>
+              ) : (
+                <span>✅ Todas as obrigações e rotinas estão dentro do prazo.</span>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+              <span className="text-slate-500">Quadro Kanban</span>
+              <Link
+                to="/tarefas"
+                className="font-bold text-amber-800 hover:text-amber-950 flex items-center gap-0.5"
+              >
+                Abrir Kanban de Tarefas <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* WIDGETS EXISTENTES INTEGRADOS (Receita Recorrente, Documentos Expirando, Transações Pendentes) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* WIDGET EXISTENTE 1: Receita Recorrente Mensal (MRR) */}
         <Card className="border-l-4 border-l-blue-900 shadow-sm hover:shadow-md transition-shadow bg-white">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div>
@@ -245,7 +449,7 @@ export default function Index() {
           </CardContent>
         </Card>
 
-        {/* WIDGET 2: Documentos Expirando em 7 dias */}
+        {/* WIDGET EXISTENTE 2: Documentos Expirando em 7 dias */}
         <Card className="border-l-4 border-l-amber-500 shadow-sm hover:shadow-md transition-shadow bg-white">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div>
@@ -278,7 +482,7 @@ export default function Index() {
           </CardContent>
         </Card>
 
-        {/* WIDGET 3: Transações / Faturas Pendentes */}
+        {/* WIDGET EXISTENTE 3: Transações Pendentes */}
         <Card className="border-l-4 border-l-emerald-600 shadow-sm hover:shadow-md transition-shadow bg-white">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div>

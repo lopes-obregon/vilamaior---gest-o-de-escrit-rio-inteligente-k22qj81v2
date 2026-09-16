@@ -37,14 +37,22 @@ import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 
 const roleLabel: Record<string, string> = {
-  admin: 'Administrador',
+  admin: 'Gestor (Admin)',
+  contador: 'Contador',
+  assistente: 'Assistente',
+  staff: 'Consultor',
   employee: 'Funcionário',
+  viewer: 'Recepcionista (Viewer)',
   client: 'Cliente',
 }
 
 const roleColor: Record<string, string> = {
   admin: 'bg-purple-100 text-purple-700',
+  contador: 'bg-indigo-100 text-indigo-700',
+  assistente: 'bg-amber-100 text-amber-700',
+  staff: 'bg-cyan-100 text-cyan-700',
   employee: 'bg-blue-100 text-blue-700',
+  viewer: 'bg-slate-100 text-slate-700',
   client: 'bg-teal-100 text-teal-700',
 }
 
@@ -114,7 +122,7 @@ export default function Usuarios() {
     contracts.filter((c) => c.client_id).map((c) => c.client_id),
   )
 
-  const team = users.filter((u) => u.role === 'admin' || u.role === 'employee')
+  const team = users.filter((u) => u.role !== 'client')
   const clients = users.filter((u) => u.role === 'client')
   const filteredClients = clients.filter((u) => {
     if (!search) return true

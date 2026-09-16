@@ -22,6 +22,7 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { FileText, Plus, Pencil, Globe } from 'lucide-react'
+import { useAuth } from '@/hooks/use-auth'
 
 interface Props {
   open: boolean
@@ -30,6 +31,7 @@ interface Props {
 }
 
 export function ContractDialog({ open, onOpenChange, client }: Props) {
+  const { canEditFinancial } = useAuth()
   const [contracts, setContracts] = useState<Contract[]>([])
   const [editContract, setEditContract] = useState<Contract | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -91,14 +93,16 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         value: Number(form.value),
         monthly_fee: Number(form.value),
         billing_period: form.billing_period,
-        status: form.status as 'ativo' | 'inativo' | 'suspenso',
+        status: (editContract ? form.status : 'rascunho') as any,
       }
       if (editContract) {
         await updateContract(editContract.id, data)
         toast.success('Contrato atualizado')
       } else {
         await createContract(data)
-        toast.success('Contrato criado')
+        toast.success(
+          'Contrato criado em status rascunho. Vincule os serviços na tela de detalhes antes de ativá-lo.',
+        )
       }
       setShowForm(false)
       load()
@@ -202,40 +206,45 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   <Input
                     type="number"
                     step="0.01"
+                    disabled={!canEditFinancial}
                     value={form.value || ''}
                     onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
                     placeholder="0,00"
+                    title={
+                      !canEditFinancial
+                        ? 'Assistentes não têm permissão para editar valor de contrato'
+                        : ''
+                    }
                   />
+                  {!canEditFinancial && (
+                    <p className="text-[10px] text-amber-600 mt-0.5">
+                      Edição de valor restrita a Gestor e Contador.
+                    </p>
+                  )}
                 </div>
                 <div>
-                  <Label className="text-xs">Periodicidade</Label>
+                  <Label className="text-xs">Status</Label>
                   <Select
-                    value={form.billing_period}
-                    onValueChange={(v: BillingPeriod) => setForm({ ...form, billing_period: v })}
+                    value={editContract ? form.status : 'rascunho'}
+                    disabled={!editContract}
+                    onValueChange={(v) => setForm({ ...form, status: v })}
                   >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="mensal">Mensal</SelectItem>
-                      <SelectItem value="trimestral">Trimestral</SelectItem>
-                      <SelectItem value="anual">Anual</SelectItem>
+                      <SelectItem value="rascunho">Rascunho</SelectItem>
+                      <SelectItem value="ativo">Ativo</SelectItem>
+                      <SelectItem value="inativo">Inativo</SelectItem>
+                      <SelectItem value="suspenso">Suspenso</SelectItem>
                     </SelectContent>
                   </Select>
+                  {!editContract && (
+                    <p className="text-[10px] text-amber-600 mt-1">
+                      Novo contrato inicia como rascunho.
+                    </p>
+                  )}
                 </div>
-              </div>
-              <div>
-                <Label className="text-xs">Status</Label>
-                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ativo">Ativo</SelectItem>
-                    <SelectItem value="inativo">Inativo</SelectItem>
-                    <SelectItem value="suspenso">Suspenso</SelectItem>
-                  </SelectContent>
-                </Select>{' '}
               </div>
               <div className="flex gap-2">
                 <Button type="submit" className="flex-1 bg-teal-600 hover:bg-teal-700">

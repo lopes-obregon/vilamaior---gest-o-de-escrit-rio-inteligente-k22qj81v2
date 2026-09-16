@@ -25,6 +25,7 @@ import {
 } from '@/lib/document-validator'
 import pb from '@/lib/pocketbase/client'
 import { Loader2, Search, CheckCircle, AlertTriangle } from 'lucide-react'
+import { useAuth } from '@/hooks/use-auth'
 
 interface UserFormDialogProps {
   open: boolean
@@ -41,6 +42,7 @@ export function UserFormDialog({
   currentUserId,
   onSaved,
 }: UserFormDialogProps) {
+  const { canEditFinancial, isAdmin } = useAuth()
   const isEdit = !!user
   const [form, setForm] = useState({
     name: '',
@@ -364,29 +366,43 @@ export function UserFormDialog({
             />
           </div>
           <div>
-            <Label>Papel</Label>
-            <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
+            <Label>Papel / Nível de Acesso</Label>
+            <Select
+              value={form.role}
+              onValueChange={(v) => setForm({ ...form, role: v })}
+              disabled={!isAdmin && isEdit && user?.role === 'admin'}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="client">Cliente</SelectItem>
-                <SelectItem value="employee">Funcionário</SelectItem>
-                <SelectItem value="admin">Administrador</SelectItem>
+                <SelectItem value="client">Cliente (Acesso apenas aos próprios dados)</SelectItem>
+                <SelectItem value="assistente">
+                  Assistente (Não edita valores/dados fiscais)
+                </SelectItem>
+                <SelectItem value="contador">Contador (Acesso operacional completo)</SelectItem>
+                <SelectItem value="employee">Funcionário Geral</SelectItem>
+                <SelectItem value="staff">Consultor (Staff)</SelectItem>
+                <SelectItem value="viewer">Recepcionista (Somente Leitura)</SelectItem>
+                {isAdmin && (
+                  <SelectItem value="admin">Gestor (Acesso Total / Administrador)</SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
 
-          {(form.role === 'admin' || form.role === 'employee') && (
+          {form.role !== 'client' && (
             <div>
               <Label>CPF / CNPJ do Usuário</Label>
               <Input
                 value={form.tax_id}
                 placeholder="000.000.000-00 ou 00.000.000/0001-00"
                 onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
+                disabled={!canEditFinancial}
               />
               <p className="text-[11px] text-slate-400 mt-1">
                 Usado para identificação nos contratos quando você optar por assinar como usuário.
+                {!canEditFinancial && ' (Restrito a Gestor e Contador)'}
               </p>
             </div>
           )}
@@ -418,6 +434,7 @@ export function UserFormDialog({
                   <Input
                     value={form.tax_id}
                     placeholder="000.000.000-00 ou 00.000.000/0001-00"
+                    disabled={!canEditFinancial}
                     onChange={(e) => handleDocumentChange(e.target.value)}
                     className={
                       docValidation.valid === false
@@ -426,7 +443,17 @@ export function UserFormDialog({
                           ? 'border-emerald-500 focus-visible:ring-emerald-500'
                           : ''
                     }
+                    title={
+                      !canEditFinancial
+                        ? 'Assistentes não têm permissão para alterar dados fiscais (CPF/CNPJ)'
+                        : ''
+                    }
                   />
+                  {!canEditFinancial && (
+                    <p className="text-[10px] text-amber-600 mt-0.5">
+                      Dados fiscais bloqueados para edição pelo papel Assistente.
+                    </p>
+                  )}
                   {docValidation.valid === true && (
                     <CheckCircle className="w-4 h-4 text-emerald-600 absolute right-3 top-1/2 -translate-y-1/2" />
                   )}
@@ -456,9 +483,20 @@ export function UserFormDialog({
                   <Input
                     type="number"
                     step="0.01"
+                    disabled={!canEditFinancial}
                     value={form.contract_value}
                     onChange={(e) => setForm({ ...form, contract_value: e.target.value })}
+                    title={
+                      !canEditFinancial
+                        ? 'Assistentes não têm permissão para alterar valor de contrato'
+                        : ''
+                    }
                   />
+                  {!canEditFinancial && (
+                    <p className="text-[10px] text-amber-600 mt-0.5">
+                      Edição bloqueada para o papel Assistente.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <Label>Perfil de Acesso</Label>
@@ -474,7 +512,9 @@ export function UserFormDialog({
                       <SelectItem value="viewer">
                         Recepcionista (Somente Leitura / Viewer)
                       </SelectItem>
+                      <SelectItem value="assistente">Assistente</SelectItem>
                       <SelectItem value="staff">Consultor (Staff)</SelectItem>
+                      <SelectItem value="contador">Contador</SelectItem>
                       <SelectItem value="employee">Funcionário Padrão</SelectItem>
                       <SelectItem value="admin">Gestor (Administrador)</SelectItem>
                     </SelectContent>

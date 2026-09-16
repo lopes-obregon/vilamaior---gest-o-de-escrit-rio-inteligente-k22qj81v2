@@ -102,7 +102,7 @@ import {
 export default function ContratoDetalhes() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { user: currentUser } = useAuth()
+  const { user: currentUser, canEditFinancial } = useAuth()
 
   // Base state
   const [contract, setContract] = useState<Contract | null>(null)
@@ -358,6 +358,11 @@ export default function ContratoDetalhes() {
   // Save Contract Form
   const handleSaveContract = async () => {
     if (!id) return
+    if (status === 'ativo' && contractServices.length === 0) {
+      toast.error('Contrato não pode ser ativado sem nenhum serviço vinculado.')
+      return
+    }
+
     try {
       setSaving(true)
       await updateContract(id, {
@@ -656,6 +661,23 @@ export default function ContratoDetalhes() {
         </div>
       </div>
 
+      {/* Aviso quando o contrato estiver sem serviços vinculados */}
+      {contractServices.length === 0 && (
+        <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 flex items-start gap-3 shadow-xs">
+          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="text-xs space-y-1">
+            <p className="font-bold text-sm text-amber-950">
+              Aviso: Contrato sem serviços vinculados
+            </p>
+            <p className="text-amber-800">
+              Para ativar este contrato e iniciar o faturamento, é obrigatório vincular pelo menos
+              um serviço do catálogo. Enquanto não houver serviços, o contrato permanecerá em{' '}
+              <strong>Rascunho</strong>.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Main Grid: Left column (Dados + Serviços) & Right column (Modelo com IA + Total) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Side: 7 Cols */}
@@ -716,14 +738,21 @@ export default function ContratoDetalhes() {
                       type="number"
                       step="0.01"
                       min="0"
+                      disabled={!canEditFinancial}
                       className="pl-9 font-semibold text-slate-900"
                       value={monthlyFee || ''}
                       onChange={(e) => setMonthlyFee(Number(e.target.value))}
                       placeholder="0,00"
+                      title={
+                        !canEditFinancial
+                          ? 'Assistentes não têm permissão para editar valor de contrato'
+                          : ''
+                      }
                     />
                   </div>
                   <p className="text-[11px] text-slate-400">
                     Valor do contrato cobrado conforme a periodicidade.
+                    {!canEditFinancial && ' (Restrito a Gestor e Contador)'}
                   </p>
                 </div>
 
@@ -753,17 +782,35 @@ export default function ContratoDetalhes() {
                   <Label htmlFor="c-status" className="text-xs font-semibold text-slate-700">
                     Status do Contrato
                   </Label>
-                  <Select value={status} onValueChange={(val: ContractStatus) => setStatus(val)}>
+                  <Select
+                    value={status}
+                    onValueChange={(val: ContractStatus) => {
+                      if (val === 'ativo' && contractServices.length === 0) {
+                        toast.error(
+                          'Contrato não pode ser ativado sem nenhum serviço vinculado. Adicione um serviço antes de ativar.',
+                        )
+                        return
+                      }
+                      setStatus(val)
+                    }}
+                  >
                     <SelectTrigger id="c-status">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="rascunho">Rascunho</SelectItem>
-                      <SelectItem value="ativo">Ativo</SelectItem>
+                      <SelectItem value="ativo" disabled={contractServices.length === 0}>
+                        Ativo {contractServices.length === 0 ? '(requer serviços)' : ''}
+                      </SelectItem>
                       <SelectItem value="suspenso">Suspenso</SelectItem>
                       <SelectItem value="encerrado">Encerrado</SelectItem>
                     </SelectContent>
                   </Select>
+                  {contractServices.length === 0 && (
+                    <p className="text-[10px] text-amber-600 font-medium">
+                      Ativação bloqueada: adicione ao menos um serviço abaixo.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

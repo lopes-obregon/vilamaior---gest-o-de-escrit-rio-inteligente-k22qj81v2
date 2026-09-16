@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-09-16T19:28:46.734Z",
+  "generatedAt": "2026-09-16T19:48:28.817Z",
   "collections": [
     {
       "name": "users",
       "type": "auth",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
-        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'staff' || @request.auth.role = 'employee') && role != 'admin') || id = @request.auth.id)",
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee') && role != 'admin') || id = @request.auth.id)",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -43,7 +43,15 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["admin", "staff", "viewer", "employee", "client"]
+          "selectValues": [
+            "admin",
+            "contador",
+            "assistente",
+            "staff",
+            "employee",
+            "viewer",
+            "client"
+          ]
         },
         {
           "name": "phone",
@@ -221,8 +229,8 @@
       "apiRules": {
         "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
         "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
-        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || client_id = @request.auth.id)",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || client_id = @request.auth.id)",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -292,10 +300,10 @@
       "name": "tasks",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id)",
-        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id || client_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || assignee_id = @request.auth.id || client_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -430,9 +438,30 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "entity_id",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": []
+      "indexes": [
+        "CREATE INDEX `idx_notifs_user_read` ON `notifications` (user_id, read)",
+        "CREATE INDEX `idx_notifs_entity_type` ON `notifications` (entity_id, type)"
+      ]
     },
     {
       "name": "knowledge_base",
@@ -899,10 +928,10 @@
       "name": "invoices",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != '' && @request.auth.role != 'client'",
-        "update": "@request.auth.id != '' && @request.auth.role != 'client'",
+        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -996,10 +1025,10 @@
       "name": "contracts",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -1601,6 +1630,169 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_saved_filters_user_page ON saved_filters (user_id, page)"]
+    },
+    {
+      "name": "integrations",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "view": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "create": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "update": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "service",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "base_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "api_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "api_secret",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "certificate_filename",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "config",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "last_sync",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["desconectado", "conectado", "erro"]
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_integrations_service ON integrations (service)"]
+    },
+    {
+      "name": "fiscal_documents",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "client_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["NF-e", "NFS-e"]
+        },
+        {
+          "name": "number",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "issue_date",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["pendente_envio", "processando", "autorizada", "cancelada", "rejeitada"]
+        },
+        {
+          "name": "xml_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "integration_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "integrations"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_fiscal_client ON fiscal_documents (client_id, status)"]
     }
   ]
 }

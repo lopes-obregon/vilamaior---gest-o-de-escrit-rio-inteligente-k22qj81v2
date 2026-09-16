@@ -21,6 +21,7 @@ import Financeiro from './pages/Financeiro'
 import Contratos from './pages/Contratos'
 import ContratoDetalhes from './pages/ContratoDetalhes'
 import AssistenteVila from './pages/AssistenteVila'
+import Integracoes from './pages/Integracoes'
 import ChecklistGestor from './pages/ChecklistGestor'
 import NotFound from './pages/NotFound'
 
@@ -48,6 +49,7 @@ const App = () => (
               <Route path="/financeiro" element={<Financeiro />} />
               <Route path="/contratos" element={<Contratos />} />
               <Route path="/contratos/:id" element={<ContratoDetalhes />} />
+              <Route path="/integracoes" element={<Integracoes />} />
               <Route path="/configuracoes/whatsapp" element={<WhatsApp />} />
             </Route>
             <Route path="*" element={<NotFound />} />

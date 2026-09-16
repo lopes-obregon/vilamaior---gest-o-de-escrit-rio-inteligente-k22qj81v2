@@ -27,7 +27,8 @@ import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { GlobalSearch } from '@/components/global-search'
-import { Building2 } from 'lucide-react'
+import { NotificationBell } from '@/components/notification-bell'
+import { Building2, Plug } from 'lucide-react'
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -75,29 +76,75 @@ export default function Layout() {
   }
 
   const nav = [
-    { name: 'Dashboard', href: '/', icon: LayoutDashboard, roles: ['admin', 'employee'] },
+    {
+      name: 'Dashboard',
+      href: '/',
+      icon: LayoutDashboard,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
+    },
     { name: 'Meu Portal', href: '/portal', icon: LayoutDashboard, roles: ['client'] },
-    { name: 'Agenda', href: '/agenda', icon: Calendar, roles: ['admin', 'employee'] },
-    { name: 'Documentos', href: '/documentos', icon: FileText, roles: ['admin', 'employee'] },
-    { name: 'Tarefas', href: '/tarefas', icon: CheckSquare, roles: ['admin', 'employee'] },
+    {
+      name: 'Agenda',
+      href: '/agenda',
+      icon: Calendar,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
+    },
+    {
+      name: 'Documentos',
+      href: '/documentos',
+      icon: FileText,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
+    },
+    {
+      name: 'Tarefas',
+      href: '/tarefas',
+      icon: CheckSquare,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
+    },
     {
       name: 'Checklist do Gestor',
       href: '/checklist-gestor',
       icon: ClipboardCheck,
       roles: ['admin'],
     },
-    { name: 'Resultados', href: '/resultados', icon: BarChart, roles: ['admin'] },
-    { name: 'Clientes & Equipe', href: '/usuarios', icon: Users, roles: ['admin', 'employee'] },
+    { name: 'Resultados', href: '/resultados', icon: BarChart, roles: ['admin', 'contador'] },
+    {
+      name: 'Clientes & Equipe',
+      href: '/usuarios',
+      icon: Users,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+    },
     {
       name: 'Base de Conhecimento',
       href: '/conhecimento',
       icon: BookOpen,
-      roles: ['admin', 'employee'],
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
     },
-    { name: 'Contratos', href: '/contratos', icon: FileText, roles: ['admin', 'employee'] },
-    { name: 'Financeiro', href: '/financeiro', icon: DollarSign, roles: ['admin', 'employee'] },
-    { name: 'Ô Vila!', href: '/assistente', icon: Bot, roles: ['admin', 'employee'] },
-    { name: 'Chat Mei', href: '/chat', icon: MessageSquare, roles: ['admin', 'employee'] },
+    {
+      name: 'Contratos',
+      href: '/contratos',
+      icon: FileText,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+    },
+    {
+      name: 'Financeiro',
+      href: '/financeiro',
+      icon: DollarSign,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+    },
+    {
+      name: 'Ô Vila!',
+      href: '/assistente',
+      icon: Bot,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+    },
+    {
+      name: 'Chat Mei',
+      href: '/chat',
+      icon: MessageSquare,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+    },
+    { name: 'Integrações', href: '/integracoes', icon: Plug, roles: ['admin'] },
     { name: 'WhatsApp', href: '/configuracoes/whatsapp', icon: Settings, roles: ['admin'] },
   ]
 
@@ -242,13 +289,8 @@ export default function Layout() {
             <GlobalSearch />
           </div>
           <div className="flex items-center gap-4 ml-auto">
-            <div className="relative cursor-pointer">
-              <Bell className="w-5 h-5 text-slate-500 hover:text-slate-800 transition-colors" />
-              {notifs > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full animate-bounce">
-                  {notifs}
-                </span>
-              )}
+            <div className="relative">
+              <NotificationBell />
             </div>
             <div className="h-8 w-px bg-slate-200 hidden md:block"></div>
             <span className="text-sm font-medium text-slate-700 hidden md:block">{user?.name}</span>

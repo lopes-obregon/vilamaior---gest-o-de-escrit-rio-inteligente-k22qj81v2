@@ -1,7 +1,14 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import pb from '@/lib/pocketbase/client'
 
-export type UserRole = 'admin' | 'staff' | 'viewer' | 'employee' | 'client'
+export type UserRole =
+  | 'admin'
+  | 'staff'
+  | 'viewer'
+  | 'employee'
+  | 'client'
+  | 'contador'
+  | 'assistente'
 
 export interface User {
   id: string
@@ -11,15 +18,20 @@ export interface User {
   avatar?: string
   tax_id?: string
   phone?: string
+  contract_value?: number
 }
 
 interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
   isAdmin: boolean
+  isContador: boolean
+  isAssistente: boolean
+  isClient: boolean
   isStaff: boolean
   isViewer: boolean
   canWrite: boolean
+  canEditFinancial: boolean
   signUp: (email: string, password: string, name: string, role?: string) => Promise<any>
   signIn: (email: string, password: string) => Promise<any>
   signOut: () => void
@@ -86,9 +98,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }
 
   const isAdmin = user?.role === 'admin'
-  const isStaff = user?.role === 'staff' || user?.role === 'employee' || isAdmin
+  const isContador = user?.role === 'contador'
+  const isAssistente = user?.role === 'assistente'
+  const isClient = user?.role === 'client'
   const isViewer = user?.role === 'viewer'
-  const canWrite = !isViewer && (isAdmin || isStaff)
+
+  // isStaff cobre membros da equipe operacional/técnica
+  const isStaff =
+    isAdmin || isContador || isAssistente || user?.role === 'staff' || user?.role === 'employee'
+
+  // canWrite: clientes e viewers não podem escrever de forma geral
+  const canWrite = !isViewer && !isClient && (isAdmin || isContador || isAssistente || isStaff)
+
+  // canEditFinancial: assistente NÃO pode editar valores de contrato nem dados fiscais; contador e gestor podem
+  const canEditFinancial = isAdmin || isContador
 
   return (
     <AuthContext.Provider
@@ -96,9 +119,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         user,
         isAuthenticated,
         isAdmin,
+        isContador,
+        isAssistente,
+        isClient,
         isStaff,
         isViewer,
         canWrite,
+        canEditFinancial,
         signUp,
         signIn,
         signOut,
