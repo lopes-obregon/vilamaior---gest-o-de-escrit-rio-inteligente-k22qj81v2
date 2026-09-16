@@ -548,6 +548,92 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
+      // 7.1 CONTEXTO DINÂMICO DE AGENDA & GOOGLE CALENDAR
+      // -------------------------------------------------------------
+      let agendaContextNotice = ''
+      const isAgendaQuery =
+        lower.includes('agenda') ||
+        lower.includes('compromisso') ||
+        lower.includes('reunião') ||
+        lower.includes('reuniao') ||
+        lower.includes('agende') ||
+        lower.includes('agendar') ||
+        lower.includes('marcar') ||
+        lower.includes('marque') ||
+        lower.includes('disponibilidade') ||
+        lower.includes('horário') ||
+        lower.includes('horario') ||
+        lower.includes('calendário') ||
+        lower.includes('calendario')
+
+      if (isAgendaQuery) {
+        try {
+          const nowIso = new Date().toISOString()
+          const upcomingAppts = $app.findRecordsByFilter(
+            'appointments',
+            'status != "cancelado"',
+            'start_date',
+            10,
+            0,
+          )
+
+          // Status Google Calendar
+          let isGoogleConnected = false
+          let connectedEmail = ''
+          try {
+            const gConfigs = $app.findRecordsByFilter(
+              'google_calendar_config',
+              'status = "conectado"',
+              '',
+              1,
+              0,
+            )
+            if (gConfigs && gConfigs.length > 0) {
+              isGoogleConnected = true
+              connectedEmail = gConfigs[0].getString('connected_email')
+            }
+          } catch (_) {}
+
+          let apptLines = []
+          for (let a = 0; a < upcomingAppts.length; a++) {
+            const item = upcomingAppts[a]
+            const sDate = item.getString('start_date')
+            const eDate = item.getString('end_date')
+            const t = item.getString('title')
+            const isGoogleSynced = !!item.getString('google_event_id')
+            apptLines.push(
+              '- ' +
+                t +
+                ' | Início: ' +
+                sDate +
+                ' até ' +
+                eDate +
+                (isGoogleSynced ? ' [Sincronizado c/ Google]' : ''),
+            )
+          }
+
+          agendaContextNotice =
+            '[MÓDULO DE AGENDA & GOOGLE CALENDAR ATIVADO]:\n' +
+            'Status Google Calendar: ' +
+            (isGoogleConnected
+              ? 'CONECTADO (' + (connectedEmail || 'conta principal') + ')'
+              : 'NÃO CONECTADO (apenas agenda interna)') +
+            '\nCompromissos atuais cadastrados:\n' +
+            (apptLines.length > 0
+              ? apptLines.join('\n')
+              : '(Nenhum compromisso agendado no momento)') +
+            '\n\nInstruções para o Ô Vila:\n' +
+            '1. Ao responder sobre a agenda, formate sempre as datas no padrão brasileiro (DD/MM/AAAA às HH:mm).\n' +
+            '2. Se o usuário pedir para agendar ("Agende reunião com João amanhã às 15h"), utilize a ferramenta da coleção appointments para criar o registro. O sistema sincroniza automaticamente com o Google Calendar caso esteja conectado.\n' +
+            '3. Se houver conflito de horário, alerte cordialmente o usuário e sugira horários livres.\n\n'
+        } catch (agErr) {
+          $app
+            .logger()
+            .warn('Erro ao carregar contexto de agenda para o Ô Vila', 'error', agErr.message)
+        }
+      }
+
+      // -------------------------------------------------------------
       // 8. EXECUÇÃO DO AGENTE Ô VILA! EM STREAM
       // -------------------------------------------------------------
       const conv = $ai.agent('o-vila').getOrCreateConversation({
@@ -558,6 +644,7 @@ routerAdd(
       // Monta mensagem agregada
       let finalAgentMessage = ''
       if (officialSourcesInstruction) finalAgentMessage += officialSourcesInstruction
+      if (agendaContextNotice) finalAgentMessage += agendaContextNotice
       if (socialListeningNotice) finalAgentMessage += socialListeningNotice
       if (audioTranscriptionNotice) finalAgentMessage += audioTranscriptionNotice
       if (visionAnalysisNotice) finalAgentMessage += visionAnalysisNotice

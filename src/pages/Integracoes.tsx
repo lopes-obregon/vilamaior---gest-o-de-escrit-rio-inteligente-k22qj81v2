@@ -24,6 +24,9 @@ import {
   Radio,
   Sliders,
   Save,
+  Calendar,
+  Unlink,
+  Link2,
 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -60,6 +63,11 @@ import {
   getFiscalDocuments,
   createFiscalDocument,
 } from '@/services/integrations'
+import {
+  googleCalendarService,
+  type GoogleCalendarStatus,
+  type GoogleSyncLogItem,
+} from '@/services/google-calendar'
 import { api } from '@/services/api'
 import { getUsers } from '@/services/users'
 import { formatBRDate } from '@/lib/date-utils'
@@ -99,6 +107,16 @@ export function Integracoes() {
   const [waSaving, setWaSaving] = useState(false)
   const [copiedWebhook, setCopiedWebhook] = useState(false)
 
+  // Google Calendar State
+  const [googleStatus, setGoogleStatus] = useState<GoogleCalendarStatus | null>(null)
+  const [googleLogs, setGoogleLogs] = useState<GoogleSyncLogItem[]>([])
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [googleSyncing, setGoogleSyncing] = useState(false)
+  const [googleDisconnecting, setGoogleDisconnecting] = useState(false)
+  const [googleCredsForm, setGoogleCredsForm] = useState({ client_id: '', client_secret: '' })
+  const [savingGoogleCreds, setSavingGoogleCreds] = useState(false)
+  const [copiedGoogleCallback, setCopiedGoogleCallback] = useState(false)
+
   // Configuração de serviço selecionado
   const [editingService, setEditingService] = useState<any | null>(null)
   const [formData, setFormData] = useState({
@@ -125,16 +143,22 @@ export function Integracoes() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true)
-      const [savedIntegrations, docs, users, waConfigs, waMsgs] = await Promise.all([
-        getIntegrations(),
-        getFiscalDocuments(),
-        getUsers({ role: 'client' }),
-        api.getWhatsAppConfig().catch(() => []),
-        api.getAllWhatsAppMessages(50).catch(() => ({ items: [] })),
-      ])
+      const [savedIntegrations, docs, users, waConfigs, waMsgs, gStatus, gLogs] = await Promise.all(
+        [
+          getIntegrations(),
+          getFiscalDocuments(),
+          getUsers({ role: 'client' }),
+          api.getWhatsAppConfig().catch(() => []),
+          api.getAllWhatsAppMessages(50).catch(() => ({ items: [] })),
+          googleCalendarService.getStatus().catch(() => null),
+          googleCalendarService.getSyncLogs(15).catch(() => []),
+        ],
+      )
       setIntegrations(savedIntegrations)
       setFiscalDocs(docs)
       setClients(users)
+      setGoogleStatus(gStatus)
+      setGoogleLogs(gLogs)
 
       if (waConfigs && waConfigs.length > 0) {
         const c = waConfigs[0] as any
@@ -177,6 +201,98 @@ export function Integracoes() {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  const loadGoogleStatus = useCallback(async () => {
+    try {
+      setGoogleLoading(true)
+      const [st, logs] = await Promise.all([
+        googleCalendarService.getStatus(),
+        googleCalendarService.getSyncLogs(15),
+      ])
+      setGoogleStatus(st)
+      setGoogleLogs(logs)
+    } catch {
+      // Ignorar erros transitórios
+    } finally {
+      setGoogleLoading(false)
+    }
+  }, [])
+
+  const handleConnectGoogle = async () => {
+    try {
+      setGoogleLoading(true)
+      const res = await googleCalendarService.getAuthUrl('/integracoes')
+      if (res.auth_url) {
+        window.location.href = res.auth_url
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao gerar URL de autorização do Google')
+    } finally {
+      setGoogleLoading(false)
+    }
+  }
+
+  const handleDisconnectGoogle = async () => {
+    if (
+      !confirm(
+        'Deseja realmente desconectar a conta do Google Calendar? A agenda interna continuará funcionando.',
+      )
+    ) {
+      return
+    }
+    try {
+      setGoogleDisconnecting(true)
+      await googleCalendarService.disconnect()
+      toast.success('Google Calendar desconectado com sucesso.')
+      loadGoogleStatus()
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao desconectar Google Calendar')
+    } finally {
+      setGoogleDisconnecting(false)
+    }
+  }
+
+  const handleSyncGoogleNow = async () => {
+    try {
+      setGoogleSyncing(true)
+      const res = await googleCalendarService.syncNow()
+      toast.success(res.message)
+      loadGoogleStatus()
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao sincronizar com Google Calendar')
+    } finally {
+      setGoogleSyncing(false)
+    }
+  }
+
+  const handleSaveGoogleCreds = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!googleCredsForm.client_id || !googleCredsForm.client_secret) {
+      toast.warning('Preencha o Client ID e Client Secret do Google.')
+      return
+    }
+    try {
+      setSavingGoogleCreds(true)
+      await googleCalendarService.saveCredentials(
+        googleCredsForm.client_id,
+        googleCredsForm.client_secret,
+      )
+      toast.success('Credenciais salvas com sucesso! Agora clique em "Conectar com Google".')
+      setGoogleCredsForm({ client_id: '', client_secret: '' })
+      loadGoogleStatus()
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao salvar credenciais do Google')
+    } finally {
+      setSavingGoogleCreds(false)
+    }
+  }
+
+  const copyGoogleCallback = (url: string) => {
+    navigator.clipboard.writeText(url)
+    setCopiedGoogleCallback(true)
+    toast.success('URI de Redirecionamento copiada!')
+    setTimeout(() => setCopiedGoogleCallback(false), 2500)
+  }
 
   const openConfigModal = (serviceDef: any) => {
     const existing = integrations.find((i) => i.service === serviceDef.service)
@@ -401,6 +517,28 @@ export function Integracoes() {
 
       <Tabs defaultValue="services" className="space-y-6">
         <TabsList className="bg-slate-100 p-1 border border-slate-200 flex flex-wrap h-auto gap-1">
+          <TabsTrigger value="google" className="text-xs font-semibold gap-1.5">
+            <Calendar className="w-3.5 h-3.5 text-blue-600" />
+            Google Calendar
+            <Badge
+              variant="outline"
+              className={`text-[10px] ml-1 ${
+                googleStatus?.status === 'conectado'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : googleStatus?.status === 'expirado'
+                    ? 'bg-amber-50 border-amber-200 text-amber-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              {googleStatus?.status === 'conectado'
+                ? 'Conectado'
+                : googleStatus?.status === 'expirado'
+                  ? 'Reconectar'
+                  : googleStatus?.configured
+                    ? 'Pronto p/ conectar'
+                    : 'Não configurado'}
+            </Badge>
+          </TabsTrigger>
           <TabsTrigger value="services" className="text-xs font-semibold gap-1.5">
             <Globe className="w-3.5 h-3.5" />
             Serviços Fiscais (6)
@@ -424,6 +562,447 @@ export function Integracoes() {
             Webhook Fiscal
           </TabsTrigger>
         </TabsList>
+
+        {/* TAB GOOGLE CALENDAR */}
+        <TabsContent value="google" className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Coluna 1 & 2: Status da Conexão & Credenciais OAuth */}
+            <div className="lg:col-span-2 space-y-6">
+              <Card className="border-slate-200 shadow-xs bg-white">
+                <CardHeader className="pb-3 border-b border-slate-100">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant="outline"
+                          className={
+                            googleStatus?.status === 'conectado'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold'
+                              : googleStatus?.status === 'expirado'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold'
+                                : 'bg-slate-100 text-slate-700 border-slate-200 text-[10px] font-bold'
+                          }
+                        >
+                          {googleStatus?.status === 'conectado'
+                            ? '● Conectado & Sincronizando'
+                            : googleStatus?.status === 'expirado'
+                              ? '⚠ Sessão Expirada'
+                              : '○ Desconectado'}
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold"
+                        >
+                          Google Calendar API v3
+                        </Badge>
+                      </div>
+                      <CardTitle className="text-lg font-bold text-slate-900 mt-1">
+                        Vínculo Direto com Google Calendar
+                      </CardTitle>
+                      <CardDescription className="text-xs text-slate-500">
+                        Sincronização bidirecional em tempo real entre a aba Agenda do sistema e o
+                        Google Agenda.
+                      </CardDescription>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleSyncGoogleNow}
+                        disabled={googleSyncing || googleStatus?.status !== 'conectado'}
+                        className="text-xs font-semibold"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 mr-1.5 ${googleSyncing ? 'animate-spin' : ''}`}
+                        />
+                        {googleSyncing ? 'Sincronizando...' : 'Sincronizar Agora'}
+                      </Button>
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="pt-5 space-y-5 text-xs">
+                  {/* Card de Estado Conectado / Ação Principal */}
+                  {googleStatus?.status === 'conectado' ? (
+                    <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                            <Calendar className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-emerald-950">
+                              Conta Google Conectada
+                            </p>
+                            <p className="text-xs text-emerald-800 font-mono mt-0.5">
+                              {googleStatus.connected_email || 'Conta Principal (primary)'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleDisconnectGoogle}
+                          disabled={googleDisconnecting}
+                          className="text-xs text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
+                        >
+                          <Unlink className="w-3.5 h-3.5 mr-1" />
+                          {googleDisconnecting ? 'Desconectando...' : 'Desconectar'}
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-emerald-200/60 text-[11px] text-emerald-900">
+                        <div>
+                          <span className="text-emerald-700/80 block">Última Sincronização:</span>
+                          <span className="font-semibold">
+                            {googleStatus.last_sync
+                              ? new Date(googleStatus.last_sync).toLocaleString('pt-BR')
+                              : 'Pendente'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-emerald-700/80 block">Eventos Sincronizados:</span>
+                          <span className="font-semibold">
+                            {googleStatus.synced_appointments_count} compromisso(s)
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-emerald-700/80 block">
+                            Sincronização Automática:
+                          </span>
+                          <span className="font-semibold">
+                            Ativa (a cada 20 min + em tempo real)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : googleStatus?.status === 'expirado' ? (
+                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <AlertCircle className="w-8 h-8 text-amber-600 shrink-0" />
+                          <div>
+                            <p className="text-sm font-bold text-amber-950">
+                              Sessão do Google Calendar Expirada
+                            </p>
+                            <p className="text-xs text-amber-800 mt-0.5">
+                              {googleStatus.last_error ||
+                                'A autorização do Google expirou ou foi revogada. É necessário reconectar para retomar a sincronização.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <Button
+                          size="sm"
+                          onClick={handleConnectGoogle}
+                          disabled={googleLoading}
+                          className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                          Reconectar Conta
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-bold text-slate-900">
+                            Nenhuma conta Google conectada no momento
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {googleStatus?.configured
+                              ? 'As credenciais OAuth estão configuradas. Clique no botão ao lado para autorizar o acesso.'
+                              : 'Para conectar, informe as credenciais OAuth abaixo ou configure via variáveis de ambiente.'}
+                          </p>
+                        </div>
+
+                        {googleStatus?.configured && (
+                          <Button
+                            onClick={handleConnectGoogle}
+                            disabled={googleLoading}
+                            className="bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold gap-1.5 shrink-0"
+                          >
+                            <Link2 className="w-3.5 h-3.5" />
+                            {googleLoading ? 'Abrindo Google...' : 'Conectar com Google'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* URI de Redirecionamento (Callback) para copiar */}
+                  <div className="space-y-1.5 bg-blue-50/60 p-3.5 rounded-lg border border-blue-200/60">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                        <Plug className="w-4 h-4 text-blue-700" />
+                        URI de Redirecionamento Autorizada (OAuth Callback)
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => copyGoogleCallback(googleStatus?.callback_url || '')}
+                        className="h-7 text-[11px] text-blue-700 hover:text-blue-900 hover:bg-blue-100"
+                      >
+                        {copiedGoogleCallback ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 mr-1 text-emerald-600" /> Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 mr-1" /> Copiar URI
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    <div className="p-2 bg-slate-900 text-slate-100 rounded-md font-mono text-[11px] break-all select-all">
+                      {googleStatus?.callback_url || 'Carregando URL de callback...'}
+                    </div>
+                    <p className="text-[10px] text-slate-500">
+                      Cadastre exatamente este endereço no campo{' '}
+                      <strong>"URIs de redirecionamento autorizados"</strong> no console do Google
+                      Cloud (APIs &amp; Serviços &gt; Credenciais).
+                    </p>
+                  </div>
+
+                  {/* Formulário de Credenciais OAuth (caso não use secrets do ambiente) */}
+                  <div className="space-y-3 pt-2 border-t border-slate-100">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                          <Key className="w-4 h-4 text-slate-700" />
+                          Credenciais OAuth 2.0 do Google Cloud
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          {googleStatus?.using_env_credentials
+                            ? '✓ Credenciais carregadas das variáveis de ambiente (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).'
+                            : 'Insira o Client ID e Client Secret do seu projeto do Google Cloud caso não estejam configurados no ambiente.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleSaveGoogleCreds} className="space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold">Google Client ID</Label>
+                          <Input
+                            value={googleCredsForm.client_id}
+                            onChange={(e) =>
+                              setGoogleCredsForm({ ...googleCredsForm, client_id: e.target.value })
+                            }
+                            placeholder={
+                              googleStatus?.has_client_id
+                                ? '●●●●●●●●●● (configurado)'
+                                : 'Ex: 12345-abc.apps.googleusercontent.com'
+                            }
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold">Google Client Secret</Label>
+                          <Input
+                            type="password"
+                            value={googleCredsForm.client_secret}
+                            onChange={(e) =>
+                              setGoogleCredsForm({
+                                ...googleCredsForm,
+                                client_secret: e.target.value,
+                              })
+                            }
+                            placeholder={
+                              googleStatus?.has_client_secret
+                                ? '●●●●●●●●●● (configurado)'
+                                : 'Ex: GOCSPX-xxxxxxxxxxxxx'
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <Button
+                          type="submit"
+                          disabled={savingGoogleCreds}
+                          className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          {savingGoogleCreds ? 'Salvando...' : 'Salvar Credenciais'}
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Coluna 3: Guia de Setup Passo a Passo */}
+            <div className="space-y-4">
+              <Card className="border-slate-200 shadow-xs bg-slate-50/50">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-blue-700" />
+                    Como configurar no Google Cloud
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-slate-600">
+                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                    <p className="font-bold text-slate-900 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 1. Criar Projeto
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Acesse{' '}
+                      <a
+                        href="https://console.cloud.google.com"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue-600 hover:underline inline-flex items-center gap-0.5"
+                      >
+                        console.cloud.google.com <ExternalLink className="w-2.5 h-2.5" />
+                      </a>{' '}
+                      e crie um projeto (ex: <em>Vilamaior Contabilidade</em>).
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                    <p className="font-bold text-slate-900 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 2. Ativar Calendar
+                      API
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      No menu <strong>APIs e Serviços &gt; Biblioteca</strong>, busque por{' '}
+                      <strong>"Google Calendar API"</strong> e clique em <strong>Ativar</strong>.
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                    <p className="font-bold text-slate-900 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 3. Criar
+                      Credenciais OAuth
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Vá em{' '}
+                      <strong>Credenciais &gt; Criar credenciais &gt; ID do cliente OAuth</strong>.
+                      Tipo de aplicativo: <strong>Aplicativo da Web</strong>.
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                    <p className="font-bold text-slate-900 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 4. Adicionar URI de
+                      Callback
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Cole a <strong>URI de Redirecionamento Autorizada</strong> (botão copiar
+                      acima) exatamente no campo do Google Cloud.
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                    <p className="font-bold text-slate-900 flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-600"></span> 5. Conectar
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Cole o <strong>Client ID</strong> e <strong>Client Secret</strong> no
+                      formulário acima e clique em <strong>Conectar com Google</strong>.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+
+          {/* Histórico e Auditoria de Sincronizações */}
+          <Card className="border-slate-200 shadow-xs bg-white">
+            <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-blue-600" />
+                  Histórico de Sincronizações do Google Calendar
+                </CardTitle>
+                <CardDescription className="text-xs text-slate-500">
+                  Auditoria de eventos enviados para o Google e importados da agenda externa.
+                </CardDescription>
+              </div>
+              <Badge variant="outline" className="text-xs font-semibold">
+                {googleLogs.length} registro(s)
+              </Badge>
+            </CardHeader>
+            <CardContent className="pt-4">
+              {googleLogs.length === 0 ? (
+                <div className="text-center py-8 text-slate-400 text-xs">
+                  <Calendar className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+                  Nenhuma sincronização registrada ainda.
+                  <p className="text-slate-500 mt-1">
+                    Conecte sua conta do Google Calendar para ativar a sincronização bidirecional.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                      <tr>
+                        <th className="p-2.5">Status</th>
+                        <th className="p-2.5">Direção</th>
+                        <th className="p-2.5">Enviados (Push)</th>
+                        <th className="p-2.5">Recebidos (Pull)</th>
+                        <th className="p-2.5">Detalhes</th>
+                        <th className="p-2.5">Data/Hora</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {googleLogs.map((log) => (
+                        <tr key={log.id} className="hover:bg-slate-50/70">
+                          <td className="p-2.5">
+                            <Badge
+                              className={
+                                log.status === 'sucesso'
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                  : log.status === 'aviso'
+                                    ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                    : 'bg-rose-100 text-rose-800 border-rose-200'
+                              }
+                            >
+                              {log.status === 'sucesso'
+                                ? '✓ Sucesso'
+                                : log.status === 'aviso'
+                                  ? '⚠ Aviso'
+                                  : '✕ Erro'}
+                            </Badge>
+                          </td>
+                          <td className="p-2.5 font-medium">
+                            {log.direction === 'inbound'
+                              ? 'Google → Sistema'
+                              : log.direction === 'outbound'
+                                ? 'Sistema → Google'
+                                : 'Bidirecional'}
+                          </td>
+                          <td className="p-2.5 font-mono">{log.events_pushed ?? 0}</td>
+                          <td className="p-2.5 font-mono">{log.events_pulled ?? 0}</td>
+                          <td
+                            className="p-2.5 max-w-md truncate"
+                            title={log.details || log.error_message}
+                          >
+                            {log.error_message ? (
+                              <span className="text-rose-600 font-medium">{log.error_message}</span>
+                            ) : (
+                              log.details || '-'
+                            )}
+                          </td>
+                          <td className="p-2.5 text-slate-500">
+                            {log.created ? new Date(log.created).toLocaleString('pt-BR') : '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         {/* TAB WHATSAPP & Ô VILA */}
         <TabsContent value="whatsapp" className="space-y-6">

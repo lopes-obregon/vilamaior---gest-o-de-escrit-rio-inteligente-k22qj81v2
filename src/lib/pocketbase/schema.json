@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-16T21:49:48.281Z",
+  "generatedAt": "2026-09-16T22:04:25.634Z",
   "collections": [
     {
       "name": "users",
@@ -219,9 +219,30 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "google_event_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "google_synced_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "google_html_link",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": ["CREATE INDEX `idx_appointments_client` ON `appointments` (client_id)"]
+      "indexes": [
+        "CREATE INDEX `idx_appointments_client` ON `appointments` (client_id)",
+        "CREATE INDEX `idx_appointments_google_event_id` ON `appointments` (google_event_id)"
+      ]
     },
     {
       "name": "documents",
@@ -1968,6 +1989,175 @@
         }
       ],
       "indexes": []
+    },
+    {
+      "name": "google_calendar_config",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "view": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "create": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "update": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "client_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "client_secret",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "access_token",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "refresh_token",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "expiry_date",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "connected_email",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "calendar_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "sync_token",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["desconectado", "conectado", "expirado", "erro"]
+        },
+        {
+          "name": "last_sync",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "last_error",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "auto_sync",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "google_calendar_sync_logs",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "view": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "create": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "update": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "direction",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["inbound", "outbound", "bidirectional"]
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["sucesso", "erro", "aviso"]
+        },
+        {
+          "name": "events_pushed",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "events_pulled",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "details",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "error_message",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_google_sync_logs_created ON google_calendar_sync_logs (created DESC)"
+      ]
     }
   ]
 }

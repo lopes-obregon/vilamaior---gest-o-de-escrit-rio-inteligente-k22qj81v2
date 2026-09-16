@@ -33,6 +33,7 @@ import {
   ExternalLink,
   Globe,
   Radio,
+  Calendar,
   X,
   Play,
   Square,
@@ -114,6 +115,18 @@ const SUGGESTIONS = [
     label: 'Transportadora de Cargas',
     prompt:
       'O que uma empresa transportadora precisa apresentar para contratar o escritório contábil e quais exigências burocráticas (ANTT, CTe, sindicatos) devemos mapear?',
+  },
+  {
+    icon: Calendar,
+    label: 'Compromissos Desta Semana',
+    prompt:
+      'Quais são os meus compromissos agendados para esta semana na agenda (incluindo reuniões sincronizadas com o Google Calendar)?',
+  },
+  {
+    icon: Calendar,
+    label: 'Agendar Reunião com Cliente',
+    prompt:
+      'Agende uma reunião de alinhamento contábil para amanhã às 14h com duração de 1 hora e sincronize com o Google Calendar.',
   },
   {
     icon: TrendingUp,
