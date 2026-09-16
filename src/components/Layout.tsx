@@ -16,6 +16,7 @@ import {
   DollarSign,
   ChevronLeft,
   ChevronRight,
+  Bot,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
@@ -87,6 +88,7 @@ export default function Layout() {
     },
     { name: 'Contratos', href: '/contratos', icon: FileText, roles: ['admin', 'employee'] },
     { name: 'Financeiro', href: '/financeiro', icon: DollarSign, roles: ['admin', 'employee'] },
+    { name: 'Ô Vila!', href: '/assistente', icon: Bot, roles: ['admin', 'employee'] },
     { name: 'Chat Mei', href: '/chat', icon: MessageSquare, roles: ['admin', 'employee'] },
     { name: 'WhatsApp', href: '/configuracoes/whatsapp', icon: Settings, roles: ['admin'] },
   ]

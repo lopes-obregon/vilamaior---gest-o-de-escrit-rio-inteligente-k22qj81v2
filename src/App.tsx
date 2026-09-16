@@ -20,6 +20,7 @@ import Portal from './pages/Portal'
 import Financeiro from './pages/Financeiro'
 import Contratos from './pages/Contratos'
 import ContratoDetalhes from './pages/ContratoDetalhes'
+import AssistenteVila from './pages/AssistenteVila'
 import NotFound from './pages/NotFound'
 
 const App = () => (
@@ -40,6 +41,7 @@ const App = () => (
               <Route path="/resultados" element={<Resultados />} />
               <Route path="/usuarios" element={<Usuarios />} />
               <Route path="/conhecimento" element={<Conhecimento />} />
+              <Route path="/assistente" element={<AssistenteVila />} />
               <Route path="/chat" element={<Chat />} />
               <Route path="/financeiro" element={<Financeiro />} />
               <Route path="/contratos" element={<Contratos />} />
