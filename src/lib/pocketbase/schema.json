@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-16T19:48:28.817Z",
+  "generatedAt": "2026-09-16T20:05:19.165Z",
   "collections": [
     {
       "name": "users",
@@ -565,6 +565,37 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "provider",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["none", "meta_cloud", "gateway"]
+        },
+        {
+          "name": "phone_number_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "webhook_secret",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "default_greeting",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "escalation_keywords",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": []
@@ -620,9 +651,58 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "phone",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "contact_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "direction",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["inbound", "outbound"]
+        },
+        {
+          "name": "classification",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["cliente_atual", "lead_qualificado", "lead_inativo", "desconhecido"]
+        },
+        {
+          "name": "priority",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["alta", "media", "baixa"]
+        },
+        {
+          "name": "agent_conversation_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "meta",
+          "type": "json",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": []
+      "indexes": [
+        "CREATE INDEX `idx_wa_msg_phone` ON `whatsapp_messages` (phone)",
+        "CREATE INDEX `idx_wa_msg_direction` ON `whatsapp_messages` (direction)",
+        "CREATE INDEX `idx_wa_msg_status` ON `whatsapp_messages` (status)"
+      ]
     },
     {
       "name": "transactions",

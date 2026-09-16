@@ -2,7 +2,7 @@ import pb from '@/lib/pocketbase/client'
 
 export interface IntegrationServiceConfig {
   id?: string
-  service: 'esocial' | 'sefaz' | 'antt' | 'dominio' | 'sieg' | 'veri'
+  service: 'esocial' | 'sefaz' | 'antt' | 'dominio' | 'sieg' | 'veri' | 'whatsapp'
   name: string
   description: string
   enabled: boolean
@@ -12,6 +12,50 @@ export interface IntegrationServiceConfig {
   certificate_filename?: string
   last_sync?: string
   status: 'desconectado' | 'conectado' | 'erro'
+}
+
+export interface WhatsAppConfigData {
+  id?: string
+  provider: 'none' | 'meta_cloud' | 'gateway'
+  phone_number_id?: string
+  api_token?: string
+  webhook_secret?: string
+  sender_number?: string
+  api_url?: string
+  instance_name?: string
+  default_greeting?: string
+  escalation_keywords?: string
+  is_active: boolean
+}
+
+export interface WhatsAppMessageItem {
+  id: string
+  client_id?: string
+  phone?: string
+  contact_name?: string
+  direction: 'inbound' | 'outbound'
+  content: string
+  classification?: 'cliente_atual' | 'lead_qualificado' | 'lead_inativo' | 'desconhecido'
+  priority?: 'alta' | 'media' | 'baixa'
+  status:
+    | 'recebida'
+    | 'triada'
+    | 'encaminhada'
+    | 'respondida'
+    | 'erro'
+    | 'pending'
+    | 'sent'
+    | 'failed'
+  agent_conversation_id?: string
+  meta?: any
+  created: string
+  expand?: {
+    client_id?: {
+      name: string
+      tax_id?: string
+      phone?: string
+    }
+  }
 }
 
 export interface FiscalDocument {

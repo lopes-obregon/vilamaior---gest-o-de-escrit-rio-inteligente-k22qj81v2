@@ -53,10 +53,41 @@ export const api = {
       .collection('whatsapp_messages')
       .getFullList({ filter: `client_id = "${clientId}"`, sort: '-created', expand: 'sender_id' }),
 
+  getAllWhatsAppMessages: (limit = 100) =>
+    pb.collection('whatsapp_messages').getList(1, limit, {
+      sort: '-created',
+      expand: 'client_id,sender_id',
+    }),
+
   sendWhatsAppMessage: (clientId: string, content: string) =>
     pb.send('/backend/v1/whatsapp/send', {
       method: 'POST',
       body: JSON.stringify({ client_id: clientId, content }),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+
+  sendWhatsAppDirect: (data: {
+    phone?: string
+    client_id?: string
+    content: string
+    contact_name?: string
+  }) =>
+    pb.send('/backend/v1/whatsapp/send', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      headers: { 'Content-Type': 'application/json' },
+    }),
+
+  testWhatsAppConnection: (data: {
+    provider: 'none' | 'meta_cloud' | 'gateway'
+    phone_number_id?: string
+    api_token?: string
+    api_url?: string
+    instance_name?: string
+  }) =>
+    pb.send('/backend/v1/whatsapp/test-connection', {
+      method: 'POST',
+      body: JSON.stringify(data),
       headers: { 'Content-Type': 'application/json' },
     }),
 }
