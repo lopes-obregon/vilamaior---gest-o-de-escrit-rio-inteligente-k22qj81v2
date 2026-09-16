@@ -340,7 +340,7 @@ export default function Contratos() {
           {canWrite && (
             <Button
               size="sm"
-              onClick={openCreateModal}
+              onClick={handleOpenCreate}
               className="bg-blue-900 hover:bg-blue-800 text-white font-medium shadow-xs"
             >
               <Plus className="w-3.5 h-3.5 mr-1.5" />

@@ -317,7 +317,7 @@ export default function Usuarios() {
                               className="h-8 w-8"
                               title="Editar"
                             >
-                              <Edit className="w-4 h-4" />
+                              <Pencil className="w-4 h-4" />
                             </Button>
                           )}
                           {isAdmin && (
