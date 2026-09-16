@@ -5,6 +5,7 @@ import {
   Calendar,
   FileText,
   CheckSquare,
+  ClipboardCheck,
   BarChart,
   Users,
   MessageSquare,
@@ -25,6 +26,7 @@ import { api } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
+import { GlobalSearch } from '@/components/global-search'
 import { Building2 } from 'lucide-react'
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed'
@@ -78,6 +80,12 @@ export default function Layout() {
     { name: 'Agenda', href: '/agenda', icon: Calendar, roles: ['admin', 'employee'] },
     { name: 'Documentos', href: '/documentos', icon: FileText, roles: ['admin', 'employee'] },
     { name: 'Tarefas', href: '/tarefas', icon: CheckSquare, roles: ['admin', 'employee'] },
+    {
+      name: 'Checklist do Gestor',
+      href: '/checklist-gestor',
+      icon: ClipboardCheck,
+      roles: ['admin'],
+    },
     { name: 'Resultados', href: '/resultados', icon: BarChart, roles: ['admin'] },
     { name: 'Clientes & Equipe', href: '/usuarios', icon: Users, roles: ['admin', 'employee'] },
     {
@@ -230,7 +238,9 @@ export default function Layout() {
           >
             <Menu className="w-5 h-5 text-slate-700" />
           </Button>
-          <div className="hidden md:block text-slate-800 font-medium">{currentName}</div>
+          <div className="hidden md:flex items-center gap-4 flex-1 max-w-xl mx-4">
+            <GlobalSearch />
+          </div>
           <div className="flex items-center gap-4 ml-auto">
             <div className="relative cursor-pointer">
               <Bell className="w-5 h-5 text-slate-500 hover:text-slate-800 transition-colors" />

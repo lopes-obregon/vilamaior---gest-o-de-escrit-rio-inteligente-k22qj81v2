@@ -33,6 +33,8 @@ import {
   deduplicateTransactions,
   applySmartMappingToTransactions,
 } from '@/services/finance-mapping'
+import { ExportDropdown } from '@/components/export-dropdown'
+import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 
 interface Props {
   transactions: Transaction[]
@@ -121,6 +123,61 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
     onReload()
   }
 
+  // Export Columns & Handlers for Banking Movements
+  const exportColumns: ExportColumn<Transaction>[] = [
+    {
+      header: 'Data',
+      format: (t) => formatBRDate(t.date),
+    },
+    {
+      header: 'Descrição',
+      format: (t) => t.description,
+    },
+    {
+      header: 'Conta',
+      format: (t) => (t.account_type === 'pessoal' ? 'Pessoal' : 'PJ'),
+    },
+    {
+      header: 'Tipo',
+      format: (t) => (t.type === 'entrada' ? 'Entrada' : 'Saída'),
+    },
+    {
+      header: 'Valor',
+      format: (t) =>
+        new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(t.amount),
+    },
+    {
+      header: 'Categoria',
+      format: (t) => t.category || '-',
+    },
+  ]
+
+  const handleExportCsv = () => {
+    exportToCsv('relatorio_transacoes_bancarias', exportColumns, filtered)
+    toast.success('Planilha de transações exportada com sucesso!')
+  }
+
+  const handleExportPrint = () => {
+    const totalEntradas = filtered
+      .filter((t) => t.type === 'entrada')
+      .reduce((sum, t) => sum + (t.amount || 0), 0)
+    const totalSaidas = filtered
+      .filter((t) => t.type === 'saida')
+      .reduce((sum, t) => sum + (t.amount || 0), 0)
+    const saldo = totalEntradas - totalSaidas
+
+    const summary = `<span>Entradas: ${fmt(totalEntradas)}</span><span>Saídas: ${fmt(totalSaidas)}</span><span>Saldo do Período: ${fmt(saldo)}</span>`
+
+    exportToPrint(
+      'Extrato e Movimentações Financeiras',
+      'Relatório de transações bancárias e conciliação',
+      exportColumns,
+      filtered,
+      summary,
+    )
+    toast.success('Relatório gerado para impressão!')
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -188,12 +245,23 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
             </Button>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setCsvOpen(true)}>
+        <div className="flex gap-2 items-center">
+          <ExportDropdown
+            onExportCsv={handleExportCsv}
+            onExportPrint={handleExportPrint}
+            disabled={filtered.length === 0}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 text-xs"
+            onClick={() => setCsvOpen(true)}
+          >
             <Upload className="w-4 h-4 mr-1" /> Importar CSV
           </Button>
           <Button
-            className="bg-teal-600 hover:bg-teal-700 text-white"
+            size="sm"
+            className="h-9 text-xs bg-teal-600 hover:bg-teal-700 text-white"
             onClick={() => setCreateOpen(true)}
           >
             <Plus className="w-4 h-4 mr-1" /> Nova

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-16T18:04:37.961Z",
+  "generatedAt": "2026-09-16T18:43:56.086Z",
   "collections": [
     {
       "name": "users",
@@ -1548,6 +1548,59 @@
         "CREATE INDEX idx_audit_created ON audit_logs (created)",
         "CREATE INDEX idx_audit_actor ON audit_logs (actor_id)"
       ]
+    },
+    {
+      "name": "saved_filters",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && user_id = @request.auth.id",
+        "view": "@request.auth.id != '' && user_id = @request.auth.id",
+        "create": "@request.auth.id != '' && @request.body.user_id = @request.auth.id",
+        "update": "@request.auth.id != '' && user_id = @request.auth.id",
+        "delete": "@request.auth.id != '' && user_id = @request.auth.id"
+      },
+      "fields": [
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "page",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "filters",
+          "type": "json",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE INDEX idx_saved_filters_user_page ON saved_filters (user_id, page)"]
     }
   ]
 }

@@ -35,6 +35,9 @@ import { GenerateBillingDialog } from '@/components/finance/generate-billing-dia
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { toast } from 'sonner'
 import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2, Search, FileText } from 'lucide-react'
+import { SavedFiltersMenu } from '@/components/saved-filters-menu'
+import { ExportDropdown } from '@/components/export-dropdown'
+import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 
 interface Props {
   onReload: () => void
@@ -170,6 +173,71 @@ export function InvoicesSection({ onReload }: Props) {
     return 'Boleto bancário'
   }
 
+  // Saved Filters
+  const currentFiltersObj = useMemo(
+    () => ({
+      search,
+      statusFilter,
+    }),
+    [search, statusFilter],
+  )
+
+  const handleApplySavedFilter = (filters: Record<string, any>) => {
+    if (filters.search !== undefined) setSearch(filters.search)
+    if (filters.statusFilter !== undefined) setStatusFilter(filters.statusFilter)
+  }
+
+  // Export Columns & Handlers
+  const exportColumns: ExportColumn<Invoice>[] = [
+    {
+      header: 'N° Fatura',
+      format: (inv) => inv.invoice_number || `#${inv.id.slice(0, 8)}`,
+    },
+    {
+      header: 'Cliente / Beneficiário',
+      format: (inv) => inv.expand?.client_id?.name || inv.expand?.group_id?.name || 'Cliente Geral',
+    },
+    {
+      header: 'Vencimento',
+      format: (inv) => formatBRDate(inv.due_date),
+    },
+    {
+      header: 'Pagamento',
+      format: (inv) => (inv.paid_date ? formatBRDate(inv.paid_date) : '-'),
+    },
+    {
+      header: 'Valor',
+      format: (inv) =>
+        new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(inv.amount),
+    },
+    {
+      header: 'Status',
+      format: (inv) => statusConfig[inv.status]?.label || inv.status,
+    },
+    {
+      header: 'Observação',
+      format: (inv) => getObservationText(inv),
+    },
+  ]
+
+  const handleExportCsv = () => {
+    exportToCsv('relatorio_faturas', exportColumns, filteredInvoices)
+    toast.success('Planilha de faturas exportada com sucesso!')
+  }
+
+  const handleExportPrint = () => {
+    const totalAmount = filteredInvoices.reduce((sum, inv) => sum + (inv.amount || 0), 0)
+    const summary = `<span>Faturas exibidas: ${filteredInvoices.length}</span><span>Total Geral: ${fmt(totalAmount)}</span>`
+    exportToPrint(
+      'Relatório de Faturas e Cobranças',
+      'Listagem de faturas, vencimentos e conciliação bancária',
+      exportColumns,
+      filteredInvoices,
+      summary,
+    )
+    toast.success('Relatório de faturas impresso/gerado!')
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* SIEG Reference Inspired Top Header */}
@@ -218,9 +286,9 @@ export function InvoicesSection({ onReload }: Props) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-40 h-9 text-xs">
+            <SelectTrigger className="w-36 h-9 text-xs">
               <SelectValue placeholder="Filtrar Status" />
             </SelectTrigger>
             <SelectContent>
@@ -231,6 +299,20 @@ export function InvoicesSection({ onReload }: Props) {
               <SelectItem value="cancelado">Cancelado</SelectItem>
             </SelectContent>
           </Select>
+
+          {/* Saved Filters */}
+          <SavedFiltersMenu
+            page="faturas"
+            currentFilters={currentFiltersObj}
+            onApplyFilter={handleApplySavedFilter}
+          />
+
+          {/* Export Button */}
+          <ExportDropdown
+            onExportCsv={handleExportCsv}
+            onExportPrint={handleExportPrint}
+            disabled={filteredInvoices.length === 0}
+          />
         </div>
       </div>
 

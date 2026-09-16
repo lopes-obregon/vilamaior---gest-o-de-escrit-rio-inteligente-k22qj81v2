@@ -32,6 +32,9 @@ import { Input } from '@/components/ui/input'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { ContractDialog } from '@/components/contract-dialog'
 import { getContracts } from '@/services/contracts'
+import { ExportDropdown } from '@/components/export-dropdown'
+import { SavedFiltersMenu } from '@/components/saved-filters-menu'
+import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 
 const roleLabel: Record<string, string> = {
   admin: 'Administrador',
@@ -136,6 +139,57 @@ export default function Usuarios() {
     setDeleteOpen(true)
   }
 
+  // Saved Filters for clients
+  const currentClientFilters = { search }
+  const handleApplyClientFilter = (filters: Record<string, any>) => {
+    if (filters.search !== undefined) setSearch(filters.search)
+  }
+
+  // Export columns for clients
+  const exportColumns: ExportColumn<any>[] = [
+    { header: 'Nome / Razão Social', format: (u) => u.name || '-' },
+    {
+      header: 'E-mail',
+      format: (u) => (u.email && !isPlaceholderEmail(u.email) ? u.email : '-'),
+    },
+    { header: 'Telefone', format: (u) => u.phone || '-' },
+    { header: 'CPF/CNPJ', format: (u) => u.tax_id || '-' },
+    {
+      header: 'Honorário Atual',
+      format: (u) =>
+        u.contract_value
+          ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+              u.contract_value,
+            )
+          : '-',
+    },
+    { header: 'Periodicidade', format: (u) => u.billing_period || 'mensal' },
+    { header: 'Classificação Tributária', format: (u) => u.classification || '-' },
+    { header: 'Grupo Econômico', format: (u) => u.expand?.grupo_id?.name || '-' },
+  ]
+
+  const handleExportCsv = () => {
+    exportToCsv('relatorio_clientes', exportColumns, filteredClients)
+    toast.success('Lista de clientes exportada para CSV!')
+  }
+
+  const handleExportPrint = () => {
+    const totalHonorarios = filteredClients.reduce((sum, u) => sum + (u.contract_value || 0), 0)
+    const summary = `<span>Total de clientes listados: ${filteredClients.length}</span><span>Soma dos honorários cadastrados: ${new Intl.NumberFormat(
+      'pt-BR',
+      { style: 'currency', currency: 'BRL' },
+    ).format(totalHonorarios)}</span>`
+
+    exportToPrint(
+      'Relatório de Clientes e Contratos',
+      'Relação cadastral e tributária de clientes ativos',
+      exportColumns,
+      filteredClients,
+      summary,
+    )
+    toast.success('Relatório de clientes gerado para impressão!')
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex justify-between items-center">
@@ -169,14 +223,26 @@ export default function Usuarios() {
           </TabsList>
 
           <TabsContent value="clients">
-            <div className="mb-4">
-              <div className="relative max-w-sm">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="relative max-w-sm w-full">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <Input
                   placeholder="Buscar por nome, telefone, CPF/CNPJ..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="pl-9"
+                  className="pl-9 text-xs"
+                />
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <SavedFiltersMenu
+                  page="clientes"
+                  currentFilters={currentClientFilters}
+                  onApplyFilter={handleApplyClientFilter}
+                />
+                <ExportDropdown
+                  onExportCsv={handleExportCsv}
+                  onExportPrint={handleExportPrint}
+                  disabled={filteredClients.length === 0}
                 />
               </div>
             </div>

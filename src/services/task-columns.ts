@@ -25,7 +25,7 @@ export async function getTaskColumns(): Promise<TaskColumn[]> {
   return [
     {
       id: 'pendente',
-      title: 'Pendente',
+      title: 'A-fazer',
       slug: 'pendente',
       order: 0,
       is_default: true,
@@ -33,17 +33,25 @@ export async function getTaskColumns(): Promise<TaskColumn[]> {
     },
     {
       id: 'em_progresso',
-      title: 'Em Progresso',
+      title: 'Em-andamento',
       slug: 'em_progresso',
       order: 1,
       is_default: true,
       color: 'blue',
     },
     {
-      id: 'concluido',
-      title: 'Concluído',
-      slug: 'concluido',
+      id: 'aguardando_cliente',
+      title: 'Aguardando cliente',
+      slug: 'aguardando_cliente',
       order: 2,
+      is_default: true,
+      color: 'amber',
+    },
+    {
+      id: 'concluido',
+      title: 'Concluída',
+      slug: 'concluido',
+      order: 3,
       is_default: true,
       color: 'emerald',
     },

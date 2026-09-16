@@ -63,6 +63,9 @@ import {
   DEFAULT_OFFICE_SETTINGS,
 } from '@/services/office-settings'
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
+import { SavedFiltersMenu } from '@/components/saved-filters-menu'
+import { ExportDropdown } from '@/components/export-dropdown'
+import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 
 export default function Contratos() {
   const navigate = useNavigate()
@@ -234,6 +237,57 @@ export default function Contratos() {
       style: 'currency',
       currency: 'BRL',
     }).format(val || 0)
+
+  // Handlers for Saved Filters & Export
+  const currentFiltersObj = useMemo(
+    () => ({
+      search,
+      statusFilter,
+    }),
+    [search, statusFilter],
+  )
+
+  const handleApplySavedFilter = (filters: Record<string, any>) => {
+    if (filters.search !== undefined) setSearch(filters.search)
+    if (filters.statusFilter !== undefined) setStatusFilter(filters.statusFilter)
+  }
+
+  const exportColumns: ExportColumn<Contract>[] = [
+    { header: 'Título', format: (c) => c.title || 'Contrato de Prestação de Serviços' },
+    { header: 'Cliente', format: (c) => c.expand?.client_id?.name || 'Não informado' },
+    { header: 'CPF/CNPJ', format: (c) => c.expand?.client_id?.tax_id || '-' },
+    {
+      header: 'Valor',
+      format: (c) =>
+        new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+          c.monthly_fee ?? c.value ?? 0,
+        ),
+    },
+    { header: 'Periodicidade', format: (c) => c.billing_period || 'mensal' },
+    { header: 'Status', format: (c) => c.status || 'rascunho' },
+    {
+      header: 'Início',
+      format: (c) => (c.start_date ? new Date(c.start_date).toLocaleDateString('pt-BR') : '-'),
+    },
+  ]
+
+  const handleExportCsv = () => {
+    exportToCsv('relatorio_contratos', exportColumns, filteredContracts)
+    toast.success('Planilha de contratos exportada com sucesso!')
+  }
+
+  const handleExportPrint = () => {
+    const totalVal = filteredContracts.reduce((sum, c) => sum + (c.monthly_fee ?? c.value ?? 0), 0)
+    const summary = `<span>Total de contratos listados: ${filteredContracts.length}</span><span>Soma dos Valores: ${formatCurrency(totalVal)}</span>`
+    exportToPrint(
+      'Relatório de Contratos de Clientes',
+      'Listagem analítica de contratos e honorários contábeis',
+      exportColumns,
+      filteredContracts,
+      summary,
+    )
+    toast.success('Relatório de impressão gerado com sucesso!')
+  }
 
   const getPeriodBadge = (period?: string) => {
     const p = period || 'mensal'
@@ -442,6 +496,20 @@ export default function Contratos() {
                   <SelectItem value="inativo">Inativo</SelectItem>
                 </SelectContent>
               </Select>
+
+              {/* Saved Filters Menu */}
+              <SavedFiltersMenu
+                page="contratos"
+                currentFilters={currentFiltersObj}
+                onApplyFilter={handleApplySavedFilter}
+              />
+
+              {/* Export Button */}
+              <ExportDropdown
+                onExportCsv={handleExportCsv}
+                onExportPrint={handleExportPrint}
+                disabled={filteredContracts.length === 0}
+              />
             </div>
           </div>
         </CardContent>

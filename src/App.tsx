@@ -21,6 +21,7 @@ import Financeiro from './pages/Financeiro'
 import Contratos from './pages/Contratos'
 import ContratoDetalhes from './pages/ContratoDetalhes'
 import AssistenteVila from './pages/AssistenteVila'
+import ChecklistGestor from './pages/ChecklistGestor'
 import NotFound from './pages/NotFound'
 
 const App = () => (
@@ -38,6 +39,7 @@ const App = () => (
               <Route path="/agenda" element={<Agenda />} />
               <Route path="/documentos" element={<Documentos />} />
               <Route path="/tarefas" element={<Tarefas />} />
+              <Route path="/checklist-gestor" element={<ChecklistGestor />} />
               <Route path="/resultados" element={<Resultados />} />
               <Route path="/usuarios" element={<Usuarios />} />
               <Route path="/conhecimento" element={<Conhecimento />} />
