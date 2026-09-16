@@ -40,13 +40,49 @@ export const api = {
       filter: filters.length > 0 ? filters.join(' && ') : undefined,
     })
   },
-  createKB: (data: { title: string; content: string; category?: string; tags?: string }) =>
-    pb.collection('knowledge_base').create(data),
+  createKB: (data: {
+    title: string
+    content: string
+    category?: string
+    tags?: string
+    source_url?: string
+  }) => pb.collection('knowledge_base').create(data),
   updateKB: (
     id: string,
-    data: { title?: string; content?: string; category?: string; tags?: string },
+    data: {
+      title?: string
+      content?: string
+      category?: string
+      tags?: string
+      source_url?: string
+    },
   ) => pb.collection('knowledge_base').update(id, data),
   deleteKB: (id: string) => pb.collection('knowledge_base').delete(id),
+
+  // Fontes de Aprendizado (learning_sources)
+  getLearningSources: () => pb.collection('learning_sources').getFullList({ sort: '-created' }),
+  createLearningSource: (data: {
+    title: string
+    type: 'site' | 'curso' | 'plataforma'
+    url: string
+    description?: string
+    access_key?: string
+    is_active?: boolean
+  }) => pb.collection('learning_sources').create(data),
+  updateLearningSource: (
+    id: string,
+    data: {
+      title?: string
+      type?: 'site' | 'curso' | 'plataforma'
+      url?: string
+      description?: string
+      access_key?: string
+      is_active?: boolean
+      last_sync?: string
+      last_status?: string
+    },
+  ) => pb.collection('learning_sources').update(id, data),
+  deleteLearningSource: (id: string) => pb.collection('learning_sources').delete(id),
 
   getUsers: () =>
     dedupeRequest('users:fullList', () =>

@@ -17,6 +17,10 @@ export interface AgentConversation {
 export interface SendMessageOptions {
   message: string
   conversationId?: string | null
+  imageBase64?: string
+  imageMimeType?: string
+  audioBase64?: string
+  audioMimeType?: string
   signal?: AbortSignal
   onChunk?: (delta: string, full: string) => void
   onToolCallStart?: (toolCall: { id?: string; name: string }) => void
@@ -38,6 +42,10 @@ export const oVilaAgentService = {
     const {
       message,
       conversationId,
+      imageBase64,
+      imageMimeType,
+      audioBase64,
+      audioMimeType,
       signal,
       onChunk,
       onToolCallStart,
@@ -55,6 +63,10 @@ export const oVilaAgentService = {
       body: JSON.stringify({
         message,
         conversation_id: conversationId || null,
+        image_base64: imageBase64 || undefined,
+        image_mime_type: imageMimeType || undefined,
+        audio_base64: audioBase64 || undefined,
+        audio_mime_type: audioMimeType || undefined,
       }),
       signal,
     })
@@ -112,5 +124,54 @@ export const oVilaAgentService = {
     const data = (await res.json()) as { messages?: AgentMessage[] } | AgentMessage[]
     const rawList: AgentMessage[] = Array.isArray(data) ? data : data.messages || []
     return displayableMessages(rawList)
+  },
+
+  /**
+   * Busca e extrai conteúdo de texto e título de uma URL externa
+   */
+  async fetchUrlContent(url: string): Promise<{
+    title: string
+    content: string
+    category: string
+    url: string
+  }> {
+    const endpoint = `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/o-vila/fetch-url`
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: pb.authStore.token,
+      },
+      body: JSON.stringify({ url }),
+    })
+    const payload = await res.json()
+    if (!res.ok || !payload.success) {
+      throw new Error(payload.error || 'Falha ao acessar o link informado.')
+    }
+    return payload.data
+  },
+
+  /**
+   * Sincroniza fontes de aprendizado (learning_sources)
+   */
+  async syncLearningSources(sourceId?: string): Promise<{
+    success: boolean
+    message: string
+    results?: Array<{ id: string; title: string; success: boolean; status: string }>
+  }> {
+    const endpoint = `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/o-vila/sync-sources`
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: pb.authStore.token,
+      },
+      body: JSON.stringify({ source_id: sourceId || undefined }),
+    })
+    const payload = await res.json()
+    if (!res.ok || !payload.success) {
+      throw new Error(payload.error || 'Falha ao sincronizar fontes de aprendizado.')
+    }
+    return payload
   },
 }
