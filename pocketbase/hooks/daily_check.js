@@ -134,6 +134,82 @@ cronAdd('weekly_productivity_check', '0 9 * * 1', () => {
   var avgThis = userIds.length > 0 ? sumThis / userIds.length : 0
   var avgLast = userIds.length > 0 ? sumLast / userIds.length : 0
 
+  // Relatório semanal de tarefas fora do SLA (Dúvida/atendimento > 48h, análises/geral > 72h)
+  try {
+    var pendingTasks = $app.findRecordsByFilter(
+      'tasks',
+      "status != 'concluido'",
+      '-created',
+      500,
+      0,
+    )
+    var overdueSlaTasks = []
+    var currentTimeMs = now.getTime()
+
+    for (var tIdx = 0; tIdx < pendingTasks.length; tIdx++) {
+      var tItem = pendingTasks[tIdx]
+      var tCreated = new Date(tItem.getString('created')).getTime()
+      if (isNaN(tCreated)) continue
+
+      var tText = (
+        tItem.getString('title') +
+        ' ' +
+        tItem.getString('description') +
+        ' ' +
+        tItem.getString('tags')
+      ).toLowerCase()
+      var isAtendimento =
+        tText.indexOf('duvida') !== -1 ||
+        tText.indexOf('dúvida') !== -1 ||
+        tText.indexOf('atendimento') !== -1 ||
+        tText.indexOf('whatsapp') !== -1 ||
+        tText.indexOf('suporte') !== -1
+      var limitHours = isAtendimento ? 48 : 72
+      var deadline = tCreated + limitHours * 60 * 60 * 1000
+
+      if (currentTimeMs > deadline) {
+        overdueSlaTasks.push({
+          id: tItem.id,
+          title: tItem.getString('title'),
+          type: isAtendimento ? 'Dúvida/Atendimento (SLA 48h)' : 'Análise/Geral (SLA 72h)',
+          hoursLate: Math.round((currentTimeMs - deadline) / (1000 * 60 * 60)),
+        })
+      }
+    }
+
+    if (overdueSlaTasks.length > 0) {
+      var adminsForSla = users.filter(function (u) {
+        return u.getString('role') === 'admin'
+      })
+
+      var slaSummary = overdueSlaTasks
+        .slice(0, 5)
+        .map(function (ot) {
+          return '• ' + ot.title + ' [' + ot.type + ' — +' + ot.hoursLate + 'h atrasada]'
+        })
+        .join('\n')
+
+      var fullMessage =
+        'Relatório Semanal de SLA: ' +
+        overdueSlaTasks.length +
+        ' tarefa(s) pendente(s) ultrapassaram o SLA estipulado:\n' +
+        slaSummary
+
+      for (var aIdx = 0; aIdx < adminsForSla.length; aIdx++) {
+        var notifRec = new Record($app.findCollectionByNameOrId('notifications'))
+        notifRec.set('user_id', adminsForSla[aIdx].id)
+        notifRec.set('title', '🚨 Relatório Semanal: Tarefas fora do SLA')
+        notifRec.set('body', fullMessage)
+        notifRec.set('message', fullMessage)
+        notifRec.set('type', 'sla_overdue_report')
+        notifRec.set('read', false)
+        $app.save(notifRec)
+      }
+    }
+  } catch (slaErr) {
+    console.log('Error calculating weekly SLA tasks:', slaErr)
+  }
+
   var admins = users.filter(function (u) {
     return u.getString('role') === 'admin'
   })

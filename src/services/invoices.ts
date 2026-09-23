@@ -81,10 +81,17 @@ export const capitalTransfer = (
     headers: { 'Content-Type': 'application/json' },
   })
 
-export function parseItems(items: string): InvoiceItem[] {
-  try {
-    return typeof items === 'string' ? JSON.parse(items) : items
-  } catch {
-    return []
+export function parseItems(items: any): InvoiceItem[] {
+  if (!items) return []
+  if (Array.isArray(items)) return items
+  if (typeof items === 'object') return [items]
+  if (typeof items === 'string') {
+    try {
+      const parsed = JSON.parse(items)
+      return Array.isArray(parsed) ? parsed : parsed ? [parsed] : []
+    } catch {
+      return []
+    }
   }
+  return []
 }

@@ -6,6 +6,8 @@ import { api } from '@/services/api'
 import { ResetDataDialog } from '@/components/finance/reset-data-dialog'
 import { BankingMovements } from '@/components/finance/banking-movements'
 import { FixedExpenses } from '@/components/finance/fixed-expenses'
+import { CashFlowPanel } from '@/components/finance/cashflow-panel'
+import { getInvoices, type Invoice } from '@/services/invoices'
 import { ContractRevenues } from '@/components/finance/contract-revenues'
 import { FinancialDashboard } from '@/components/finance/financial-dashboard'
 import { InvoicesSection } from '@/components/finance/invoices-section'
@@ -16,6 +18,7 @@ import {
   RotateCcw,
   ArrowLeftRight,
   LayoutDashboard,
+  TrendingUp,
   FileSpreadsheet,
   ArrowRightLeft,
   CalendarClock,
@@ -35,16 +38,69 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { getVisibility, saveVisibility, type FinanceVisibility } from '@/services/finance-settings'
+import { Component, ReactNode, ErrorInfo } from 'react'
+
+class FinanceErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props)
+    this.state = { hasError: false, error: null }
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error }
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error('FinanceErrorBoundary caught an error:', error, errorInfo)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-8 text-center bg-rose-50 border border-rose-200 rounded-2xl space-y-4 my-6">
+          <h2 className="text-xl font-bold text-rose-800">
+            Ops! Algo deu errado neste módulo financeiro.
+          </h2>
+          <p className="text-sm text-rose-600 max-w-md mx-auto">
+            Ocorreu uma instabilidade pontual ao renderizar os dados financeiros. Seus registros
+            estão seguros.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              this.setState({ hasError: false, error: null })
+              window.location.reload()
+            }}
+            className="border-rose-300 text-rose-800 hover:bg-rose-100"
+          >
+            <RotateCcw className="w-4 h-4 mr-2" /> Recarregar Módulo
+          </Button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 import {
   applySmartMappingToTransactions,
   deduplicateTransactions,
   autoLiquidateMatchingExpenses,
 } from '@/services/finance-mapping'
 
-type NavSection = 'resumo' | 'faturas' | 'movimentacoes' | 'contas-fixas' | 'contratos'
+type NavSection =
+  | 'resumo'
+  | 'fluxo-caixa'
+  | 'faturas'
+  | 'movimentacoes'
+  | 'contas-fixas'
+  | 'contratos'
 
 const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category: string }> = [
   { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard, category: 'Visão Geral' },
+  { id: 'fluxo-caixa', label: 'Fluxo de Caixa (90D)', icon: TrendingUp, category: 'Visão Geral' },
   { id: 'faturas', label: 'Faturas', icon: FileSpreadsheet, category: 'Faturamento' },
   { id: 'movimentacoes', label: 'Movimentações', icon: ArrowRightLeft, category: 'Bancário' },
   { id: 'contas-fixas', label: 'Contas Fixas', icon: CalendarClock, category: 'Despesas' },
@@ -53,6 +109,7 @@ const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category:
 
 export default function Financeiro() {
   const { user } = useAuth()
+  const [invoices, setInvoices] = useState<Invoice[]>([])
   const [activeSection, setActiveSection] = useState<NavSection>('resumo')
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [users, setUsers] = useState<any[]>([])
@@ -101,13 +158,20 @@ export default function Financeiro() {
       .catch(() => {})
   }, [])
 
+  const loadInvoices = useCallback(() => {
+    getInvoices()
+      .then(setInvoices)
+      .catch(() => {})
+  }, [])
+
   const load = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
       loadTransactions()
       loadUsers()
+      loadInvoices()
     }, 300)
-  }, [loadTransactions, loadUsers])
+  }, [loadTransactions, loadUsers, loadInvoices])
 
   useEffect(() => {
     load()
@@ -118,181 +182,188 @@ export default function Financeiro() {
 
   useRealtime('transactions', loadTransactions)
   useRealtime('users', loadUsers)
+  useRealtime('invoices', loadInvoices)
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Top Bar Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-blue-900 text-white flex items-center justify-center font-bold text-xl shadow-md">
-            <Building2 className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">Gestão Financeira & Conta</h1>
-            <p className="text-xs text-slate-500">
-              Controle completo de movimentações, parcelas recorrentes e faturamento.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)}>
-            <ArrowLeftRight className="w-4 h-4 mr-1 text-slate-600" /> Transferência PF/PJ
-          </Button>
-          {user?.role === 'admin' && (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSettingsOpen(true)}
-                title="Painel de Visibilidade"
-              >
-                <SlidersHorizontal className="w-4 h-4 mr-1 text-slate-600" /> Configurações
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
-                onClick={() => setResetOpen(true)}
-              >
-                <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Main Content Layout with SIEG Reference Inspired Side Menu */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Sub-Navigation Sidebar */}
-        <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
-          <div className="px-3 py-2">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              Navegação Financeira
-            </p>
-          </div>
-
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon
-              const isActive = activeSection === item.id
-
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveSection(item.id)}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3 py-3 rounded-xl text-sm font-medium transition-all',
-                    isActive
-                      ? 'bg-blue-50 text-blue-900 font-semibold border-l-4 border-blue-900 shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon
-                      className={cn('w-4 h-4', isActive ? 'text-blue-900' : 'text-slate-400')}
-                    />
-                    <span>{item.label}</span>
-                  </div>
-                  {isActive && <ChevronRight className="w-4 h-4 text-blue-900" />}
-                </button>
-              )
-            })}
-          </nav>
-        </div>
-
-        {/* Main Content Pane */}
-        <div className="lg:col-span-9 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-          {activeSection === 'resumo' && (
-            <FinancialDashboard
-              transactions={transactions}
-              users={users}
-              pfEnabled={visibility.pf}
-            />
-          )}
-
-          {activeSection === 'faturas' && <InvoicesSection onReload={load} />}
-
-          {activeSection === 'movimentacoes' && (
-            <BankingMovements transactions={transactions} userId={user?.id} onReload={load} />
-          )}
-
-          {activeSection === 'contas-fixas' && (
-            <FixedExpenses transactions={transactions} userId={user?.id} onReload={load} />
-          )}
-
-          {activeSection === 'contratos' && (
-            <ContractRevenues
-              transactions={transactions}
-              users={users}
-              userId={user?.id}
-              onReload={load}
-            />
-          )}
-        </div>
-      </div>
-
-      <PendingInvoicesAlert onViewInvoices={() => setActiveSection('faturas')} />
-
-      <CapitalTransferDialog
-        open={transferOpen}
-        onOpenChange={setTransferOpen}
-        onTransferred={load}
-      />
-      <ResetDataDialog open={resetOpen} onOpenChange={setResetOpen} onReset={load} />
-
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <SlidersHorizontal className="w-5 h-5 text-slate-600" /> Configurações Adicionais
-            </DialogTitle>
-            <DialogDescription>
-              Painel de Visibilidade. Ocultar um recurso não apaga nenhum dado histórico — ele
-              apenas esconde a aba/controle da interface. Reative quando desejar.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-              <div>
-                <Label htmlFor="vis-mov" className="text-sm font-medium text-slate-800">
-                  Aba Movimentações
-                </Label>
-                <p className="text-xs text-slate-500">
-                  Exibe a aba "Movimentações" (lançamentos bancários) e permite registrar novos
-                  lançamentos bancários. Desativada por padrão.
-                </p>
-              </div>
-              <Switch
-                id="vis-mov"
-                checked={visibility.movimentacoes}
-                onCheckedChange={(v) => updateVisibility({ ...visibility, movimentacoes: v })}
-              />
+    <FinanceErrorBoundary>
+      <div className="space-y-6 animate-fade-in">
+        {/* Top Bar Header */}
+        <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-blue-900 text-white flex items-center justify-center font-bold text-xl shadow-md">
+              <Building2 className="w-6 h-6" />
             </div>
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-              <div>
-                <Label htmlFor="vis-pf" className="text-sm font-medium text-slate-800">
-                  Contexto PF (Pessoal)
-                </Label>
-                <p className="text-xs text-slate-500">
-                  Exibe o seletor "PF (Pessoal)" no Resumo Geral. Desativado por padrão — o contexto
-                  PJ (Empresa) é o padrão ativo.
-                </p>
-              </div>
-              <Switch
-                id="vis-pf"
-                checked={visibility.pf}
-                onCheckedChange={(v) => updateVisibility({ ...visibility, pf: v })}
-              />
+            <div>
+              <h1 className="text-2xl font-bold text-slate-800">Gestão Financeira & Conta</h1>
+              <p className="text-xs text-slate-500">
+                Controle completo de movimentações, parcelas recorrentes e faturamento.
+              </p>
             </div>
           </div>
-          <div className="flex justify-end">
-            <Button variant="outline" onClick={() => setSettingsOpen(false)}>
-              Concluir
+
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)}>
+              <ArrowLeftRight className="w-4 h-4 mr-1 text-slate-600" /> Transferência PF/PJ
             </Button>
+            {user?.role === 'admin' && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSettingsOpen(true)}
+                  title="Painel de Visibilidade"
+                >
+                  <SlidersHorizontal className="w-4 h-4 mr-1 text-slate-600" /> Configurações
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700"
+                  onClick={() => setResetOpen(true)}
+                >
+                  <RotateCcw className="w-4 h-4 mr-1" /> Resetar Dados
+                </Button>
+              </>
+            )}
           </div>
-        </DialogContent>
-      </Dialog>
-    </div>
+        </div>
+
+        {/* Main Content Layout with SIEG Reference Inspired Side Menu */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Sub-Navigation Sidebar */}
+          <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2">
+            <div className="px-3 py-2">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Navegação Financeira
+              </p>
+            </div>
+
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon
+                const isActive = activeSection === item.id
+
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveSection(item.id)}
+                    className={cn(
+                      'w-full flex items-center justify-between px-3 py-3 rounded-xl text-sm font-medium transition-all',
+                      isActive
+                        ? 'bg-blue-50 text-blue-900 font-semibold border-l-4 border-blue-900 shadow-xs'
+                        : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon
+                        className={cn('w-4 h-4', isActive ? 'text-blue-900' : 'text-slate-400')}
+                      />
+                      <span>{item.label}</span>
+                    </div>
+                    {isActive && <ChevronRight className="w-4 h-4 text-blue-900" />}
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
+
+          {/* Main Content Pane */}
+          <div className="lg:col-span-9 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+            {activeSection === 'resumo' && (
+              <FinancialDashboard
+                transactions={transactions}
+                users={users}
+                pfEnabled={visibility.pf}
+              />
+            )}
+
+            {activeSection === 'fluxo-caixa' && (
+              <CashFlowPanel transactions={transactions} invoices={invoices} />
+            )}
+
+            {activeSection === 'faturas' && <InvoicesSection onReload={load} />}
+
+            {activeSection === 'movimentacoes' && (
+              <BankingMovements transactions={transactions} userId={user?.id} onReload={load} />
+            )}
+
+            {activeSection === 'contas-fixas' && (
+              <FixedExpenses transactions={transactions} userId={user?.id} onReload={load} />
+            )}
+
+            {activeSection === 'contratos' && (
+              <ContractRevenues
+                transactions={transactions}
+                users={users}
+                userId={user?.id}
+                onReload={load}
+              />
+            )}
+          </div>
+        </div>
+
+        <PendingInvoicesAlert onViewInvoices={() => setActiveSection('faturas')} />
+
+        <CapitalTransferDialog
+          open={transferOpen}
+          onOpenChange={setTransferOpen}
+          onTransferred={load}
+        />
+        <ResetDataDialog open={resetOpen} onOpenChange={setResetOpen} onReset={load} />
+
+        <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <SlidersHorizontal className="w-5 h-5 text-slate-600" /> Configurações Adicionais
+              </DialogTitle>
+              <DialogDescription>
+                Painel de Visibilidade. Ocultar um recurso não apaga nenhum dado histórico — ele
+                apenas esconde a aba/controle da interface. Reative quando desejar.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+                <div>
+                  <Label htmlFor="vis-mov" className="text-sm font-medium text-slate-800">
+                    Aba Movimentações
+                  </Label>
+                  <p className="text-xs text-slate-500">
+                    Exibe a aba "Movimentações" (lançamentos bancários) e permite registrar novos
+                    lançamentos bancários. Desativada por padrão.
+                  </p>
+                </div>
+                <Switch
+                  id="vis-mov"
+                  checked={visibility.movimentacoes}
+                  onCheckedChange={(v) => updateVisibility({ ...visibility, movimentacoes: v })}
+                />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+                <div>
+                  <Label htmlFor="vis-pf" className="text-sm font-medium text-slate-800">
+                    Contexto PF (Pessoal)
+                  </Label>
+                  <p className="text-xs text-slate-500">
+                    Exibe o seletor "PF (Pessoal)" no Resumo Geral. Desativado por padrão — o
+                    contexto PJ (Empresa) é o padrão ativo.
+                  </p>
+                </div>
+                <Switch
+                  id="vis-pf"
+                  checked={visibility.pf}
+                  onCheckedChange={(v) => updateVisibility({ ...visibility, pf: v })}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setSettingsOpen(false)}>
+                Concluir
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </FinanceErrorBoundary>
   )
 }

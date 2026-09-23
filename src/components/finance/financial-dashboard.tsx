@@ -74,13 +74,19 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
 
   const accountType = context === 'pj' ? 'pj' : 'pessoal'
   const currentYearMonth = new Date().toISOString().slice(0, 7)
-  const activeMonth = selectedMonth ?? currentYearMonth
+  const activeMonth = selectedMonth || currentYearMonth || new Date().toISOString().slice(0, 7)
 
   const totals = useMemo(() => {
-    const ctxTx = transactions.filter((t) => t.account_type === accountType)
-    const monthTx = ctxTx.filter((t) => toYearMonth(t.date) === activeMonth)
-    const entradas = monthTx.filter((t) => t.type === 'entrada').reduce((s, t) => s + t.amount, 0)
-    const saidas = monthTx.filter((t) => t.type === 'saida').reduce((s, t) => s + t.amount, 0)
+    const ctxTx = (transactions || []).filter((t) => (t.account_type || 'pj') === accountType)
+    const monthTx = ctxTx.filter(
+      (t) => toYearMonth(t.date || new Date().toISOString()) === activeMonth,
+    )
+    const entradas = monthTx
+      .filter((t) => t.type === 'entrada')
+      .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+    const saidas = monthTx
+      .filter((t) => t.type === 'saida')
+      .reduce((s, t) => s + (Number(t.amount) || 0), 0)
     const activeContracts =
       context === 'pj'
         ? users.filter(
@@ -133,12 +139,14 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
     : null
 
   const referenceMonthLabel = (() => {
-    const [y, m] = activeMonth.split('-')
-    const idx = parseInt(m, 10) - 1
+    const safeMonth =
+      activeMonth && activeMonth.includes('-') ? activeMonth : new Date().toISOString().slice(0, 7)
+    const [y, m] = safeMonth.split('-')
+    const idx = parseInt(m || '1', 10) - 1
     return `${FULL_MONTH_NAMES[idx] ?? m}/${y}`
   })()
 
-  const ctxTx = transactions.filter((t) => t.account_type === accountType)
+  const ctxTx = (transactions || []).filter((t) => (t.account_type || 'pj') === accountType)
 
   const [activeCard, setActiveCard] = useState<CardKind | null>(null)
 
@@ -148,9 +156,13 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   // cards' totals.
   const monthTx = useMemo(
     () =>
-      deduplicateTransactions(ctxTx.filter((t) => toYearMonth(t.date) === activeMonth)).sort(
-        (a, b) => toISODate(a.date).localeCompare(toISODate(b.date)),
-      ),
+      deduplicateTransactions(
+        ctxTx.filter((t) => toYearMonth(t.date || new Date().toISOString()) === activeMonth),
+      ).sort((a, b) => {
+        const dateA = toISODate(a.date || '') || '1970-01-01'
+        const dateB = toISODate(b.date || '') || '1970-01-01'
+        return dateA.localeCompare(dateB)
+      }),
     [ctxTx, activeMonth],
   )
 
@@ -482,8 +494,9 @@ function CardDetailDialog({
         return s + val
       }, 0)
     : isSaldo
-      ? entradasTx.reduce((s, t) => s + t.amount, 0) - saidasTx.reduce((s, t) => s + t.amount, 0)
-      : rows.reduce((s, t) => s + t.amount, 0)
+      ? entradasTx.reduce((s, t) => s + (Number(t.amount) || 0), 0) -
+        saidasTx.reduce((s, t) => s + (Number(t.amount) || 0), 0)
+      : rows.reduce((s, t) => s + (Number(t.amount) || 0), 0)
 
   const isEmpty = isForecast ? contracts.length === 0 : filteredRows.length === 0
 
@@ -686,7 +699,7 @@ function CardDetailDialog({
                             }`}
                           >
                             {isSaldo && t.type === 'saida' ? '-' : ''}
-                            {fmt(t.amount)}
+                            {fmt(Number(t.amount) || 0)}
                           </TableCell>
                         </TableRow>
                       )

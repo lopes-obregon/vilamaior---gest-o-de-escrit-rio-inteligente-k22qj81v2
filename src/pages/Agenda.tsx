@@ -22,7 +22,10 @@ import {
   ExternalLink,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
+  Lightbulb,
 } from 'lucide-react'
+import { Textarea } from '@/components/ui/textarea'
 import { AppointmentContextDialog } from '@/components/agenda/appointment-context-dialog'
 import { googleCalendarService, type GoogleCalendarStatus } from '@/services/google-calendar'
 import { Link } from 'react-router-dom'
@@ -30,7 +33,12 @@ import { Link } from 'react-router-dom'
 export default function Agenda() {
   const [appointments, setAppointments] = useState<any[]>([])
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ title: '', start: '', end: '' })
+  const [form, setForm] = useState({ title: '', description: '', start: '', end: '' })
+  const [conflictWarning, setConflictWarning] = useState<{
+    conflict: any
+    suggestedStart: string
+    suggestedEnd: string
+  } | null>(null)
   const [contextOpen, setContextOpen] = useState(false)
   const [contextAppointment, setContextAppointment] = useState<any>(null)
 
@@ -77,17 +85,79 @@ export default function Agenda() {
     }
   }
 
+  const checkConflict = (newStartStr: string, newEndStr: string) => {
+    if (!newStartStr || !newEndStr) return null
+    const newStart = new Date(newStartStr).getTime()
+    const newEnd = new Date(newEndStr).getTime()
+    if (isNaN(newStart) || isNaN(newEnd) || newEnd <= newStart) return null
+
+    // Overlap: newStart < existingEnd && newEnd > existingStart
+    const activeAppts = appointments.filter((a) => a.status === 'agendado')
+    for (const app of activeAppts) {
+      const appStart = new Date(app.start_date).getTime()
+      const appEnd = new Date(app.end_date).getTime()
+      if (!isNaN(appStart) && !isNaN(appEnd)) {
+        if (newStart < appEnd && newEnd > appStart) {
+          // Found conflict — suggest slot immediately after this appointment
+          const duration = newEnd - newStart
+          const suggStart = new Date(appEnd + 15 * 60 * 1000) // 15 min buffer
+          const suggEnd = new Date(suggStart.getTime() + duration)
+          const toLocalInput = (d: Date) => {
+            const pad = (n: number) => String(n).padStart(2, '0')
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+          }
+          return {
+            conflict: app,
+            suggestedStart: toLocalInput(suggStart),
+            suggestedEnd: toLocalInput(suggEnd),
+          }
+        }
+      }
+    }
+    return null
+  }
+
+  const handleDateChange = (field: 'start' | 'end', val: string) => {
+    const nextForm = { ...form, [field]: val }
+    setForm(nextForm)
+    if (nextForm.start && nextForm.end) {
+      const found = checkConflict(nextForm.start, nextForm.end)
+      setConflictWarning(found)
+    } else {
+      setConflictWarning(null)
+    }
+  }
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!form.description.trim()) {
+      toast.error('Qual a pauta da reunião? A pauta é obrigatória para agendar.', {
+        duration: 4000,
+      })
+      return
+    }
+
+    const conflict = checkConflict(form.start, form.end)
+    if (conflict) {
+      setConflictWarning(conflict)
+      toast.warning(
+        `📌 Conflito de Horário! Sobreposição com "${conflict.conflict.title}". Verifique o aviso no formulário.`,
+        { duration: 5000 },
+      )
+    }
+
     try {
       await api.createAppointment({
         title: form.title,
+        description: form.description.trim(),
         start_date: new Date(form.start).toISOString(),
         end_date: new Date(form.end).toISOString(),
         status: 'agendado',
       })
       toast.success('Agendado com sucesso!')
       setOpen(false)
+      setForm({ title: '', description: '', start: '', end: '' })
+      setConflictWarning(null)
       loadAppointments()
     } catch {
       toast.error('Erro ao agendar')
@@ -186,7 +256,7 @@ export default function Agenda() {
                     type="datetime-local"
                     required
                     value={form.start}
-                    onChange={(e) => setForm({ ...form, start: e.target.value })}
+                    onChange={(e) => handleDateChange('start', e.target.value)}
                   />
                 </div>
                 <div>
@@ -195,7 +265,71 @@ export default function Agenda() {
                     type="datetime-local"
                     required
                     value={form.end}
-                    onChange={(e) => setForm({ ...form, end: e.target.value })}
+                    onChange={(e) => handleDateChange('end', e.target.value)}
+                  />
+                </div>
+
+                {conflictWarning && (
+                  <div className="p-3 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-900 space-y-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-amber-800">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>📌 Conflito Detectado com "{conflictWarning.conflict.title}"</span>
+                    </div>
+                    <p>
+                      Já existe outro compromisso agendado entre{' '}
+                      <strong>
+                        {new Date(conflictWarning.conflict.start_date).toLocaleTimeString('pt-BR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </strong>{' '}
+                      e{' '}
+                      <strong>
+                        {new Date(conflictWarning.conflict.end_date).toLocaleTimeString('pt-BR', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </strong>
+                      .
+                    </p>
+                    <div className="flex items-center justify-between pt-1 border-t border-amber-200">
+                      <span className="flex items-center gap-1 text-[11px] text-amber-800">
+                        <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
+                        Sugestão livre: {conflictWarning.suggestedStart.replace('T', ' ')}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-[10px] bg-amber-100 hover:bg-amber-200 border-amber-400 text-amber-900"
+                        onClick={() => {
+                          setForm({
+                            ...form,
+                            start: conflictWarning.suggestedStart,
+                            end: conflictWarning.suggestedEnd,
+                          })
+                          setConflictWarning(null)
+                          toast.info('Horário sugerido aplicado!')
+                        }}
+                      >
+                        Aplicar sugestão
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <Label className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    Pauta da Reunião *
+                    <span className="text-[11px] text-slate-500 font-normal">(Obrigatória)</span>
+                  </Label>
+                  <Textarea
+                    required
+                    rows={3}
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    placeholder="Qual a pauta da reunião? Informe os tópicos a serem tratados, documentos necessários e objetivos..."
+                    className="text-xs"
                   />
                 </div>
                 {googleStatus?.status === 'conectado' && (

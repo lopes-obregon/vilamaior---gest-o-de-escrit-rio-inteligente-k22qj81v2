@@ -46,6 +46,7 @@ export const api = {
     category?: string
     tags?: string
     source_url?: string
+    last_reviewed_at?: string
   }) => pb.collection('knowledge_base').create(data),
   updateKB: (
     id: string,
@@ -55,6 +56,7 @@ export const api = {
       category?: string
       tags?: string
       source_url?: string
+      last_reviewed_at?: string
     },
   ) => pb.collection('knowledge_base').update(id, data),
   deleteKB: (id: string) => pb.collection('knowledge_base').delete(id),

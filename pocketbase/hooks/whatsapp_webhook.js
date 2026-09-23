@@ -254,6 +254,65 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
     const isLgpdBlocked = !isClientAuthenticated && asksFiscalSensitiveData
 
+    // 2.9 CRIAÇÃO DE TAREFA AUTOMÁTICA SE MENSAGEM FOR DÚVIDA OU INTERVENÇÃO
+    const isDuvidaOrSupport =
+      lowerContent.includes('?') ||
+      lowerContent.includes('duvida') ||
+      lowerContent.includes('dúvida') ||
+      lowerContent.includes('como faço') ||
+      lowerContent.includes('ajuda') ||
+      lowerContent.includes('falar com') ||
+      lowerContent.includes('contador') ||
+      lowerContent.includes('problema') ||
+      lowerContent.includes('erro') ||
+      lowerContent.includes('urgente') ||
+      lowerContent.includes('atendimento') ||
+      lowerContent.includes('darf') ||
+      lowerContent.includes('imposto') ||
+      lowerContent.includes('reclamacao')
+
+    if (isDuvidaOrSupport) {
+      try {
+        const tasksCol = $app.findCollectionByNameOrId('tasks')
+        const taskRec = new Record(tasksCol)
+        const taskTitle = `WhatsApp: Dúvida de ${contactDisplayName || cleanDigits}`
+        taskRec.set('title', taskTitle)
+        taskRec.set(
+          'description',
+          `Mensagem inbound recebida via WhatsApp (${cleanDigits || rawPhone}): "${content}"\nClassificação: ${classification}. SLA: 48 horas.`,
+        )
+        taskRec.set('status', 'pendente')
+        taskRec.set('task_type', 'geral')
+        taskRec.set('recurrence', 'nenhuma')
+        taskRec.set('tags', '#atendimento, #whatsapp, #urgente')
+        if (clientId) taskRec.set('client_id', clientId)
+        if (defaultAdminId) taskRec.set('assignee_id', defaultAdminId)
+
+        // Metadados com contexto da conversa
+        taskRec.set(
+          'meta',
+          JSON.stringify({
+            origin: 'whatsapp_webhook',
+            phone: cleanDigits || rawPhone,
+            contact_name: contactDisplayName,
+            client_id: clientId || null,
+            message_content: content,
+            received_at: new Date().toISOString(),
+          }),
+        )
+
+        try {
+          const cols = $app.findRecordsByFilter('task_columns', "slug = 'pendente'", 'order', 1, 0)
+          if (cols.length > 0) taskRec.set('column_id', cols[0].id)
+        } catch (_) {}
+
+        $app.save(taskRec)
+        console.log(`[WhatsApp Webhook] Tarefa criada com sucesso: ${taskTitle}`)
+      } catch (taskErr) {
+        console.log('[WhatsApp Webhook] Erro ao criar tarefa automática:', taskErr)
+      }
+    }
+
     // 3. Classificação de Prioridade (Triagem inteligente)
     let priority = 'baixa'
     const highKeywords = [

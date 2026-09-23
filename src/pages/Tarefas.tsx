@@ -97,6 +97,7 @@ export default function Tarefas() {
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('')
   const [filterType, setFilterType] = useState<string>('all')
+  const [selectedTag, setSelectedTag] = useState<string>('all')
 
   // Modals state
   const [taskModalOpen, setTaskModalOpen] = useState(false)
@@ -142,13 +143,19 @@ export default function Tarefas() {
         const matchDesc = task.description?.toLowerCase().includes(query)
         const matchAssignee = task.expand?.assignee_id?.name?.toLowerCase().includes(query)
         const matchClient = task.expand?.client_id?.name?.toLowerCase().includes(query)
-        if (!matchTitle && !matchDesc && !matchAssignee && !matchClient) return false
+        const matchTags = task.tags?.toLowerCase().includes(query)
+        if (!matchTitle && !matchDesc && !matchAssignee && !matchClient && !matchTags) return false
       }
       if (filterType !== 'all') {
         const isFat =
           task.task_type === 'faturamento' || task.title?.toLowerCase().includes('faturamento')
         if (filterType === 'faturamento' && !isFat) return false
         if (filterType === 'geral' && isFat) return false
+      }
+      if (selectedTag !== 'all') {
+        const tLower = (task.tags || '').toLowerCase()
+        const normTag = selectedTag.toLowerCase().replace('#', '')
+        if (!tLower.includes(normTag)) return false
       }
       return true
     })
@@ -171,7 +178,33 @@ export default function Tarefas() {
     })
 
     return map
-  }, [columns, tasks, searchQuery, filterType])
+  }, [columns, tasks, searchQuery, filterType, selectedTag])
+
+  // SLA Calculation Helper (48h for duvida/atendimento, 72h for analise/outros)
+  const getTaskSLA = (task: Task) => {
+    if (task.status === 'concluido') return null
+    const createdTime = new Date(task.created).getTime()
+    if (isNaN(createdTime)) return null
+    const text = `${task.title} ${task.description || ''} ${task.tags || ''}`.toLowerCase()
+    const isAtendimento =
+      text.includes('duvida') ||
+      text.includes('dúvida') ||
+      text.includes('atendimento') ||
+      text.includes('suporte') ||
+      text.includes('whatsapp')
+    const limitHours = isAtendimento ? 48 : 72
+    const deadlineTime = createdTime + limitHours * 60 * 60 * 1000
+    const now = Date.now()
+    const isOverdue = now > deadlineTime
+    const hoursLeft = Math.round((deadlineTime - now) / (1000 * 60 * 60))
+
+    return {
+      limitHours,
+      isOverdue,
+      hoursLeft,
+      label: isAtendimento ? 'SLA 48h (Dúvida)' : 'SLA 72h (Análise)',
+    }
+  }
 
   // Drag and drop handler
   const onDragEnd = async (result: DropResult) => {
@@ -408,13 +441,16 @@ export default function Tarefas() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
           <Filter className="w-4 h-4 text-slate-400 shrink-0" />
           <div className="flex gap-1.5 overflow-x-auto">
             <button
-              onClick={() => setFilterType('all')}
+              onClick={() => {
+                setFilterType('all')
+                setSelectedTag('all')
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                filterType === 'all'
+                filterType === 'all' && selectedTag === 'all'
                   ? 'bg-blue-900 text-white shadow-sm'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
@@ -431,16 +467,23 @@ export default function Tarefas() {
             >
               <DollarSign className="w-3 h-3" /> Faturamento
             </button>
-            <button
-              onClick={() => setFilterType('geral')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                filterType === 'geral'
-                  ? 'bg-blue-900 text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              Gerais
-            </button>
+          </div>
+
+          {/* Quick Tag Filters */}
+          <div className="flex items-center gap-1 flex-wrap pl-2 border-l border-slate-200">
+            {['#urgente', '#contábil', '#financeiro', '#fiscal'].map((tag) => (
+              <button
+                key={tag}
+                onClick={() => setSelectedTag((prev) => (prev === tag ? 'all' : tag))}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${
+                  selectedTag === tag
+                    ? 'bg-slate-800 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {tag}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -606,6 +649,34 @@ export default function Tarefas() {
                                               Faturamento Automático
                                             </div>
                                           )}
+
+                                          {/* Task Tags Badges */}
+                                          {task.tags && (
+                                            <div className="flex flex-wrap gap-1 pt-1">
+                                              {task.tags
+                                                .split(',')
+                                                .map((t) => t.trim())
+                                                .filter(Boolean)
+                                                .map((tag, tIdx) => {
+                                                  const isUrgent = tag
+                                                    .toLowerCase()
+                                                    .includes('urgente')
+                                                  return (
+                                                    <Badge
+                                                      key={tIdx}
+                                                      variant="outline"
+                                                      className={`text-[10px] px-1.5 py-0 font-medium ${
+                                                        isUrgent
+                                                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                                                      }`}
+                                                    >
+                                                      {tag.startsWith('#') ? tag : `#${tag}`}
+                                                    </Badge>
+                                                  )
+                                                })}
+                                            </div>
+                                          )}
                                         </CardHeader>
 
                                         <CardContent className="p-3.5 pt-1.5 space-y-3">
@@ -614,6 +685,28 @@ export default function Tarefas() {
                                               {task.description}
                                             </p>
                                           )}
+
+                                          {/* SLA indicator */}
+                                          {(() => {
+                                            const sla = getTaskSLA(task)
+                                            if (!sla) return null
+                                            return (
+                                              <div
+                                                className={`text-[10px] font-semibold px-2 py-1 rounded flex items-center justify-between ${
+                                                  sla.isOverdue
+                                                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                                                    : 'bg-slate-100 text-slate-600'
+                                                }`}
+                                              >
+                                                <span>{sla.label}</span>
+                                                <span>
+                                                  {sla.isOverdue
+                                                    ? '🚨 Fora do SLA'
+                                                    : `${sla.hoursLeft}h restantes`}
+                                                </span>
+                                              </div>
+                                            )
+                                          })()}
 
                                           {/* Client & Assignee Info */}
                                           <div className="space-y-1.5 pt-1 border-t border-slate-100">

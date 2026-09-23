@@ -55,6 +55,7 @@ export function TaskDialog({
     due_date: '',
     recurrence: 'nenhuma' as 'nenhuma' | 'diaria' | 'semanal' | 'mensal',
     task_type: 'geral',
+    tags: '',
   })
 
   useEffect(() => {
@@ -79,6 +80,7 @@ export function TaskDialog({
         task_type:
           task.task_type ||
           (task.title?.toLowerCase().includes('faturamento') ? 'faturamento' : 'geral'),
+        tags: task.tags || '',
       })
     } else {
       setForm({
@@ -90,6 +92,7 @@ export function TaskDialog({
         due_date: '',
         recurrence: 'nenhuma',
         task_type: 'geral',
+        tags: '',
       })
     }
   }, [task, open, initialColumnId, columns])
@@ -155,6 +158,7 @@ export function TaskDialog({
         due_date: form.due_date ? `${form.due_date} 00:00:00.000Z` : '',
         recurrence: form.recurrence,
         task_type: form.task_type || 'geral',
+        tags: form.tags.trim(),
       }
 
       if (isEdit && task) {
@@ -329,6 +333,33 @@ export function TaskDialog({
                   <SelectItem value="mensal">Mensal</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="task-tags">Tags (Categorização & SLA)</Label>
+            <Input
+              id="task-tags"
+              value={form.tags}
+              onChange={(e) => setForm({ ...form, tags: e.target.value })}
+              placeholder="Ex: #urgente, #contabil, #financeiro, #fiscal"
+            />
+            <div className="flex gap-1.5 flex-wrap mt-1.5">
+              {['#urgente', '#contabil', '#financeiro', '#fiscal', '#atendimento'].map((tg) => (
+                <button
+                  key={tg}
+                  type="button"
+                  onClick={() => {
+                    const current = form.tags ? form.tags.split(',').map((s) => s.trim()) : []
+                    if (!current.includes(tg)) {
+                      setForm({ ...form, tags: current.concat(tg).join(', ') })
+                    }
+                  }}
+                  className="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded border border-slate-200 transition-colors"
+                >
+                  +{tg}
+                </button>
+              ))}
             </div>
           </div>
 

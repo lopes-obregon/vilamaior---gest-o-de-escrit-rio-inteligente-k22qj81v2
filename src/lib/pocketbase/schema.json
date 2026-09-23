@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-23T14:40:33.021Z",
+  "generatedAt": "2026-09-23T19:43:24.332Z",
   "collections": [
     {
       "name": "users",
@@ -406,6 +406,12 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "tags",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": ["CREATE INDEX `idx_tasks_assignee` ON `tasks` (assignee_id)"]
@@ -544,6 +550,12 @@
         {
           "name": "source_url",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "last_reviewed_at",
+          "type": "date",
           "required": false,
           "system": false
         }
@@ -962,11 +974,11 @@
       "name": "teams",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
-        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
-        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
-        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')"
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1144,10 +1156,10 @@
       "name": "contracts",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
-        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || client_id = @request.auth.id || responsavel = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || client_id = @request.auth.id || responsavel = @request.auth.id)",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || responsavel = @request.auth.id)",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -1267,6 +1279,13 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "responsavel",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
         }
       ],
       "indexes": [

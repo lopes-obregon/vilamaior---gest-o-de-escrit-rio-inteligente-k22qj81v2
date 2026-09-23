@@ -12,6 +12,7 @@ export interface Task {
   status: 'pendente' | 'em_progresso' | 'concluido' | string
   order?: number
   task_type?: string
+  tags?: string
   created: string
   updated: string
   expand?: {

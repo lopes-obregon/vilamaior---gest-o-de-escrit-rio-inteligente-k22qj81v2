@@ -191,6 +191,7 @@ export default function AssistenteVila() {
     category: 'geral',
     tags: '',
     source_url: '',
+    last_reviewed_at: '',
   })
   const [urlFetchInput, setUrlFetchInput] = useState('')
   const [fetchingUrl, setFetchingUrl] = useState(false)
@@ -640,6 +641,7 @@ export default function AssistenteVila() {
       category: 'geral',
       tags: '',
       source_url: '',
+      last_reviewed_at: new Date().toISOString().slice(0, 10),
     })
     setUrlFetchInput('')
     setKbDialogOpen(true)
@@ -653,6 +655,9 @@ export default function AssistenteVila() {
       category: item.category || 'geral',
       tags: item.tags || '',
       source_url: item.source_url || '',
+      last_reviewed_at: item.last_reviewed_at
+        ? String(item.last_reviewed_at).slice(0, 10)
+        : new Date().toISOString().slice(0, 10),
     })
     setUrlFetchInput(item.source_url || '')
     setKbDialogOpen(true)
@@ -668,16 +673,30 @@ export default function AssistenteVila() {
       })
       return
     }
+    if (!kbForm.tags.trim()) {
+      toast({
+        title: 'Tags obrigatórias',
+        description: 'Informe pelo menos uma tag para facilitar a busca e curadoria.',
+        variant: 'destructive',
+      })
+      return
+    }
 
     try {
+      const payload = {
+        ...kbForm,
+        last_reviewed_at: kbForm.last_reviewed_at
+          ? `${kbForm.last_reviewed_at} 00:00:00.000Z`
+          : new Date().toISOString(),
+      }
       if (editingKbItem) {
-        await api.updateKB(editingKbItem.id, kbForm)
+        await api.updateKB(editingKbItem.id, payload)
         toast({
           title: 'Artigo atualizado',
           description: 'A Base de Conhecimento foi atualizada e re-indexada para o Ô Vila!.',
         })
       } else {
-        await api.createKB(kbForm)
+        await api.createKB(payload)
         toast({
           title: 'Conhecimento incorporado',
           description: 'Novo artigo adicionado à Base de Conhecimento do Ô Vila!.',
@@ -853,6 +872,7 @@ export default function AssistenteVila() {
         category: extracted.category || kbForm.category || 'geral',
         tags: 'importado_link,web',
         source_url: extracted.url || url,
+        last_reviewed_at: new Date().toISOString().slice(0, 10),
       })
       toast({
         title: 'Conteúdo obtido com sucesso!',
@@ -1599,13 +1619,72 @@ export default function AssistenteVila() {
                     onClick={openNewKbDialog}
                     className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 shadow-sm"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-3.5 h-3.5" />
                     Adicionar Artigo
                   </Button>
                 </div>
               )}
             </div>
 
+            {/* SEÇÃO QUICK-TIPS: Dicas Rápidas por Área mais consultada */}
+            <div className="bg-gradient-to-r from-teal-50 via-cyan-50 to-blue-50 border border-teal-200 rounded-xl p-4 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-teal-900">
+                  <Sparkles className="w-4 h-4 text-teal-600" />
+                  <h3 className="text-xs font-bold uppercase tracking-wider">
+                    Quick-Tips • Áreas Mais Consultadas do Escritório
+                  </h3>
+                </div>
+                <Badge
+                  variant="outline"
+                  className="bg-white text-teal-800 text-[10px] border-teal-300"
+                >
+                  Acesso Imediato
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {[
+                  {
+                    area: 'MEI & Faturamento',
+                    tip: 'Limite anual R$ 81.000,00. Emissão de DASN até 31 de maio. Vencimento mensal dia 20.',
+                    cat: 'mei',
+                  },
+                  {
+                    area: 'Simples Nacional & DEFIS',
+                    tip: 'Guia DAS unificada vence no dia 20. Fator R apurado mês a mês para alíquotas de serviços.',
+                    cat: 'geral',
+                  },
+                  {
+                    area: 'Produtor Rural & Livro Caixa',
+                    tip: 'LCDPR obrigatório para receita bruta > R$ 4,8 mi. Retenção de Funrural e regularidade de CCIR.',
+                    cat: 'rural',
+                  },
+                  {
+                    area: 'Transporte & CTE',
+                    tip: 'Emissão de MDF-e e CTe interestadual exige CIOT e RNTRC ativo da ANTT.',
+                    cat: 'transporte',
+                  },
+                ].map((item, idx) => (
+                  <div
+                    key={idx}
+                    onClick={() => {
+                      setKbFilterCategory(item.cat)
+                      setKbSearch('')
+                    }}
+                    className="p-3 bg-white/90 hover:bg-white border border-teal-100 rounded-lg cursor-pointer hover:shadow-xs transition-all space-y-1"
+                  >
+                    <div className="text-[11px] font-bold text-teal-950 flex items-center justify-between">
+                      <span>{item.area}</span>
+                      <span className="text-[10px] text-teal-600">Ver ↗</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
+                      {item.tip}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
             {/* Filtros e Busca */}
             <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm flex flex-col sm:flex-row items-center gap-3">
               <div className="relative flex-1 w-full">
@@ -2020,14 +2099,25 @@ export default function AssistenteVila() {
               </div>
 
               <div>
-                <Label className="text-xs font-semibold">Tags (separadas por vírgula)</Label>
+                <Label className="text-xs font-semibold">Tags (obrigatórias) *</Label>
                 <Input
+                  required
                   value={kbForm.tags}
                   onChange={(e) => setKbForm({ ...kbForm, tags: e.target.value })}
                   placeholder="ex: mei, honorarios, limite"
                   className="mt-1"
                 />
               </div>
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold">Data da Última Curadoria / Revisão</Label>
+              <Input
+                type="date"
+                value={kbForm.last_reviewed_at}
+                onChange={(e) => setKbForm({ ...kbForm, last_reviewed_at: e.target.value })}
+                className="mt-1 text-xs"
+              />
             </div>
 
             <div>

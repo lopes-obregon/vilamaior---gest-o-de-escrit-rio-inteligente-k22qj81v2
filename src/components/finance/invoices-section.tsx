@@ -166,9 +166,13 @@ export function InvoicesSection({ onReload }: Props) {
   }, [invoices, statusFilter, search])
 
   const getObservationText = (inv: Invoice): string => {
-    const items = parseItems(inv.items)
-    if (items.length > 0) {
-      return items[0].name || items[0].description || 'Boleto bancário'
+    try {
+      const items = parseItems(inv.items)
+      if (Array.isArray(items) && items.length > 0 && items[0]) {
+        return items[0].name || items[0].description || 'Boleto bancário'
+      }
+    } catch {
+      return 'Boleto bancário'
     }
     return 'Boleto bancário'
   }

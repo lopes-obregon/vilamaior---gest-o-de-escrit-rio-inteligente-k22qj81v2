@@ -221,6 +221,256 @@ cronAdd('daily_morning_notifications', '0 7 * * *', () => {
     console.log('Error checking expiring documents:', err)
   }
 
+  // 2.5 CONFLITO DE HORÁRIO NA AGENDA (compromissos sobrepostos do dia)
+  try {
+    const startOfDay = todayStr + ' 00:00:00'
+    const endOfDay = todayStr + ' 23:59:59'
+    const todayAppts = $app.findRecordsByFilter(
+      'appointments',
+      `status = 'agendado' && start_date >= {:startOfDay} && start_date <= {:endOfDay}`,
+      'start_date',
+      200,
+      0,
+      { startOfDay, endOfDay },
+    )
+
+    for (let i = 0; i < todayAppts.length; i++) {
+      for (let j = i + 1; j < todayAppts.length; j++) {
+        const a1 = todayAppts[i]
+        const a2 = todayAppts[j]
+        const start1 = new Date(a1.getString('start_date')).getTime()
+        const end1 = new Date(a1.getString('end_date')).getTime()
+        const start2 = new Date(a2.getString('start_date')).getTime()
+        const end2 = new Date(a2.getString('end_date')).getTime()
+
+        // Sobreposição: start1 < end2 && end1 > start2
+        if (start1 < end2 && end1 > start2) {
+          const pairKey = [a1.id, a2.id].sort().join('_')
+          const type = 'conflito_agenda'
+
+          if (hasNotificationToday(pairKey, type)) continue
+
+          const title1 = a1.getString('title')
+          const title2 = a2.getString('title')
+          const suggStart = new Date(Math.max(end1, end2) + 15 * 60 * 1000)
+          const suggTime = suggStart.toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+
+          const title = `📌 Alerta de Conflito de Horário na Agenda`
+          const body = `Sobreposição detectada hoje entre "${title1}" e "${title2}". Sugestão de realocação: reagendar um dos compromissos a partir das ${suggTime}.`
+
+          const notif = new Record(notifsCol)
+          notif.set('user_id', defaultAdminId)
+          notif.set('title', title)
+          notif.set('body', body)
+          notif.set('message', `${title} - ${body}`)
+          notif.set('type', type)
+          notif.set('entity_id', pairKey)
+          notif.set('read', false)
+          $app.save(notif)
+          notificationsCount++
+
+          sendEmailAlert(
+            $app.settings()?.meta?.senderAddress || 'felipe.vilamaior@gmail.com',
+            'Gestor',
+            title,
+            title,
+            body,
+          )
+        }
+      }
+    }
+  } catch (agendaErr) {
+    console.log('Error checking agenda conflicts:', agendaErr)
+  }
+
+  // 2.8 CONTRATOS ATIVOS COM VENCIMENTO EM <= 30 DIAS (Renovação & Minuta)
+  try {
+    const limit30Days = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+    const expiringContracts = $app.findRecordsByFilter(
+      'contracts',
+      `status = 'ativo' && end_date != '' && end_date <= {:limit30Days} && end_date >= {:todayStr}`,
+      'end_date',
+      200,
+      0,
+      { limit30Days, todayStr },
+    )
+
+    let templateContent = ''
+    try {
+      const templates = $app.findRecordsByFilter('contract_templates', '-created', 1, 0)
+      if (templates.length > 0) {
+        templateContent = templates[0].getString('extracted_content') || ''
+      }
+    } catch (_) {}
+
+    for (let cIdx = 0; cIdx < expiringContracts.length; cIdx++) {
+      const c = expiringContracts[cIdx]
+      const cId = c.id
+      const type = 'contrato_expirando_renovacao'
+
+      if (hasNotificationToday(cId, type)) continue
+
+      const cTitle = c.getString('title') || 'Contrato de Prestação de Serviços'
+      const endDate = c.getString('end_date')
+      const clientId = c.getString('client_id')
+      const responsavelId = c.getString('responsavel')
+
+      let clientName = 'Cliente'
+      if (clientId) {
+        try {
+          const clientRec = $app.findRecordById('users', clientId)
+          clientName = clientRec.getString('name') || clientName
+        } catch (_) {}
+      }
+
+      const title = `📄 Contrato Próximo do Vencimento: ${clientName}`
+      const body = `O contrato "${cTitle}" (Cliente: ${clientName}) vencerá em ${endDate} (<= 30 dias). Minuta de renovação pré-gerada no sistema com base no modelo institucional.`
+
+      // Notificar gestor
+      const notifAdmin = new Record(notifsCol)
+      notifAdmin.set('user_id', defaultAdminId)
+      notifAdmin.set('title', title)
+      notifAdmin.set('body', body)
+      notifAdmin.set('message', `${title} - ${body}`)
+      notifAdmin.set('type', type)
+      notifAdmin.set('entity_id', cId)
+      notifAdmin.set('read', false)
+      $app.save(notifAdmin)
+      notificationsCount++
+
+      // Notificar responsável específico se for diferente do admin
+      if (responsavelId && responsavelId !== defaultAdminId) {
+        try {
+          const notifResp = new Record(notifsCol)
+          notifResp.set('user_id', responsavelId)
+          notifResp.set('title', title)
+          notifResp.set('body', body)
+          notifResp.set('message', `${title} - ${body}`)
+          notifResp.set('type', type)
+          notifResp.set('entity_id', cId)
+          notifResp.set('read', false)
+          $app.save(notifResp)
+          notificationsCount++
+        } catch (_) {}
+      }
+
+      // Criar minuta de renovação se ainda não existir minuta rascunho vinculada
+      try {
+        const drafts = $app.findRecordsByFilter(
+          'contracts',
+          `parent_contract_id = {:cId} && status = 'rascunho'`,
+          '-created',
+          1,
+          0,
+          { cId },
+        )
+        if (drafts.length === 0) {
+          const contractsCol = $app.findCollectionByNameOrId('contracts')
+          const draft = new Record(contractsCol)
+          draft.set('title', `Renovação: ${cTitle}`)
+          draft.set('client_id', clientId)
+          draft.set('parent_contract_id', cId)
+          draft.set('status', 'rascunho')
+          draft.set('value', c.get('value') || 0)
+          draft.set('monthly_fee', c.get('monthly_fee') || 0)
+          draft.set('billing_period', c.getString('billing_period') || 'mensal')
+          draft.set('contractor_type', c.getString('contractor_type') || 'office')
+          draft.set('contractor_name', c.getString('contractor_name') || '')
+          draft.set('contractor_doc_type', c.getString('contractor_doc_type') || 'CNPJ')
+          draft.set('contractor_tax_id', c.getString('contractor_tax_id') || '')
+          if (responsavelId) draft.set('responsavel', responsavelId)
+          draft.set(
+            'clauses',
+            templateContent ||
+              'Minuta de renovação contratual para prestação continuada de serviços contábeis e assessoria tributária.',
+          )
+          $app.save(draft)
+        }
+      } catch (draftErr) {
+        console.log('Error creating renewal draft:', draftErr)
+      }
+    }
+  } catch (cErr) {
+    console.log('Error checking expiring contracts:', cErr)
+  }
+
+  // 2.95 ALERTA DE FLUXO DE CAIXA: Saldo previsto próximos 7 dias < R$ 5.000,00
+  try {
+    const sevenDaysAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+
+    // Somar entradas e saídas pendentes até 7 dias
+    let saldoPrevisto7Dias = 0
+
+    // Invoices a receber nos próximos 7 dias
+    const upcomingInvoices = $app.findRecordsByFilter(
+      'invoices',
+      `status = 'pendente' && due_date >= {:todayStr} && due_date <= {:sevenDaysAhead}`,
+      'due_date',
+      500,
+      0,
+      { todayStr, sevenDaysAhead },
+    )
+    for (let invI = 0; invI < upcomingInvoices.length; invI++) {
+      saldoPrevisto7Dias += upcomingInvoices[invI].getFloat('amount') || 0
+    }
+
+    // Transações agendadas dos próximos 7 dias
+    const upcomingTx = $app.findRecordsByFilter(
+      'transactions',
+      `date >= {:todayStr} && date <= {:sevenDaysAhead}`,
+      'date',
+      500,
+      0,
+      { todayStr, sevenDaysAhead },
+    )
+    for (let txI = 0; txI < upcomingTx.length; txI++) {
+      const row = upcomingTx[txI]
+      const amt = row.getFloat('amount') || 0
+      if (row.getString('type') === 'entrada') {
+        saldoPrevisto7Dias += amt
+      } else {
+        saldoPrevisto7Dias -= amt
+      }
+    }
+
+    // Alerta se saldo previsto for inferior a R$ 5.000,00
+    if (saldoPrevisto7Dias < 5000) {
+      const type = 'alerta_saldo_minimo_caixa'
+      if (!hasNotificationToday('caixa_7_dias', type)) {
+        const title = `⚠️ Alerta Financeiro: Saldo Previsto Crítico (< R$ 5.000)`
+        const body = `O saldo financeiro previsto para os próximos 7 dias é de R$ ${saldoPrevisto7Dias.toFixed(2)}, abaixo do limite operacional de segurança (R$ 5.000,00). Verifique recebíveis pendentes e vencimentos.`
+
+        const notif = new Record(notifsCol)
+        notif.set('user_id', defaultAdminId)
+        notif.set('title', title)
+        notif.set('body', body)
+        notif.set('message', `${title} - ${body}`)
+        notif.set('type', type)
+        notif.set('entity_id', 'caixa_7_dias')
+        notif.set('read', false)
+        $app.save(notif)
+        notificationsCount++
+
+        sendEmailAlert(
+          $app.settings()?.meta?.senderAddress || 'felipe.vilamaior@gmail.com',
+          'Gestor Financeiro',
+          title,
+          title,
+          body,
+        )
+      }
+    }
+  } catch (cashErr) {
+    console.log('Error evaluating 7-day cash flow:', cashErr)
+  }
+
   // 3. TAREFAS ATRASADAS (prazo passado e não concluídas)
   try {
     const overdueTasks = $app.findRecordsByFilter(
