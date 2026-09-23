@@ -1,8 +1,9 @@
 /**
- * Utilitário para detecção, extração e impressão de relatórios estruturados
- * gerados pelo assistente nativo Ô Vila!
+ * Utilitário para detecção, extração, geração de PDF baixável e impressão
+ * de relatórios estruturados gerados pelo assistente nativo Ô Vila!
  */
 import { getOfficeSettings } from '@/services/office-settings'
+import html2pdf from 'html2pdf.js'
 
 export interface VilaReportData {
   title: string
@@ -87,9 +88,37 @@ export function cleanMessageContent(content: string): string {
 }
 
 /**
- * Imprime o relatório gerado pelo Ô Vila em layout timbrado Vilamaior formato A4
+ * Gera um slug amigável para nome de arquivo
  */
-export async function printVilaReport(report: VilaReportData) {
+export function slugify(text: string): string {
+  return (
+    text
+      .toString()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '') // remove diacríticos
+      .replace(/[^a-z0-9_-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '') || 'relatorio'
+  )
+}
+
+/**
+ * Retorna o nome padrão do arquivo PDF: slug do relatório + data (ex.: relatorio-financeiro-02-09-2026.pdf)
+ */
+export function getReportFileName(title: string): string {
+  const slug = slugify(title)
+  const now = new Date()
+  const day = String(now.getDate()).padStart(2, '0')
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const year = now.getFullYear()
+  return `${slug}-${day}-${month}-${year}.pdf`
+}
+
+/**
+ * Monta o documento HTML completo e timbrado com a identidade visual da Vilamaior Contabilidade
+ */
+export async function buildVilaReportHtml(report: VilaReportData): Promise<string> {
   let office = {
     office_name: 'Vilamaior Organização Contábil & Assessoria Contábil LT',
     tax_id: '00.000.000/0001-00',
@@ -150,7 +179,7 @@ export async function printVilaReport(report: VilaReportData) {
     })
     .join('')
 
-  const html = `
+  return `
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -382,6 +411,82 @@ export async function printVilaReport(report: VilaReportData) {
 </body>
 </html>
 `
+}
+
+/**
+ * Cria o elemento HTML isolado pronto para renderização via html2canvas / html2pdf
+ */
+function createReportContainerElement(htmlContent: string): HTMLDivElement {
+  const container = document.createElement('div')
+  container.style.position = 'fixed'
+  container.style.top = '-99999px'
+  container.style.left = '-99999px'
+  container.style.width = '794px' // A4 width at 96 DPI (~210mm)
+  container.style.padding = '32px 36px'
+  container.style.background = '#ffffff'
+  container.style.color = '#0f172a'
+  container.style.fontFamily =
+    '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+  container.style.boxSizing = 'border-box'
+
+  // Extrair o conteúdo do <body> do HTML gerado
+  const bodyMatch = htmlContent.match(/<body[^>]*>([\s\S]*)<\/body>/i)
+  const innerHtml = bodyMatch ? bodyMatch[1] : htmlContent
+  container.innerHTML = innerHtml
+
+  return container
+}
+
+/**
+ * Gera e BAIXA o relatório estruturado como arquivo PDF timbrado em formato A4
+ */
+export async function downloadVilaReportPdf(report: VilaReportData): Promise<string> {
+  const html = await buildVilaReportHtml(report)
+  const filename = getReportFileName(report.title)
+
+  // Inserir elemento no DOM temporariamente para html2pdf
+  const container = createReportContainerElement(html)
+  document.body.appendChild(container)
+
+  try {
+    const opt = {
+      margin: [10, 10, 10, 10] as [number, number, number, number],
+      filename,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        letterRendering: true,
+        logging: false,
+        windowWidth: 800,
+      },
+      jsPDF: {
+        unit: 'mm',
+        format: 'a4',
+        orientation: 'portrait' as const,
+        compress: true,
+      },
+      pagebreak: {
+        mode: ['avoid-all', 'css', 'legacy'],
+        avoid: ['.signatures', '.summary-box', '.notes-box', 'tr'],
+      },
+    }
+
+    // Executa o html2pdf para gerar e salvar diretamente o PDF
+    await html2pdf().set(opt).from(container).save()
+    return filename
+  } finally {
+    if (container.parentNode) {
+      container.parentNode.removeChild(container)
+    }
+  }
+}
+
+/**
+ * Imprime o relatório gerado pelo Ô Vila em layout timbrado Vilamaior formato A4 (opção secundária)
+ */
+export async function printVilaReport(report: VilaReportData) {
+  const html = await buildVilaReportHtml(report)
 
   const iframe = document.createElement('iframe')
   iframe.style.position = 'fixed'

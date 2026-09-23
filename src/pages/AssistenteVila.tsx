@@ -37,6 +37,7 @@ import {
   X,
   Play,
   Square,
+  Download,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -69,9 +70,11 @@ import type { DisplayMessage } from '@/lib/skipAi'
 import {
   extractVilaReport,
   cleanMessageContent,
+  downloadVilaReportPdf,
   printVilaReport,
   type VilaReportData,
 } from '@/lib/vila-report'
+import { MarkdownRenderer } from '@/components/markdown-renderer'
 
 const SUGGESTIONS = [
   {
@@ -100,9 +103,9 @@ const SUGGESTIONS = [
   },
   {
     icon: Printer,
-    label: 'Relatório Financeiro Imprimível',
+    label: 'Relatório Financeiro em PDF',
     prompt:
-      'Gere um relatório financeiro do mês para impressão com receitas, faturas em aberto e despesas.',
+      'Gere um relatório financeiro do mês para exportar em PDF com receitas, faturas em aberto e despesas.',
   },
   {
     icon: Tractor,
@@ -150,6 +153,7 @@ export default function AssistenteVila() {
   const [loading, setLoading] = useState(false)
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [activeToolName, setActiveToolName] = useState<string | null>(null)
+  const [downloadingReportId, setDownloadingReportId] = useState<string | null>(null)
   const [printingMessageId, setPrintingMessageId] = useState<string | null>(null)
 
   // Anexos do Chat (Imagens e Áudio)
@@ -587,13 +591,34 @@ export default function AssistenteVila() {
     }
   }
 
+  const handleDownloadPdf = async (msgId: string, reportData: VilaReportData) => {
+    try {
+      setDownloadingReportId(msgId)
+      const filename = await downloadVilaReportPdf(reportData)
+      toast({
+        title: 'Relatório PDF gerado!',
+        description: `O arquivo ${filename} foi baixado com sucesso no formato A4 timbrado.`,
+      })
+    } catch (err: any) {
+      toast({
+        title: 'Erro ao gerar PDF',
+        description:
+          err.message ||
+          'Não foi possível converter o relatório para PDF. Você pode usar a opção Imprimir como alternativa.',
+        variant: 'destructive',
+      })
+    } finally {
+      setDownloadingReportId(null)
+    }
+  }
+
   const handlePrintReport = async (msgId: string, reportData: VilaReportData) => {
     try {
       setPrintingMessageId(msgId)
       await printVilaReport(reportData)
       toast({
         title: 'Relatório pronto para impressão',
-        description: 'A janela de impressão foi aberta em formato A4 timbrado.',
+        description: 'A janela de impressão foi aberta em formato A4 timbrado Vilamaior.',
       })
     } catch (err: any) {
       toast({
@@ -1170,23 +1195,29 @@ export default function AssistenteVila() {
                           >
                             {msg.content ? (
                               <div className="space-y-3">
-                                <div className="whitespace-pre-wrap leading-relaxed">
-                                  {cleanMessageContent(msg.content)}
-                                </div>
+                                {isUser ? (
+                                  <div className="whitespace-pre-wrap leading-relaxed">
+                                    {cleanMessageContent(msg.content)}
+                                  </div>
+                                ) : (
+                                  <MarkdownRenderer content={cleanMessageContent(msg.content)} />
+                                )}
 
-                                {/* Bloco de Relatório Imprimível se detectado */}
+                                {/* Bloco de Relatório Imprimível / Download PDF se detectado */}
                                 {!isUser &&
                                   (() => {
                                     const report = extractVilaReport(msg.content)
                                     if (!report) return null
 
-                                    const isPrinting =
-                                      printingMessageId === (msg.id || String(index))
+                                    const msgKey = msg.id || String(index)
+                                    const isDownloading = downloadingReportId === msgKey
+                                    const isPrinting = printingMessageId === msgKey
+
                                     return (
-                                      <div className="mt-3 p-3.5 bg-teal-50/90 border border-teal-200/80 rounded-xl space-y-3">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-teal-100 pb-2.5">
+                                      <div className="mt-3 p-3.5 bg-teal-50/90 border border-teal-200/80 rounded-xl space-y-3 shadow-xs">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-teal-100 pb-2.5">
                                           <div className="flex items-center gap-2">
-                                            <div className="w-7 h-7 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                                            <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                                               <FileSpreadsheet className="w-4 h-4" />
                                             </div>
                                             <div>
@@ -1204,21 +1235,42 @@ export default function AssistenteVila() {
                                               </p>
                                             </div>
                                           </div>
-                                          <Button
-                                            size="sm"
-                                            onClick={() =>
-                                              handlePrintReport(msg.id || String(index), report)
-                                            }
-                                            disabled={isPrinting}
-                                            className="bg-teal-700 hover:bg-teal-800 text-white font-medium text-xs gap-1.5 shadow-sm h-8 self-start sm:self-auto"
-                                          >
-                                            {isPrinting ? (
-                                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                            ) : (
-                                              <Printer className="w-3.5 h-3.5" />
-                                            )}
-                                            <span>Gerar relatório para impressão</span>
-                                          </Button>
+
+                                          <div className="flex items-center gap-1.5 self-start sm:self-auto flex-wrap">
+                                            {/* Botão Principal: Baixar PDF formatado */}
+                                            <Button
+                                              size="sm"
+                                              onClick={() => handleDownloadPdf(msgKey, report)}
+                                              disabled={isDownloading || isPrinting}
+                                              className="bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs gap-1.5 shadow-sm h-8"
+                                            >
+                                              {isDownloading ? (
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                              ) : (
+                                                <Download className="w-3.5 h-3.5" />
+                                              )}
+                                              <span>
+                                                {isDownloading ? 'Gerando PDF...' : 'Baixar PDF'}
+                                              </span>
+                                            </Button>
+
+                                            {/* Botão Secundário: Imprimir no navegador */}
+                                            <Button
+                                              size="sm"
+                                              variant="outline"
+                                              onClick={() => handlePrintReport(msgKey, report)}
+                                              disabled={isDownloading || isPrinting}
+                                              className="border-teal-300 text-teal-800 hover:bg-teal-100/70 font-medium text-xs gap-1 h-8"
+                                              title="Imprimir layout timbrado Vilamaior"
+                                            >
+                                              {isPrinting ? (
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                              ) : (
+                                                <Printer className="w-3.5 h-3.5" />
+                                              )}
+                                              <span className="hidden sm:inline">Imprimir</span>
+                                            </Button>
+                                          </div>
                                         </div>
 
                                         <div className="overflow-x-auto rounded-lg border border-teal-100/80 bg-white">
@@ -1249,7 +1301,7 @@ export default function AssistenteVila() {
                                           </table>
                                           {report.rows.length > 5 && (
                                             <div className="px-2.5 py-1 text-[10px] text-teal-700 bg-teal-50/50 text-center font-medium border-t border-teal-100">
-                                              + {report.rows.length - 5} itens no relatório impresso
+                                              + {report.rows.length - 5} itens no arquivo PDF
                                               completo
                                             </div>
                                           )}
