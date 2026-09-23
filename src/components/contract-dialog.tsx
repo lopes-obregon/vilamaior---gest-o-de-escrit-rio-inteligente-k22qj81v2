@@ -1,9 +1,17 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -18,10 +26,51 @@ import {
   type Contract,
   type BillingPeriod,
 } from '@/services/contracts'
+import {
+  getAllContractTemplates,
+  renderContractTemplate,
+  createContractTemplate,
+  updateContractTemplate,
+  type ContractTemplateItem,
+} from '@/services/contract-templates'
+import { getServices, type ServiceItem } from '@/services/services'
+import {
+  getContractServices,
+  createContractService,
+  deleteContractService,
+  type ContractServiceItem,
+} from '@/services/contract-services'
+import {
+  getOfficeSettings,
+  type OfficeSettings,
+  DEFAULT_OFFICE_SETTINGS,
+} from '@/services/office-settings'
+import {
+  printContractDocument,
+  downloadContractDocument,
+  markdownToContractHtml,
+  type ContractDocumentData,
+  type ContractorInfo,
+} from '@/lib/contract-document'
 import { useRealtime } from '@/hooks/use-realtime'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
-import { FileText, Plus, Pencil, Globe } from 'lucide-react'
+import {
+  FileText,
+  Plus,
+  Pencil,
+  Globe,
+  Printer,
+  Download,
+  FileCheck,
+  FileCode,
+  Sparkles,
+  Eye,
+  CheckCircle2,
+  Trash2,
+  Loader2,
+  Layers,
+} from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 
 interface Props {
@@ -31,237 +80,836 @@ interface Props {
 }
 
 export function ContractDialog({ open, onOpenChange, client }: Props) {
-  const { canEditFinancial } = useAuth()
+  const { canEditFinancial, canWrite, user: currentUser } = useAuth()
   const [contracts, setContracts] = useState<Contract[]>([])
+  const [templates, setTemplates] = useState<ContractTemplateItem[]>([])
+  const [servicesCatalog, setServicesCatalog] = useState<ServiceItem[]>([])
+  const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  // Sub-dialogs / form modes
+  const [mode, setMode] = useState<'list' | 'from_template' | 'edit_contract'>('list')
   const [editContract, setEditContract] = useState<Contract | null>(null)
-  const [showForm, setShowForm] = useState(false)
+
+  // From template generation state
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('')
+  const [genTitle, setGenTitle] = useState('Contrato de Prestação de Serviços Contábeis')
+  const [genValue, setGenValue] = useState<number>(0)
+  const [genPeriod, setGenPeriod] = useState<BillingPeriod>('mensal')
+  const [genStartDate, setGenStartDate] = useState(new Date().toISOString().slice(0, 10))
+  const [genEndDate, setGenEndDate] = useState('')
+  const [selectedServiceId, setSelectedServiceId] = useState<string>('')
+  const [renderedMinuta, setRenderedMinuta] = useState('')
+  const [isGenerating, setIsGenerating] = useState(false)
+
+  // Manual contract form state (editing existing contract)
   const [form, setForm] = useState({
+    title: '',
     start_date: '',
     end_date: '',
     value: 0,
     billing_period: 'mensal' as BillingPeriod,
-    status: 'ativo',
+    status: 'rascunho',
+    clauses: '',
   })
+  const [editingContractServices, setEditingContractServices] = useState<ContractServiceItem[]>([])
+  const [savingEdit, setSavingEdit] = useState(false)
+
+  // Printable document preview state
+  const [previewDocData, setPreviewDocData] = useState<ContractDocumentData | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const load = useCallback(() => {
+  const loadData = useCallback(async () => {
     if (!client?.id) return
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      getContractByClient(client.id)
-        .then(setContracts)
-        .catch(() => {})
-    }, 300)
+    try {
+      setLoading(true)
+      const [clientContracts, tpls, services, office] = await Promise.all([
+        getContractByClient(client.id),
+        getAllContractTemplates(false),
+        getServices(),
+        getOfficeSettings(),
+      ])
+      setContracts(clientContracts)
+      setTemplates(tpls)
+      setServicesCatalog(services)
+      setOfficeSettings(office)
+    } catch (err) {
+      console.error('Erro ao carregar dados do diálogo de contrato:', err)
+    } finally {
+      setLoading(false)
+    }
   }, [client?.id])
 
   useEffect(() => {
-    if (open) load()
-  }, [load, open])
-  useRealtime('contracts', load)
+    if (open) {
+      loadData()
+      setMode('list')
+      setEditContract(null)
+    }
+  }, [loadData, open])
 
-  const openCreate = () => {
-    setEditContract(null)
-    setForm({
-      start_date: new Date().toISOString().slice(0, 10),
-      end_date: '',
-      value: client?.contract_value || 0,
-      billing_period: (client?.billing_period as BillingPeriod) || 'mensal',
-      status: 'ativo',
-    })
-    setShowForm(true)
+  useRealtime('contracts', loadData)
+
+  // Start "Gerar a partir de modelo"
+  const startFromTemplate = () => {
+    const defaultTpl = templates[0]
+    const initialTplId = defaultTpl?.id || ''
+    setSelectedTemplateId(initialTplId)
+    setGenTitle(defaultTpl?.title || 'Contrato de Prestação de Serviços')
+    const initialVal = client?.contract_value || defaultTpl?.default_value || 0
+    setGenValue(initialVal)
+    setGenPeriod(
+      (client?.billing_period as BillingPeriod) ||
+        (defaultTpl?.periodicity as BillingPeriod) ||
+        'mensal',
+    )
+    setGenStartDate(new Date().toISOString().slice(0, 10))
+    setGenEndDate('')
+    setSelectedServiceId(servicesCatalog[0]?.id || '')
+
+    // Render initial preview
+    if (defaultTpl?.extracted_content) {
+      const rendered = renderContractTemplate(defaultTpl.extracted_content, {
+        client: {
+          name: client?.name,
+          tax_id: client?.tax_id,
+          email: client?.email,
+          phone: client?.phone,
+          description: client?.description,
+          contract_billing_day: client?.contract_billing_day || 10,
+        },
+        contract: {
+          value: initialVal,
+          billing_period: client?.billing_period || defaultTpl?.periodicity || 'mensal',
+          start_date: new Date().toISOString().slice(0, 10),
+          end_date: '',
+        },
+        office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+      })
+      setRenderedMinuta(rendered)
+    } else {
+      setRenderedMinuta('')
+    }
+
+    setMode('from_template')
   }
 
-  const openEdit = (c: Contract) => {
+  // When template selection changes
+  const handleTemplateSelectionChange = (tplId: string) => {
+    setSelectedTemplateId(tplId)
+    const tpl = templates.find((t) => t.id === tplId)
+    if (tpl) {
+      setGenTitle(tpl.title || 'Contrato de Prestação de Serviços')
+      if (tpl.default_value && !client?.contract_value) {
+        setGenValue(tpl.default_value)
+      }
+      if (tpl.periodicity) {
+        setGenPeriod(tpl.periodicity as BillingPeriod)
+      }
+      if (tpl.extracted_content) {
+        const rendered = renderContractTemplate(tpl.extracted_content, {
+          client: {
+            name: client?.name,
+            tax_id: client?.tax_id,
+            email: client?.email,
+            phone: client?.phone,
+            description: client?.description,
+            contract_billing_day: client?.contract_billing_day || 10,
+          },
+          contract: {
+            value: genValue || tpl.default_value || 0,
+            billing_period: genPeriod || tpl.periodicity || 'mensal',
+            start_date: genStartDate,
+            end_date: genEndDate,
+          },
+          office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+        })
+        setRenderedMinuta(rendered)
+      }
+    }
+  }
+
+  // Re-render minuta when inputs change
+  const recomputeRenderedMinuta = (
+    newVal = genValue,
+    newPeriod = genPeriod,
+    newStart = genStartDate,
+    newEnd = genEndDate,
+  ) => {
+    const tpl = templates.find((t) => t.id === selectedTemplateId)
+    if (!tpl || !tpl.extracted_content) return
+    const rendered = renderContractTemplate(tpl.extracted_content, {
+      client: {
+        name: client?.name,
+        tax_id: client?.tax_id,
+        email: client?.email,
+        phone: client?.phone,
+        description: client?.description,
+        contract_billing_day: client?.contract_billing_day || 10,
+      },
+      contract: {
+        value: newVal,
+        billing_period: newPeriod,
+        start_date: newStart,
+        end_date: newEnd,
+      },
+      office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+    })
+    setRenderedMinuta(rendered)
+  }
+
+  // Create contract from template
+  const handleGenerateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedServiceId && servicesCatalog.length > 0) {
+      toast.error('Selecione ao menos um serviço para vincular ao contrato')
+      return
+    }
+
+    try {
+      setIsGenerating(true)
+      const serviceObj = servicesCatalog.find((s) => s.id === selectedServiceId)
+
+      // 1. Criar contrato
+      const newContract = await createContract({
+        title: genTitle || 'Contrato de Prestação de Serviços',
+        client_id: client.id,
+        monthly_fee: Number(genValue) || 0,
+        billing_period: genPeriod,
+        value: Number(genValue) || 0,
+        status: 'ativo',
+        start_date: genStartDate,
+        end_date: genEndDate || undefined,
+        is_global: false,
+        contractor_type: 'office',
+      })
+
+      // 2. Vincular serviço selecionado (obrigatório para contrato ativo)
+      if (serviceObj) {
+        await createContractService({
+          contract_id: newContract.id,
+          service_id: serviceObj.id,
+          custom_name: serviceObj.name,
+          custom_price: Number(genValue) || serviceObj.default_price || 0,
+        })
+      }
+
+      // 3. Vincular minuta personalizada gerada
+      if (renderedMinuta) {
+        await createContractTemplate({
+          contract_id: newContract.id,
+          extracted_content: renderedMinuta,
+          title: genTitle,
+          is_active: true,
+        })
+      }
+
+      toast.success('Contrato gerado e vinculado ao cliente com sucesso!')
+      setMode('list')
+      loadData()
+    } catch (err) {
+      toast.error('Erro ao gerar contrato: ' + getErrorMessage(err))
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  // Open existing contract for edit
+  const openEdit = async (c: Contract) => {
     setEditContract(c)
     setForm({
+      title: c.title || 'Contrato de Prestação de Serviços',
       start_date: c.start_date ? c.start_date.slice(0, 10) : '',
       end_date: c.end_date ? c.end_date.slice(0, 10) : '',
       value: c.monthly_fee ?? c.value ?? 0,
       billing_period: (c.billing_period as BillingPeriod) || 'mensal',
       status: c.status || 'ativo',
+      clauses: c.clauses || '',
     })
-    setShowForm(true)
+
+    try {
+      const cServices = await getContractServices(c.id)
+      setEditingContractServices(cServices)
+    } catch {
+      setEditingContractServices([])
+    }
+
+    setMode('edit_contract')
   }
 
-  const save = async (e: React.FormEvent) => {
+  // Save manual edit
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!editContract) return
+
+    if (form.status === 'ativo' && editingContractServices.length === 0) {
+      toast.error('Contrato não pode ser ativado sem ao menos um serviço vinculado.')
+      return
+    }
+
     try {
-      const data = {
+      setSavingEdit(true)
+      await updateContract(editContract.id, {
+        title: form.title,
         client_id: client.id,
-        start_date: form.start_date,
-        end_date: form.end_date,
-        value: Number(form.value),
-        monthly_fee: Number(form.value),
+        start_date: form.start_date || undefined,
+        end_date: form.end_date || undefined,
+        value: Number(form.value) || 0,
+        monthly_fee: Number(form.value) || 0,
         billing_period: form.billing_period,
-        status: (editContract ? form.status : 'rascunho') as any,
-      }
-      if (editContract) {
-        await updateContract(editContract.id, data)
-        toast.success('Contrato atualizado')
-      } else {
-        await createContract(data)
-        toast.success(
-          'Contrato criado em status rascunho. Vincule os serviços na tela de detalhes antes de ativá-lo.',
-        )
-      }
-      setShowForm(false)
-      load()
+        status: form.status as any,
+        clauses: form.clauses,
+      })
+      toast.success('Contrato atualizado com sucesso!')
+      setMode('list')
+      loadData()
     } catch (err) {
       toast.error(getErrorMessage(err))
+    } finally {
+      setSavingEdit(false)
     }
   }
 
+  // Build document data for Print/PDF
+  const buildContractDocData = (c: Contract): ContractDocumentData => {
+    const contractor: ContractorInfo = {
+      name: officeSettings?.office_name || DEFAULT_OFFICE_SETTINGS.office_name,
+      docType: officeSettings?.doc_type || 'CNPJ',
+      taxId: officeSettings?.tax_id || '',
+      email: officeSettings?.email,
+      phone: officeSettings?.phone,
+      address: officeSettings?.address,
+      cityState: officeSettings?.city_state,
+      representativeName: officeSettings?.representative_name,
+      representativeRole: officeSettings?.representative_role,
+    }
+
+    const val = c.monthly_fee ?? c.value ?? 0
+
+    return {
+      title: c.title || 'Contrato de Prestação de Serviços',
+      clientName: client?.name || 'Cliente',
+      clientTaxId: client?.tax_id || '',
+      clientEmail: client?.email || '',
+      monthlyFee: val,
+      billingPeriod: (c.billing_period as any) || 'mensal',
+      status: c.status || 'rascunho',
+      startDate: c.start_date,
+      endDate: c.end_date,
+      clauses: c.clauses,
+      services: [],
+      servicesTotal: 0,
+      grandTotal: val,
+      templateContent: renderedMinuta || c.clauses,
+      contractor,
+    }
+  }
+
+  const handlePrintContract = (c: Contract) => {
+    const docData = buildContractDocData(c)
+    printContractDocument(docData)
+    toast.success('Abrindo visualização de impressão timbrada...')
+  }
+
+  const handleDownloadDoc = (c: Contract) => {
+    const docData = buildContractDocData(c)
+    downloadContractDocument(docData)
+    toast.success('Download do documento iniciado!')
+  }
+
+  const handlePreviewContract = (c: Contract) => {
+    const docData = buildContractDocData(c)
+    setPreviewDocData(docData)
+    setPreviewOpen(true)
+  }
+
   const fmt = (v: number) =>
-    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
+    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5" /> Contratos — {client?.name || 'Cliente'}
+          <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
+            <FileText className="w-5 h-5 text-teal-600" />
+            Contratos — {client?.name || 'Cliente'}
           </DialogTitle>
+          <DialogDescription>
+            {mode === 'list' &&
+              'Visualize, imprima ou crie novos contratos e vincule minutas a partir de modelos pré-configurados.'}
+            {mode === 'from_template' &&
+              'Selecione um modelo institucional. O sistema preencherá as cláusulas automaticamente com os dados do cliente.'}
+            {mode === 'edit_contract' && 'Edição de cláusulas, valores e vigência do contrato.'}
+          </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          {contracts.length === 0 && !showForm && (
-            <p className="text-sm text-slate-500 text-center py-4">
-              Nenhum contrato cadastrado para este cliente.
-            </p>
-          )}
-          {contracts.map((c) => (
-            <div key={c.id} className="border border-slate-200 rounded-lg p-3 space-y-2">
-              <div className="flex justify-between items-start">
-                <div className="space-y-1">
-                  {c.parent_contract_id && (
-                    <Badge variant="outline" className="text-blue-700">
-                      <Globe className="w-3 h-3 mr-1" /> Do Grupo
-                    </Badge>
-                  )}
-                  <div className="flex gap-4 text-sm">
-                    <span className="text-slate-500">
-                      Início:{' '}
-                      <strong className="text-slate-800">
-                        {c.start_date ? new Date(c.start_date).toLocaleDateString('pt-BR') : '-'}
-                      </strong>
-                    </span>
-                    <span className="text-slate-500">
-                      Fim:{' '}
-                      <strong className="text-slate-800">
-                        {c.end_date
-                          ? new Date(c.end_date).toLocaleDateString('pt-BR')
-                          : 'Indefinido'}
-                      </strong>
-                    </span>
-                  </div>
-                  <div className="flex gap-4 text-sm">
-                    <span className="text-slate-500">
-                      Valor:{' '}
-                      <strong className="text-green-700">
-                        {fmt(c.monthly_fee ?? c.value ?? 0)} / {c.billing_period || 'mensal'}
-                      </strong>
-                    </span>
-                    <Badge
-                      className={
-                        c.status === 'ativo'
-                          ? 'bg-green-100 text-green-800'
-                          : c.status === 'suspenso'
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : 'bg-red-100 text-red-800'
-                      }
-                    >
-                      {c.status}
-                    </Badge>
-                  </div>
+
+        {/* MODE: LIST */}
+        {mode === 'list' && (
+          <div className="space-y-4">
+            {contracts.length === 0 && !loading && (
+              <div className="text-center py-8 bg-slate-50 border border-dashed border-slate-200 rounded-xl space-y-3">
+                <FileCode className="w-10 h-10 text-slate-400 mx-auto" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-700">Nenhum contrato vinculado</p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Este cliente ainda não possui nenhum contrato registrado.
+                  </p>
                 </div>
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(c)}>
-                  <Pencil className="w-4 h-4 text-slate-500" />
-                </Button>
+                {canWrite && (
+                  <Button
+                    onClick={startFromTemplate}
+                    className="bg-teal-600 hover:bg-teal-700 text-white text-xs"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                    Gerar Contrato a Partir de Modelo
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {contracts.length > 0 && (
+              <div className="space-y-3">
+                {contracts.map((c) => (
+                  <div
+                    key={c.id}
+                    className="border border-slate-200 rounded-xl p-4 bg-white shadow-xs hover:border-teal-200 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900 text-sm">
+                          {c.title || 'Contrato de Prestação de Serviços'}
+                        </span>
+                        <Badge
+                          className={
+                            c.status === 'ativo'
+                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              : c.status === 'suspenso'
+                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                : 'bg-slate-100 text-slate-700 border-slate-300'
+                          }
+                        >
+                          {c.status}
+                        </Badge>
+                        {c.parent_contract_id && (
+                          <Badge variant="outline" className="text-blue-700 text-[10px]">
+                            <Globe className="w-2.5 h-2.5 mr-1" /> Grupo
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                        <span>
+                          Valor:{' '}
+                          <strong className="text-teal-700 font-bold">
+                            {fmt(c.monthly_fee ?? c.value ?? 0)}
+                          </strong>{' '}
+                          / {c.billing_period || 'mensal'}
+                        </span>
+                        <span>
+                          Início:{' '}
+                          <strong>
+                            {c.start_date
+                              ? new Date(c.start_date).toLocaleDateString('pt-BR')
+                              : '-'}
+                          </strong>
+                        </span>
+                        <span>
+                          Término:{' '}
+                          <strong>
+                            {c.end_date
+                              ? new Date(c.end_date).toLocaleDateString('pt-BR')
+                              : 'Indeterminado'}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 self-end sm:self-center">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handlePreviewContract(c)}
+                        className="h-8 px-2 text-xs text-slate-600 hover:text-teal-700 hover:bg-teal-50"
+                        title="Visualizar Minuta"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1" />
+                        Minuta
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handlePrintContract(c)}
+                        className="h-8 px-2 text-xs text-slate-700 hover:text-blue-700 hover:bg-blue-50"
+                        title="Imprimir Timbrado"
+                      >
+                        <Printer className="w-3.5 h-3.5 mr-1" />
+                        Imprimir
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleDownloadDoc(c)}
+                        className="h-8 px-2 text-xs text-slate-700 hover:text-emerald-700 hover:bg-emerald-50"
+                        title="Baixar Documento HTML"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </Button>
+                      {canWrite && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEdit(c)}
+                          className="h-8 px-2 text-slate-500 hover:text-slate-900"
+                          title="Editar Contrato"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {canWrite && (
+                  <div className="flex gap-2 pt-2">
+                    <Button
+                      onClick={startFromTemplate}
+                      className="flex-1 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                      Novo Contrato a Partir de Modelo
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* MODE: GENERATE FROM TEMPLATE */}
+        {mode === 'from_template' && (
+          <form onSubmit={handleGenerateSubmit} className="space-y-4 py-1">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
+                  Modelo de Contrato Institucional *
+                </Label>
+                <Select value={selectedTemplateId} onValueChange={handleTemplateSelectionChange}>
+                  <SelectTrigger className="text-xs">
+                    <SelectValue placeholder="Selecione um modelo..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {templates.map((tpl) => (
+                      <SelectItem key={tpl.id} value={tpl.id}>
+                        {tpl.title || 'Modelo sem título'} ({tpl.periodicity || 'mensal'})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-slate-500">
+                  O texto base será carregado com as variáveis do cliente já substituídas.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
+                  Serviço Vinculado Inicial (Obrigatório para ativação) *
+                </Label>
+                <Select value={selectedServiceId} onValueChange={setSelectedServiceId}>
+                  <SelectTrigger className="text-xs">
+                    <SelectValue placeholder="Selecione o serviço..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {servicesCatalog.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name} (Padrão: {fmt(s.default_price || 0)})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-[11px] text-slate-500">
+                  Regra do sistema: contratos ativos necessitam de ao menos um serviço no catálogo.
+                </p>
               </div>
             </div>
-          ))}
-          {showForm && (
-            <form onSubmit={save} className="border border-slate-200 rounded-lg p-3 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label>Data de Início</Label>
-                  <Input
-                    type="date"
-                    required
-                    value={form.start_date}
-                    onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <Label>Data de Fim</Label>
-                  <Input
-                    type="date"
-                    value={form.end_date}
-                    onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Título do Contrato</Label>
+              <Input
+                required
+                value={genTitle}
+                onChange={(e) => setGenTitle(e.target.value)}
+                placeholder="Ex: Contrato de Prestação de Serviços Contábeis"
+                className="text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Valor Acordado (R$)</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  disabled={!canEditFinancial}
+                  value={genValue || ''}
+                  onChange={(e) => {
+                    const val = Number(e.target.value)
+                    setGenValue(val)
+                    recomputeRenderedMinuta(val, genPeriod, genStartDate, genEndDate)
+                  }}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Periodicidade</Label>
+                <Select
+                  value={genPeriod}
+                  onValueChange={(p: BillingPeriod) => {
+                    setGenPeriod(p)
+                    recomputeRenderedMinuta(genValue, p, genStartDate, genEndDate)
+                  }}
+                >
+                  <SelectTrigger className="text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mensal">Mensal</SelectItem>
+                    <SelectItem value="trimestral">Trimestral</SelectItem>
+                    <SelectItem value="anual">Anual</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Data de Início</Label>
+                <Input
+                  type="date"
+                  required
+                  value={genStartDate}
+                  onChange={(e) => {
+                    setGenStartDate(e.target.value)
+                    recomputeRenderedMinuta(genValue, genPeriod, e.target.value, genEndDate)
+                  }}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Data de Término</Label>
+                <Input
+                  type="date"
+                  value={genEndDate}
+                  onChange={(e) => {
+                    setGenEndDate(e.target.value)
+                    recomputeRenderedMinuta(genValue, genPeriod, genStartDate, e.target.value)
+                  }}
+                  className="text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Preview of interpolated text */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  Minuta Gerada com Dados do Cliente (Editável)
+                </Label>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {renderedMinuta.length} caracteres
+                </span>
+              </div>
+              <Textarea
+                rows={10}
+                value={renderedMinuta}
+                onChange={(e) => setRenderedMinuta(e.target.value)}
+                className="font-mono text-xs leading-relaxed bg-slate-50/50"
+              />
+              <p className="text-[11px] text-slate-500">
+                Você pode revisar ou ajustar qualquer cláusula antes de confirmar o vínculo.
+              </p>
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMode('list')}
+                disabled={isGenerating}
+                className="text-xs"
+              >
+                Voltar à Lista
+              </Button>
+              <Button
+                type="submit"
+                disabled={isGenerating}
+                className="bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    Gerando Contrato...
+                  </>
+                ) : (
+                  <>
+                    <FileCheck className="w-3.5 h-3.5 mr-1.5" />
+                    Gerar e Vincular Contrato
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+
+        {/* MODE: EDIT CONTRACT */}
+        {mode === 'edit_contract' && editContract && (
+          <form onSubmit={handleSaveEdit} className="space-y-4 py-1">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Título do Contrato</Label>
+              <Input
+                required
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                className="text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Valor (R$)</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  disabled={!canEditFinancial}
+                  value={form.value || ''}
+                  onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Periodicidade</Label>
+                <Select
+                  value={form.billing_period}
+                  onValueChange={(v: BillingPeriod) => setForm({ ...form, billing_period: v })}
+                >
+                  <SelectTrigger className="text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mensal">Mensal</SelectItem>
+                    <SelectItem value="trimestral">Trimestral</SelectItem>
+                    <SelectItem value="anual">Anual</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Status</Label>
+                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                  <SelectTrigger className="text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="rascunho">Rascunho</SelectItem>
+                    <SelectItem value="ativo">Ativo</SelectItem>
+                    <SelectItem value="suspenso">Suspenso</SelectItem>
+                    <SelectItem value="encerrado">Encerrado</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Início da Vigência</Label>
+                <Input
+                  type="date"
+                  value={form.start_date}
+                  onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                  className="text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">
+                Cláusulas / Observações
+              </Label>
+              <Textarea
+                rows={6}
+                value={form.clauses}
+                onChange={(e) => setForm({ ...form, clauses: e.target.value })}
+                className="text-xs"
+              />
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMode('list')}
+                disabled={savingEdit}
+                className="text-xs"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={savingEdit}
+                className="bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+              >
+                {savingEdit ? 'Salvando...' : 'Salvar Contrato'}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+
+        {/* PREVIEW MODAL */}
+        <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Eye className="w-5 h-5 text-teal-600" />
+                Visualização do Contrato
+              </DialogTitle>
+              <DialogDescription>
+                {previewDocData?.title} • {previewDocData?.clientName}
+              </DialogDescription>
+            </DialogHeader>
+
+            {previewDocData && (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg max-h-[50vh] overflow-y-auto leading-relaxed">
+                  <div
+                    dangerouslySetInnerHTML={{
+                      __html: markdownToContractHtml(
+                        previewDocData.templateContent || previewDocData.clauses || '',
+                      ),
+                    }}
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label className="text-xs">Valor Base (R$)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    disabled={!canEditFinancial}
-                    value={form.value || ''}
-                    onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
-                    placeholder="0,00"
-                    title={
-                      !canEditFinancial
-                        ? 'Assistentes não têm permissão para editar valor de contrato'
-                        : ''
-                    }
-                  />
-                  {!canEditFinancial && (
-                    <p className="text-[10px] text-amber-600 mt-0.5">
-                      Edição de valor restrita a Gestor e Contador.
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <Label className="text-xs">Status</Label>
-                  <Select
-                    value={editContract ? form.status : 'rascunho'}
-                    disabled={!editContract}
-                    onValueChange={(v) => setForm({ ...form, status: v })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="rascunho">Rascunho</SelectItem>
-                      <SelectItem value="ativo">Ativo</SelectItem>
-                      <SelectItem value="inativo">Inativo</SelectItem>
-                      <SelectItem value="suspenso">Suspenso</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {!editContract && (
-                    <p className="text-[10px] text-amber-600 mt-1">
-                      Novo contrato inicia como rascunho.
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <Button type="submit" className="flex-1 bg-teal-600 hover:bg-teal-700">
-                  Salvar
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setShowForm(false)}>
-                  Cancelar
-                </Button>
-              </div>
-            </form>
-          )}
-          {!showForm && (
-            <Button onClick={openCreate} className="w-full bg-teal-600 hover:bg-teal-700">
-              <Plus className="w-4 h-4 mr-1" /> Novo Contrato
-            </Button>
-          )}
-        </div>
+            )}
+
+            <DialogFooter className="flex justify-between items-center sm:justify-between">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (previewDocData) printContractDocument(previewDocData)
+                }}
+                className="text-xs text-blue-700 border-blue-200 hover:bg-blue-50"
+              >
+                <Printer className="w-3.5 h-3.5 mr-1" />
+                Imprimir Agora
+              </Button>
+              <Button variant="outline" onClick={() => setPreviewOpen(false)} className="text-xs">
+                Fechar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   )

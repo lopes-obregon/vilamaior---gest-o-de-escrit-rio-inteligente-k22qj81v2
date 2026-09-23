@@ -13,6 +13,7 @@ export interface Invoice {
   invoice_number: string
   client_id: string
   group_id?: string
+  contract_id?: string
   amount: number
   due_date: string
   status: 'pendente' | 'pago' | 'cancelado' | 'em_atraso'
@@ -25,6 +26,13 @@ export interface Invoice {
   expand?: {
     client_id?: { id: string; name: string; email: string; tax_id?: string }
     group_id?: { id: string; name: string }
+    contract_id?: {
+      id: string
+      title?: string
+      value?: number
+      monthly_fee?: number
+      billing_period?: string
+    }
   }
 }
 
@@ -33,10 +41,85 @@ export const getInvoices = () =>
     withRetry(() =>
       pb.collection('invoices').getFullList<Invoice>({
         sort: '-created',
-        expand: 'client_id,group_id,transaction_id',
+        expand: 'client_id,group_id,contract_id,transaction_id',
       }),
     ),
   )
+
+export interface CreateInvoiceParams {
+  client_id: string
+  amount: number
+  due_date: string
+  invoice_number?: string
+  group_id?: string
+  contract_id?: string
+  items?: InvoiceItem[] | string
+  status?: 'pendente' | 'pago' | 'cancelado' | 'em_atraso'
+  paid_date?: string
+  created_by?: string
+}
+
+export const createInvoice = async (params: CreateInvoiceParams): Promise<Invoice> => {
+  const payload: Record<string, any> = {
+    client_id: params.client_id,
+    amount: params.amount,
+    due_date: params.due_date,
+    invoice_number:
+      params.invoice_number ||
+      `FAT-${new Date().toISOString().slice(0, 7).replace('-', '')}-${params.client_id.slice(0, 6)}`,
+    status: params.status || 'pendente',
+    items: typeof params.items === 'string' ? params.items : JSON.stringify(params.items || []),
+  }
+  if (params.group_id) payload.group_id = params.group_id
+  if (params.contract_id) payload.contract_id = params.contract_id
+  if (params.paid_date) payload.paid_date = params.paid_date
+  if (params.created_by) payload.created_by = params.created_by
+
+  return pb.collection('invoices').create<Invoice>(payload)
+}
+
+/**
+ * Atualiza todas as faturas em aberto (pendente / em_atraso) de um cliente ou contrato
+ * quando o valor do contrato é renegociado/alterado pelo gestor. Faturas pagas nunca são alteradas.
+ */
+export const updateOpenInvoicesAmountForContract = async (
+  contractId: string,
+  newAmount: number,
+): Promise<{ updatedCount: number }> => {
+  // Busca faturas em aberto vinculadas diretamente pelo contract_id
+  const openInvoices = await pb.collection('invoices').getFullList<Invoice>({
+    filter: `contract_id = "${contractId}" && (status = "pendente" || status = "em_atraso")`,
+  })
+
+  let count = 0
+  for (const inv of openInvoices) {
+    let items = parseItems(inv.items)
+    if (items.length > 0) {
+      items = items.map((it) => ({
+        ...it,
+        amount: newAmount,
+        description: `${it.description || 'Honorários contratuais'} (Valor ajustado)`,
+      }))
+    } else {
+      items = [
+        {
+          client_id: inv.client_id,
+          name: 'Honorários Contratuais',
+          description: 'Valor ajustado conforme contrato',
+          amount: newAmount,
+        },
+      ]
+    }
+
+    await pb.collection('invoices').update(inv.id, {
+      amount: newAmount,
+      items: JSON.stringify(items),
+    })
+    count++
+  }
+
+  return { updatedCount: count }
+}
 
 /** Promotes overdue pending invoices (status "pendente" with due_date < today)
  * to "em_atraso" on the backend. Returns the number of invoices updated. */

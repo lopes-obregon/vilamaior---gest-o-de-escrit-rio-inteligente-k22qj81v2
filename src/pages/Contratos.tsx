@@ -66,6 +66,8 @@ import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { ContractTemplatesManager } from '@/components/contract-templates-manager'
 
 export default function Contratos() {
   const navigate = useNavigate()
@@ -359,593 +361,623 @@ export default function Contratos() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
-            <FileText className="w-8 h-8 text-blue-700" />
-            Gestão de Contratos
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Gerencie contratos de clientes, serviços prestados, mensalidades e minutas com IA.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setIsOfficeModalOpen(true)}
-            className="border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold"
-            title="Configurar Razão Social, CNPJ/CPF e cabeçalho do escritório"
-          >
-            <Building2 className="w-3.5 h-3.5 mr-1.5 text-blue-700" />
-            Dados do Escritório
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadData}
-            disabled={loading}
-            className="text-slate-600 hover:text-slate-900 text-xs"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar
-          </Button>
-          {canWrite && (
-            <Button
-              size="sm"
-              onClick={handleOpenCreate}
-              className="bg-blue-900 hover:bg-blue-800 text-white font-medium shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5 mr-1.5" />
-              Novo Contrato
-            </Button>
-          )}{' '}
-        </div>
-      </div>
-
-      {/* Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Total de Contratos
-              </p>
-              <h3 className="text-2xl font-bold text-slate-800 mt-1">{metrics.total}</h3>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-700">
-              <Layers className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Contratos Ativos
-              </p>
-              <h3 className="text-2xl font-bold text-emerald-700 mt-1">{metrics.active}</h3>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-700">
-              <CheckCircle2 className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Em Rascunho
-              </p>
-              <h3 className="text-2xl font-bold text-amber-700 mt-1">{metrics.draft}</h3>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center text-amber-700">
-              <Clock className="w-5 h-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-slate-200 shadow-sm bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-                Receita Mensal Equiv.
-              </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-1">
-                {formatCurrency(metrics.monthlyTotal)}
-              </h3>
-            </div>
-            <div className="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-700">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-          </CardContent>{' '}
-        </Card>
-      </div>
-
-      {/* Filters and Search Bar */}
-      <Card className="border-slate-200 shadow-sm bg-white">
-        <CardContent className="p-4">
-          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <Input
-                placeholder="Buscar por cliente ou título do contrato..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9 bg-slate-50/70 border-slate-200 focus:bg-white"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium whitespace-nowrap">
-                <Filter className="w-3.5 h-3.5" />
-                Status:
-              </div>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-36 bg-slate-50/70 border-slate-200 text-sm">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  <SelectItem value="ativo">Ativo</SelectItem>
-                  <SelectItem value="rascunho">Rascunho</SelectItem>
-                  <SelectItem value="suspenso">Suspenso</SelectItem>
-                  <SelectItem value="encerrado">Encerrado</SelectItem>
-                  <SelectItem value="inativo">Inativo</SelectItem>
-                </SelectContent>
-              </Select>
-
-              {/* Saved Filters Menu */}
-              <SavedFiltersMenu
-                page="contratos"
-                currentFilters={currentFiltersObj}
-                onApplyFilter={handleApplySavedFilter}
-              />
-
-              {/* Export Button */}
-              <ExportDropdown
-                onExportCsv={handleExportCsv}
-                onExportPrint={handleExportPrint}
-                disabled={filteredContracts.length === 0}
-              />
-            </div>
+      <Tabs defaultValue="contratos" className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 flex items-center gap-2.5">
+              <FileText className="w-8 h-8 text-blue-700" />
+              Gestão de Contratos
+            </h1>
+            <p className="text-sm text-slate-500 mt-1">
+              Gerencie contratos de clientes, serviços prestados, mensalidades e minutas com IA.
+            </p>
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Contracts List / Table */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-xl border border-slate-200 shadow-sm">
-          <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mb-2" />
-          <p className="text-sm">Carregando contratos...</p>
+          <div className="flex items-center gap-3">
+            <TabsList className="bg-slate-100 p-1">
+              <TabsTrigger value="contratos" className="text-xs font-semibold">
+                Contratos de Clientes ({contracts.length})
+              </TabsTrigger>
+              <TabsTrigger value="modelos" className="text-xs font-semibold">
+                Modelos de Contrato
+              </TabsTrigger>
+            </TabsList>
+          </div>
         </div>
-      ) : filteredContracts.length === 0 ? (
-        <Card className="border-slate-200 border-dashed bg-white py-12 text-center shadow-sm">
-          <CardContent className="space-y-4">
-            <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-              <FileText className="w-7 h-7" />
-            </div>
-            <div className="max-w-md mx-auto">
-              <h3 className="text-base font-semibold text-slate-800">
-                {contracts.length === 0
-                  ? 'Nenhum contrato cadastrado'
-                  : 'Nenhum contrato encontrado'}
-              </h3>
-              <p className="text-sm text-slate-500 mt-1">
-                {contracts.length === 0
-                  ? 'Cadastre o primeiro contrato vinculando a um cliente com serviços e mensalidade.'
-                  : 'Tente alterar os filtros de busca ou status.'}
-              </p>
-            </div>
-            {contracts.length === 0 && (
+
+        <TabsContent value="contratos" className="space-y-6 mt-0">
+          {/* Top Actions Bar */}
+          <div className="flex items-center justify-end gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsOfficeModalOpen(true)}
+              className="border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold"
+              title="Configurar Razão Social, CNPJ/CPF e cabeçalho do escritório"
+            >
+              <Building2 className="w-3.5 h-3.5 mr-1.5 text-blue-700" />
+              Dados do Escritório
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadData}
+              disabled={loading}
+              className="text-slate-600 hover:text-slate-900 text-xs"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
+              Atualizar
+            </Button>
+            {canWrite && (
               <Button
+                size="sm"
                 onClick={handleOpenCreate}
-                className="bg-blue-700 hover:bg-blue-800 text-white font-medium shadow-sm"
+                className="bg-blue-900 hover:bg-blue-800 text-white font-medium shadow-xs"
               >
-                <Plus className="w-4 h-4 mr-1.5" />
-                Cadastrar Primeiro Contrato
+                <Plus className="w-3.5 h-3.5 mr-1.5" />
+                Novo Contrato
               </Button>
             )}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredContracts.map((contract) => {
-            const client = contract.expand?.client_id
-            const monthlyValue = contract.monthly_fee ?? contract.value ?? 0
-            const startDateFormatted = contract.start_date
-              ? new Date(contract.start_date).toLocaleDateString('pt-BR')
-              : contract.created
-                ? new Date(contract.created).toLocaleDateString('pt-BR')
-                : '-'
+          </div>
 
-            return (
-              <Card
-                key={contract.id}
-                className="border-slate-200 bg-white hover:border-blue-300 hover:shadow-md transition-all flex flex-col justify-between group"
-              >
-                <CardHeader className="p-5 pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
-                          Contrato
-                        </span>
-                        {getPeriodBadge(contract.billing_period)}
-                        {getStatusBadge(contract.status || 'rascunho')}
-                      </div>
-                      <CardTitle className="text-base font-bold text-slate-900 group-hover:text-blue-700 transition-colors line-clamp-1 mt-1">
-                        {contract.title || 'Contrato de Prestação de Serviços'}
-                      </CardTitle>
-                    </div>
-                  </div>
-                  <CardDescription className="flex items-center gap-1.5 text-xs text-slate-600 mt-2">
-                    <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span className="font-medium text-slate-800 truncate">
-                      {client?.name || 'Cliente não associado'}
-                    </span>
-                  </CardDescription>
-                </CardHeader>
-
-                <CardContent className="p-5 pt-2 pb-4 space-y-3 flex-1">
-                  <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs">
-                    <div>
-                      <span className="text-slate-500 block">
-                        Valor ({contract.billing_period || 'mensal'})
-                      </span>
-                      <span className="font-bold text-slate-900 text-sm">
-                        {formatCurrency(monthlyValue)}
-                      </span>
-                      {contract.billing_period === 'anual' && (
-                        <span className="text-[10px] text-purple-700 font-medium block">
-                          ~{formatCurrency(monthlyValue / 12)}/mês
-                        </span>
-                      )}
-                      {contract.billing_period === 'trimestral' && (
-                        <span className="text-[10px] text-sky-700 font-medium block">
-                          ~{formatCurrency(monthlyValue / 3)}/mês
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">Data Início</span>
-                      <span className="font-medium text-slate-700 flex items-center gap-1 mt-0.5">
-                        <Calendar className="w-3 h-3 text-slate-400" />
-                        {startDateFormatted}
-                      </span>
-                    </div>
-                  </div>
-
-                  {contract.clauses && (
-                    <p className="text-xs text-slate-500 line-clamp-2 italic bg-slate-50/50 p-2 rounded border border-slate-100">
-                      "{contract.clauses}"
-                    </p>
-                  )}
-                </CardContent>
-
-                <div className="p-4 pt-0 border-t border-slate-100 mt-auto flex items-center justify-between gap-2 bg-slate-50/40 rounded-b-xl">
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setContractToDelete(contract)}
-                      className="text-slate-400 hover:text-red-600 hover:bg-red-50 h-8 px-2"
-                      title="Excluir contrato"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        const monthly = contract.monthly_fee ?? contract.value ?? 0
-                        let contractor: ContractorInfo
-                        if (contract.contractor_type === 'user') {
-                          contractor = {
-                            name: currentUser?.name || 'Usuário Responsável',
-                            docType: currentUser?.tax_id?.length === 18 ? 'CNPJ' : 'CPF',
-                            taxId: currentUser?.tax_id || '',
-                            email: currentUser?.email,
-                          }
-                        } else if (contract.contractor_type === 'custom') {
-                          contractor = {
-                            name:
-                              contract.contractor_name ||
-                              officeSettings?.office_name ||
-                              DEFAULT_OFFICE_SETTINGS.office_name,
-                            docType: contract.contractor_doc_type || 'CNPJ',
-                            taxId: contract.contractor_tax_id || '',
-                          }
-                        } else {
-                          contractor = {
-                            name:
-                              officeSettings?.office_name || DEFAULT_OFFICE_SETTINGS.office_name,
-                            docType: officeSettings?.doc_type || 'CNPJ',
-                            taxId: officeSettings?.tax_id || '',
-                            email: officeSettings?.email,
-                            phone: officeSettings?.phone,
-                            address: officeSettings?.address,
-                            cityState: officeSettings?.city_state,
-                            representativeName: officeSettings?.representative_name,
-                            representativeRole: officeSettings?.representative_role,
-                          }
-                        }
-
-                        printContractDocument({
-                          title: contract.title || 'Contrato de Prestação de Serviços',
-                          clientName: contract.expand?.client_id?.name || 'Cliente',
-                          clientTaxId: contract.expand?.client_id?.tax_id || '',
-                          clientEmail: contract.expand?.client_id?.email || '',
-                          monthlyFee: monthly,
-                          billingPeriod: (contract.billing_period as any) || 'mensal',
-                          status: contract.status || 'rascunho',
-                          startDate: contract.start_date,
-                          endDate: contract.end_date,
-                          clauses: contract.clauses,
-                          services: [],
-                          servicesTotal: 0,
-                          grandTotal: monthly,
-                          contractor,
-                        })
-                        toast.success('Abrindo impressão do contrato...')
-                      }}
-                      className="text-slate-500 hover:text-blue-700 hover:bg-blue-50 h-8 px-2"
-                      title="Imprimir contrato rápido"
-                    >
-                      <Printer className="w-4 h-4" />
-                    </Button>
-                  </div>
-                  <Button
-                    size="sm"
-                    asChild
-                    className="bg-blue-700 hover:bg-blue-800 text-white font-medium text-xs h-8 ml-auto"
-                  >
-                    <Link to={`/contratos/${contract.id}`}>
-                      Gerenciar
-                      <ArrowRight className="w-3.5 h-3.5 ml-1" />
-                    </Link>
-                  </Button>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      )}
-
-      {/* Modal: Novo Contrato */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
-              <FileText className="w-5 h-5 text-blue-700" />
-              Novo Contrato de Prestação de Serviços
-            </DialogTitle>
-            <DialogDescription>
-              Crie o contrato vinculado a um cliente. Em seguida você poderá adicionar serviços e
-              modelos com IA.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="title" className="text-xs font-semibold text-slate-700">
-                Título do Contrato *
-              </Label>
-              <Input
-                id="title"
-                required
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Ex: Contrato de Prestação de Serviços Contábeis"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="client" className="text-xs font-semibold text-slate-700">
-                Cliente *
-              </Label>
-              <Select value={newClientId} onValueChange={handleClientChange}>
-                <SelectTrigger id="client">
-                  <SelectValue placeholder="Selecione o cliente" />
-                </SelectTrigger>
-                <SelectContent className="max-h-56">
-                  {clients.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name} {c.tax_id ? `(${c.tax_id})` : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="fee" className="text-xs font-semibold text-slate-700">
-                  Valor Base (R$)
-                </Label>
-                <Input
-                  id="fee"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={newMonthlyFee || ''}
-                  onChange={(e) => setNewMonthlyFee(Number(e.target.value))}
-                  placeholder="0,00"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="periodicity" className="text-xs font-semibold text-slate-700">
-                  Periodicidade
-                </Label>
-                <Select
-                  value={newBillingPeriod}
-                  onValueChange={(val: BillingPeriod) => setNewBillingPeriod(val)}
-                >
-                  <SelectTrigger id="periodicity">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="mensal">Mensal</SelectItem>
-                    <SelectItem value="trimestral">Trimestral</SelectItem>
-                    <SelectItem value="anual">Anual</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="status" className="text-xs font-semibold text-slate-700">
-                Status
-              </Label>
-              <Select value={newStatus} onValueChange={(val: ContractStatus) => setNewStatus(val)}>
-                <SelectTrigger id="status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="rascunho">Rascunho</SelectItem>
-                  <SelectItem value="ativo">Ativo</SelectItem>
-                  <SelectItem value="suspenso">Suspenso</SelectItem>
-                  <SelectItem value="encerrado">Encerrado</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="start_date" className="text-xs font-semibold text-slate-700">
-                Data de Início
-              </Label>
-              <Input
-                id="start_date"
-                type="date"
-                value={newStartDate}
-                onChange={(e) => setNewStartDate(e.target.value)}
-              />
-            </div>
-
-            {/* Seletor de Identificação da Contratada */}
-            <div className="space-y-1.5 pt-2 border-t border-slate-100">
-              <Label htmlFor="new-contractor" className="text-xs font-semibold text-slate-700">
-                Identificação da CONTRATADA
-              </Label>
-              <Select
-                value={newContractorType}
-                onValueChange={(val: ContractorType) => setNewContractorType(val)}
-              >
-                <SelectTrigger id="new-contractor" className="text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="office">
-                    🏢 Dados do Escritório ({officeSettings?.office_name || 'Escritório Contábil'})
-                  </SelectItem>
-                  <SelectItem value="user">
-                    👤 Usuário Atual ({currentUser?.name || 'Eu'})
-                  </SelectItem>
-                  <SelectItem value="custom">✏️ Personalizado</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {newContractorType === 'custom' && (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+          {/* Metrics Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="border-slate-200 shadow-sm bg-white">
+              <CardContent className="p-4 flex items-center justify-between">
                 <div>
-                  <Label className="text-[11px]">Nome / Razão Social</Label>
+                  <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Total de Contratos
+                  </p>
+                  <h3 className="text-2xl font-bold text-slate-800 mt-1">{metrics.total}</h3>
+                </div>
+                <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-700">
+                  <Layers className="w-5 h-5" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200 shadow-sm bg-white">
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Contratos Ativos
+                  </p>
+                  <h3 className="text-2xl font-bold text-emerald-700 mt-1">{metrics.active}</h3>
+                </div>
+                <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-700">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200 shadow-sm bg-white">
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Em Rascunho
+                  </p>
+                  <h3 className="text-2xl font-bold text-amber-700 mt-1">{metrics.draft}</h3>
+                </div>
+                <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center text-amber-700">
+                  <Clock className="w-5 h-5" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border-slate-200 shadow-sm bg-white">
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+                    Receita Mensal Equiv.
+                  </p>
+                  <h3 className="text-xl font-bold text-slate-900 mt-1">
+                    {formatCurrency(metrics.monthlyTotal)}
+                  </h3>
+                </div>
+                <div className="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-700">
+                  <TrendingUp className="w-5 h-5" />
+                </div>
+              </CardContent>{' '}
+            </Card>
+          </div>
+
+          {/* Filters and Search Bar */}
+          <Card className="border-slate-200 shadow-sm bg-white">
+            <CardContent className="p-4">
+              <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <Input
-                    value={newCustomContractorName}
-                    onChange={(e) => setNewCustomContractorName(e.target.value)}
-                    placeholder="Ex: Nome da Contratada"
-                    className="text-xs bg-white mt-1"
+                    placeholder="Buscar por cliente ou título do contrato..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="pl-9 bg-slate-50/70 border-slate-200 focus:bg-white"
                   />
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <Label className="text-[11px]">Documento</Label>
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium whitespace-nowrap">
+                    <Filter className="w-3.5 h-3.5" />
+                    Status:
+                  </div>
+                  <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <SelectTrigger className="w-36 bg-slate-50/70 border-slate-200 text-sm">
+                      <SelectValue placeholder="Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Todos</SelectItem>
+                      <SelectItem value="ativo">Ativo</SelectItem>
+                      <SelectItem value="rascunho">Rascunho</SelectItem>
+                      <SelectItem value="suspenso">Suspenso</SelectItem>
+                      <SelectItem value="encerrado">Encerrado</SelectItem>
+                      <SelectItem value="inativo">Inativo</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  {/* Saved Filters Menu */}
+                  <SavedFiltersMenu
+                    page="contratos"
+                    currentFilters={currentFiltersObj}
+                    onApplyFilter={handleApplySavedFilter}
+                  />
+
+                  {/* Export Button */}
+                  <ExportDropdown
+                    onExportCsv={handleExportCsv}
+                    onExportPrint={handleExportPrint}
+                    disabled={filteredContracts.length === 0}
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Contracts List / Table */}
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-xl border border-slate-200 shadow-sm">
+              <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mb-2" />
+              <p className="text-sm">Carregando contratos...</p>
+            </div>
+          ) : filteredContracts.length === 0 ? (
+            <Card className="border-slate-200 border-dashed bg-white py-12 text-center shadow-sm">
+              <CardContent className="space-y-4">
+                <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+                  <FileText className="w-7 h-7" />
+                </div>
+                <div className="max-w-md mx-auto">
+                  <h3 className="text-base font-semibold text-slate-800">
+                    {contracts.length === 0
+                      ? 'Nenhum contrato cadastrado'
+                      : 'Nenhum contrato encontrado'}
+                  </h3>
+                  <p className="text-sm text-slate-500 mt-1">
+                    {contracts.length === 0
+                      ? 'Cadastre o primeiro contrato vinculando a um cliente com serviços e mensalidade.'
+                      : 'Tente alterar os filtros de busca ou status.'}
+                  </p>
+                </div>
+                {contracts.length === 0 && (
+                  <Button
+                    onClick={handleOpenCreate}
+                    className="bg-blue-700 hover:bg-blue-800 text-white font-medium shadow-sm"
+                  >
+                    <Plus className="w-4 h-4 mr-1.5" />
+                    Cadastrar Primeiro Contrato
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredContracts.map((contract) => {
+                const client = contract.expand?.client_id
+                const monthlyValue = contract.monthly_fee ?? contract.value ?? 0
+                const startDateFormatted = contract.start_date
+                  ? new Date(contract.start_date).toLocaleDateString('pt-BR')
+                  : contract.created
+                    ? new Date(contract.created).toLocaleDateString('pt-BR')
+                    : '-'
+
+                return (
+                  <Card
+                    key={contract.id}
+                    className="border-slate-200 bg-white hover:border-blue-300 hover:shadow-md transition-all flex flex-col justify-between group"
+                  >
+                    <CardHeader className="p-5 pb-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
+                              Contrato
+                            </span>
+                            {getPeriodBadge(contract.billing_period)}
+                            {getStatusBadge(contract.status || 'rascunho')}
+                          </div>
+                          <CardTitle className="text-base font-bold text-slate-900 group-hover:text-blue-700 transition-colors line-clamp-1 mt-1">
+                            {contract.title || 'Contrato de Prestação de Serviços'}
+                          </CardTitle>
+                        </div>
+                      </div>
+                      <CardDescription className="flex items-center gap-1.5 text-xs text-slate-600 mt-2">
+                        <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="font-medium text-slate-800 truncate">
+                          {client?.name || 'Cliente não associado'}
+                        </span>
+                      </CardDescription>
+                    </CardHeader>
+
+                    <CardContent className="p-5 pt-2 pb-4 space-y-3 flex-1">
+                      <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs">
+                        <div>
+                          <span className="text-slate-500 block">
+                            Valor ({contract.billing_period || 'mensal'})
+                          </span>
+                          <span className="font-bold text-slate-900 text-sm">
+                            {formatCurrency(monthlyValue)}
+                          </span>
+                          {contract.billing_period === 'anual' && (
+                            <span className="text-[10px] text-purple-700 font-medium block">
+                              ~{formatCurrency(monthlyValue / 12)}/mês
+                            </span>
+                          )}
+                          {contract.billing_period === 'trimestral' && (
+                            <span className="text-[10px] text-sky-700 font-medium block">
+                              ~{formatCurrency(monthlyValue / 3)}/mês
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">Data Início</span>
+                          <span className="font-medium text-slate-700 flex items-center gap-1 mt-0.5">
+                            <Calendar className="w-3 h-3 text-slate-400" />
+                            {startDateFormatted}
+                          </span>
+                        </div>
+                      </div>
+
+                      {contract.clauses && (
+                        <p className="text-xs text-slate-500 line-clamp-2 italic bg-slate-50/50 p-2 rounded border border-slate-100">
+                          "{contract.clauses}"
+                        </p>
+                      )}
+                    </CardContent>
+
+                    <div className="p-4 pt-0 border-t border-slate-100 mt-auto flex items-center justify-between gap-2 bg-slate-50/40 rounded-b-xl">
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setContractToDelete(contract)}
+                          className="text-slate-400 hover:text-red-600 hover:bg-red-50 h-8 px-2"
+                          title="Excluir contrato"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            const monthly = contract.monthly_fee ?? contract.value ?? 0
+                            let contractor: ContractorInfo
+                            if (contract.contractor_type === 'user') {
+                              contractor = {
+                                name: currentUser?.name || 'Usuário Responsável',
+                                docType: currentUser?.tax_id?.length === 18 ? 'CNPJ' : 'CPF',
+                                taxId: currentUser?.tax_id || '',
+                                email: currentUser?.email,
+                              }
+                            } else if (contract.contractor_type === 'custom') {
+                              contractor = {
+                                name:
+                                  contract.contractor_name ||
+                                  officeSettings?.office_name ||
+                                  DEFAULT_OFFICE_SETTINGS.office_name,
+                                docType: contract.contractor_doc_type || 'CNPJ',
+                                taxId: contract.contractor_tax_id || '',
+                              }
+                            } else {
+                              contractor = {
+                                name:
+                                  officeSettings?.office_name ||
+                                  DEFAULT_OFFICE_SETTINGS.office_name,
+                                docType: officeSettings?.doc_type || 'CNPJ',
+                                taxId: officeSettings?.tax_id || '',
+                                email: officeSettings?.email,
+                                phone: officeSettings?.phone,
+                                address: officeSettings?.address,
+                                cityState: officeSettings?.city_state,
+                                representativeName: officeSettings?.representative_name,
+                                representativeRole: officeSettings?.representative_role,
+                              }
+                            }
+
+                            printContractDocument({
+                              title: contract.title || 'Contrato de Prestação de Serviços',
+                              clientName: contract.expand?.client_id?.name || 'Cliente',
+                              clientTaxId: contract.expand?.client_id?.tax_id || '',
+                              clientEmail: contract.expand?.client_id?.email || '',
+                              monthlyFee: monthly,
+                              billingPeriod: (contract.billing_period as any) || 'mensal',
+                              status: contract.status || 'rascunho',
+                              startDate: contract.start_date,
+                              endDate: contract.end_date,
+                              clauses: contract.clauses,
+                              services: [],
+                              servicesTotal: 0,
+                              grandTotal: monthly,
+                              contractor,
+                            })
+                            toast.success('Abrindo impressão do contrato...')
+                          }}
+                          className="text-slate-500 hover:text-blue-700 hover:bg-blue-50 h-8 px-2"
+                          title="Imprimir contrato rápido"
+                        >
+                          <Printer className="w-4 h-4" />
+                        </Button>
+                      </div>
+                      <Button
+                        size="sm"
+                        asChild
+                        className="bg-blue-700 hover:bg-blue-800 text-white font-medium text-xs h-8 ml-auto"
+                      >
+                        <Link to={`/contratos/${contract.id}`}>
+                          Gerenciar
+                          <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </Card>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Modal: Novo Contrato */}
+          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
+                  <FileText className="w-5 h-5 text-blue-700" />
+                  Novo Contrato de Prestação de Serviços
+                </DialogTitle>
+                <DialogDescription>
+                  Crie o contrato vinculado a um cliente. Em seguida você poderá adicionar serviços
+                  e modelos com IA.
+                </DialogDescription>
+              </DialogHeader>
+
+              <form onSubmit={handleCreateSubmit} className="space-y-4 py-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="title" className="text-xs font-semibold text-slate-700">
+                    Título do Contrato *
+                  </Label>
+                  <Input
+                    id="title"
+                    required
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="Ex: Contrato de Prestação de Serviços Contábeis"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="client" className="text-xs font-semibold text-slate-700">
+                    Cliente *
+                  </Label>
+                  <Select value={newClientId} onValueChange={handleClientChange}>
+                    <SelectTrigger id="client">
+                      <SelectValue placeholder="Selecione o cliente" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-56">
+                      {clients.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name} {c.tax_id ? `(${c.tax_id})` : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fee" className="text-xs font-semibold text-slate-700">
+                      Valor Base (R$)
+                    </Label>
+                    <Input
+                      id="fee"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={newMonthlyFee || ''}
+                      onChange={(e) => setNewMonthlyFee(Number(e.target.value))}
+                      placeholder="0,00"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="periodicity" className="text-xs font-semibold text-slate-700">
+                      Periodicidade
+                    </Label>
                     <Select
-                      value={newCustomContractorDocType}
-                      onValueChange={(val: 'CNPJ' | 'CPF') => setNewCustomContractorDocType(val)}
+                      value={newBillingPeriod}
+                      onValueChange={(val: BillingPeriod) => setNewBillingPeriod(val)}
                     >
-                      <SelectTrigger className="text-xs bg-white mt-1">
+                      <SelectTrigger id="periodicity">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="CNPJ">CNPJ</SelectItem>
-                        <SelectItem value="CPF">CPF</SelectItem>
+                        <SelectItem value="mensal">Mensal</SelectItem>
+                        <SelectItem value="trimestral">Trimestral</SelectItem>
+                        <SelectItem value="anual">Anual</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="col-span-2">
-                    <Label className="text-[11px]">Número do Documento</Label>
-                    <Input
-                      value={newCustomContractorTaxId}
-                      onChange={(e) => setNewCustomContractorTaxId(e.target.value)}
-                      placeholder="00.000.000/0000-00"
-                      className="text-xs bg-white mt-1"
-                    />
-                  </div>
                 </div>
-              </div>
-            )}
 
-            <DialogFooter className="pt-3">
-              {' '}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsCreateOpen(false)}
-                disabled={createLoading}
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                disabled={createLoading}
-                className="bg-blue-700 hover:bg-blue-800 text-white font-medium"
-              >
-                {createLoading ? 'Criando...' : 'Criar e Configurar Serviços'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+                <div className="space-y-1.5">
+                  <Label htmlFor="status" className="text-xs font-semibold text-slate-700">
+                    Status
+                  </Label>
+                  <Select
+                    value={newStatus}
+                    onValueChange={(val: ContractStatus) => setNewStatus(val)}
+                  >
+                    <SelectTrigger id="status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="rascunho">Rascunho</SelectItem>
+                      <SelectItem value="ativo">Ativo</SelectItem>
+                      <SelectItem value="suspenso">Suspenso</SelectItem>
+                      <SelectItem value="encerrado">Encerrado</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-      {/* Modal: Configurações do Escritório */}
-      <OfficeSettingsDialog
-        open={isOfficeModalOpen}
-        onOpenChange={setIsOfficeModalOpen}
-        onSaved={(updated) => setOfficeSettings(updated)}
-      />
+                <div className="space-y-1.5">
+                  <Label htmlFor="start_date" className="text-xs font-semibold text-slate-700">
+                    Data de Início
+                  </Label>
+                  <Input
+                    id="start_date"
+                    type="date"
+                    value={newStartDate}
+                    onChange={(e) => setNewStartDate(e.target.value)}
+                  />
+                </div>
 
-      {/* Modal: Confirm Delete */}
-      <Dialog open={!!contractToDelete} onOpenChange={(open) => !open && setContractToDelete(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-red-600 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" />
-              Excluir Contrato
-            </DialogTitle>
-            <DialogDescription>
-              Tem certeza que deseja excluir o contrato <strong>"{contractToDelete?.title}"</strong>{' '}
-              do cliente <strong>{contractToDelete?.expand?.client_id?.name || 'Cliente'}</strong>?
-              Esta ação removerá também os serviços e modelos vinculados.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="pt-4">
-            <Button
-              variant="outline"
-              onClick={() => setContractToDelete(null)}
-              disabled={deleteLoading}
-            >
-              Cancelar
-            </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={deleteLoading}>
-              {deleteLoading ? 'Excluindo...' : 'Sim, Excluir'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                {/* Seletor de Identificação da Contratada */}
+                <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                  <Label htmlFor="new-contractor" className="text-xs font-semibold text-slate-700">
+                    Identificação da CONTRATADA
+                  </Label>
+                  <Select
+                    value={newContractorType}
+                    onValueChange={(val: ContractorType) => setNewContractorType(val)}
+                  >
+                    <SelectTrigger id="new-contractor" className="text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="office">
+                        🏢 Dados do Escritório (
+                        {officeSettings?.office_name || 'Escritório Contábil'})
+                      </SelectItem>
+                      <SelectItem value="user">
+                        👤 Usuário Atual ({currentUser?.name || 'Eu'})
+                      </SelectItem>
+                      <SelectItem value="custom">✏️ Personalizado</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {newContractorType === 'custom' && (
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+                    <div>
+                      <Label className="text-[11px]">Nome / Razão Social</Label>
+                      <Input
+                        value={newCustomContractorName}
+                        onChange={(e) => setNewCustomContractorName(e.target.value)}
+                        placeholder="Ex: Nome da Contratada"
+                        className="text-xs bg-white mt-1"
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <Label className="text-[11px]">Documento</Label>
+                        <Select
+                          value={newCustomContractorDocType}
+                          onValueChange={(val: 'CNPJ' | 'CPF') =>
+                            setNewCustomContractorDocType(val)
+                          }
+                        >
+                          <SelectTrigger className="text-xs bg-white mt-1">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="CNPJ">CNPJ</SelectItem>
+                            <SelectItem value="CPF">CPF</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="col-span-2">
+                        <Label className="text-[11px]">Número do Documento</Label>
+                        <Input
+                          value={newCustomContractorTaxId}
+                          onChange={(e) => setNewCustomContractorTaxId(e.target.value)}
+                          placeholder="00.000.000/0000-00"
+                          className="text-xs bg-white mt-1"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <DialogFooter className="pt-3">
+                  {' '}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsCreateOpen(false)}
+                    disabled={createLoading}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={createLoading}
+                    className="bg-blue-700 hover:bg-blue-800 text-white font-medium"
+                  >
+                    {createLoading ? 'Criando...' : 'Criar e Configurar Serviços'}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+
+          {/* Modal: Configurações do Escritório */}
+          <OfficeSettingsDialog
+            open={isOfficeModalOpen}
+            onOpenChange={setIsOfficeModalOpen}
+            onSaved={(updated) => setOfficeSettings(updated)}
+          />
+
+          {/* Modal: Confirm Delete */}
+          <Dialog
+            open={!!contractToDelete}
+            onOpenChange={(open) => !open && setContractToDelete(null)}
+          >
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle className="text-red-600 flex items-center gap-2">
+                  <Trash2 className="w-5 h-5" />
+                  Excluir Contrato
+                </DialogTitle>
+                <DialogDescription>
+                  Tem certeza que deseja excluir o contrato{' '}
+                  <strong>"{contractToDelete?.title}"</strong> do cliente{' '}
+                  <strong>{contractToDelete?.expand?.client_id?.name || 'Cliente'}</strong>? Esta
+                  ação removerá também os serviços e modelos vinculados.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="pt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => setContractToDelete(null)}
+                  disabled={deleteLoading}
+                >
+                  Cancelar
+                </Button>
+                <Button variant="destructive" onClick={handleDelete} disabled={deleteLoading}>
+                  {deleteLoading ? 'Excluindo...' : 'Sim, Excluir'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        <TabsContent value="modelos" className="mt-0">
+          <ContractTemplatesManager />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

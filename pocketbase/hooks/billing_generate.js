@@ -95,7 +95,7 @@ routerAdd(
       // created and the invoice is saved as "pendente" with no paid_date.
       // Dedup is based on invoice_number, which encodes the year/month, so
       // re-running for the same month is a no-op.
-      var createInvoice = function (clientId, groupId, items, totalAmount, suffix) {
+      var createInvoice = function (clientId, groupId, items, totalAmount, suffix, contractId) {
         var invoiceNumber = 'FAT-' + ym + '-' + suffix
 
         var existing = []
@@ -105,6 +105,24 @@ routerAdd(
           })
         } catch (_) {}
         if (existing.length > 0) return false
+
+        // Tentar localizar contrato ativo do cliente se contractId não foi passado
+        var resolvedContractId = contractId || ''
+        if (!resolvedContractId && clientId) {
+          try {
+            var activeContracts = $app.findRecordsByFilter(
+              'contracts',
+              'client_id = {:cid} && status = "ativo"',
+              '-created',
+              1,
+              0,
+              { cid: clientId },
+            )
+            if (activeContracts.length > 0) {
+              resolvedContractId = activeContracts[0].id
+            }
+          } catch (_) {}
+        }
 
         var txId = ''
         if (markAsPaid) {
@@ -126,6 +144,7 @@ routerAdd(
         inv.set('invoice_number', invoiceNumber)
         inv.set('client_id', clientId)
         if (groupId) inv.set('group_id', groupId)
+        if (resolvedContractId) inv.set('contract_id', resolvedContractId)
         inv.set('amount', totalAmount)
         inv.set('due_date', dueDate)
         inv.set('status', markAsPaid ? 'pago' : 'pendente')

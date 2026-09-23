@@ -81,6 +81,7 @@ import {
   extractContractWithAI,
   type ContractTemplateItem,
 } from '@/services/contract-templates'
+import { updateOpenInvoicesAmountForContract } from '@/services/invoices'
 import { getUsers } from '@/services/users'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
@@ -363,6 +364,10 @@ export default function ContratoDetalhes() {
       return
     }
 
+    const previousValue = contract ? (contract.monthly_fee ?? contract.value ?? 0) : 0
+    const newValue = Number(monthlyFee) || 0
+    const valueChanged = previousValue !== newValue && previousValue > 0
+
     try {
       setSaving(true)
       await updateContract(id, {
@@ -395,6 +400,27 @@ export default function ContratoDetalhes() {
       }
 
       toast.success('Contrato e modelo salvos com sucesso!')
+
+      // Se o valor foi alterado, oferecer atualização das faturas em aberto
+      if (valueChanged) {
+        const shouldUpdate = window.confirm(
+          `O valor do contrato mudou de R$ ${previousValue.toFixed(2)} para R$ ${newValue.toFixed(2)}.\n\nDeseja atualizar automaticamente o valor das faturas EM ABERTO (pendentes/em atraso) vinculadas a este contrato? (Faturas já pagas não serão alteradas)`,
+        )
+        if (shouldUpdate) {
+          try {
+            const res = await updateOpenInvoicesAmountForContract(id, newValue)
+            if (res.updatedCount > 0) {
+              toast.success(
+                `${res.updatedCount} fatura(s) em aberto atualizada(s) para o novo valor!`,
+              )
+            } else {
+              toast.info('Nenhuma fatura em aberto encontrada para atualização.')
+            }
+          } catch (err) {
+            toast.error('Erro ao atualizar faturas vinculadas: ' + getErrorMessage(err))
+          }
+        }
+      }
     } catch (err) {
       toast.error('Erro ao salvar contrato: ' + getErrorMessage(err))
     } finally {

@@ -24,7 +24,7 @@ import {
   fetchCnpjBrasilApi,
 } from '@/lib/document-validator'
 import pb from '@/lib/pocketbase/client'
-import { Loader2, Search, CheckCircle, AlertTriangle } from 'lucide-react'
+import { Loader2, Search, CheckCircle, AlertTriangle, FileText } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 
 interface UserFormDialogProps {
@@ -622,6 +622,35 @@ export function UserFormDialog({
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
               </div>
+              {isEdit && (
+                <div className="rounded-lg border border-teal-200 bg-teal-50/50 p-3 flex items-center justify-between">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-teal-950 flex items-center gap-1.5">
+                      <FileText className="w-3.5 h-3.5 text-teal-700" />
+                      Contratos Vinculados e Minutas Timbradas
+                    </p>
+                    <p className="text-[11px] text-teal-800">
+                      Gerencie minutas a partir de modelos com variáveis dinâmicas ou imprima o
+                      contrato em padrão timbrado.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      onOpenChange(false)
+                      // O usuário pode abrir o diálogo completo de contrato pela listagem
+                      toast.info(
+                        'Abra a opção "Contrato" na listagem de clientes para gerar ou imprimir minutas a partir de modelos.',
+                      )
+                    }}
+                    className="text-xs h-7 border-teal-300 text-teal-900 hover:bg-teal-100"
+                  >
+                    Ver Contrato
+                  </Button>
+                </div>
+              )}
               {!isEdit && form.contract_value && (
                 <div className="space-y-2 rounded-lg border border-slate-200 p-3 bg-slate-50">
                   <p className="text-sm font-medium text-slate-700">Automação de Onboarding</p>

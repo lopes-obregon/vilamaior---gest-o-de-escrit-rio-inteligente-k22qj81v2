@@ -32,9 +32,10 @@ import { formatBRDate } from '@/lib/date-utils'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
 import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
 import { GenerateBillingDialog } from '@/components/finance/generate-billing-dialog'
+import { CreateInvoiceDialog } from '@/components/finance/create-invoice-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { toast } from 'sonner'
-import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2, Search, FileText } from 'lucide-react'
+import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2, Search, FileText, Plus } from 'lucide-react'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
@@ -74,6 +75,7 @@ export function InvoicesSection({ onReload }: Props) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [generateOpen, setGenerateOpen] = useState(false)
+  const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
@@ -256,13 +258,22 @@ export function InvoicesSection({ onReload }: Props) {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <Button
             variant="outline"
             size="sm"
             onClick={() => setShowReconciliation(!showReconciliation)}
           >
             {showReconciliation ? 'Ocultar Conciliação' : 'Conciliação em Lote'}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setCreateInvoiceOpen(true)}
+            className="border-teal-300 text-teal-800 hover:bg-teal-50"
+          >
+            <Plus className="w-4 h-4 mr-1" />
+            Nova Fatura
           </Button>
           <Button
             onClick={() => setGenerateOpen(true)}
@@ -534,6 +545,15 @@ export function InvoicesSection({ onReload }: Props) {
         open={generateOpen}
         onOpenChange={setGenerateOpen}
         onGenerated={handleGenerateGenerated}
+      />
+
+      <CreateInvoiceDialog
+        open={createInvoiceOpen}
+        onOpenChange={setCreateInvoiceOpen}
+        onCreated={() => {
+          load()
+          onReload()
+        }}
       />
     </div>
   )
