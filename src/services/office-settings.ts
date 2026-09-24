@@ -14,6 +14,7 @@ export interface OfficeSettings {
   city_state?: string
   representative_name?: string
   representative_role?: string
+  contract_variables?: any[]
   created: string
   updated: string
 }
@@ -28,6 +29,7 @@ export interface OfficeSettingsFormData {
   city_state?: string
   representative_name?: string
   representative_role?: string
+  contract_variables?: any[]
 }
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettingsFormData = {

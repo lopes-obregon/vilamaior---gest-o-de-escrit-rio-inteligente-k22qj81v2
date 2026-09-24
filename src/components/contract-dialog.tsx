@@ -102,6 +102,9 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
   const [renderedMinuta, setRenderedMinuta] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
 
+  // Variáveis personalizadas para preenchimento dinâmico
+  const [customVariableValues, setCustomVariableValues] = useState<Record<string, string>>({})
+
   // Manual contract form state (editing existing contract)
   const [form, setForm] = useState({
     title: '',
@@ -169,6 +172,17 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     setGenEndDate('')
     setSelectedServiceId(servicesCatalog[0]?.id || '')
 
+    // Inicializa valores padrão das variáveis personalizadas cadastradas no escritório
+    const initialCustom: Record<string, string> = {}
+    if (Array.isArray(officeSettings?.contract_variables)) {
+      for (const cv of officeSettings.contract_variables) {
+        if (cv.name) {
+          initialCustom[cv.name] = cv.default_value || ''
+        }
+      }
+    }
+    setCustomVariableValues(initialCustom)
+
     // Render initial preview
     if (defaultTpl?.extracted_content) {
       const rendered = renderContractTemplate(defaultTpl.extracted_content, {
@@ -187,6 +201,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
           end_date: '',
         },
         office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+        customVariables: initialCustom,
       })
       setRenderedMinuta(rendered)
     } else {
@@ -225,6 +240,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
             end_date: genEndDate,
           },
           office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+          customVariables: customVariableValues,
         })
         setRenderedMinuta(rendered)
       }
@@ -237,6 +253,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     newPeriod = genPeriod,
     newStart = genStartDate,
     newEnd = genEndDate,
+    customVars = customVariableValues,
   ) => {
     const tpl = templates.find((t) => t.id === selectedTemplateId)
     if (!tpl || !tpl.extracted_content) return
@@ -256,6 +273,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         end_date: newEnd,
       },
       office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+      customVariables: customVars,
     })
     setRenderedMinuta(rendered)
   }
@@ -710,6 +728,48 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                 />
               </div>
             </div>
+
+            {/* Variáveis Personalizadas do Modelo (se houver cadastradas) */}
+            {Array.isArray(officeSettings?.contract_variables) &&
+              officeSettings.contract_variables.length > 0 && (
+                <div className="p-3 bg-amber-50/60 border border-amber-200 rounded-lg space-y-2.5">
+                  <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                    Variáveis Personalizadas Deste Contrato
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {officeSettings.contract_variables.map((cv: any) => (
+                      <div key={cv.name} className="space-y-1">
+                        <Label className="text-[11px] font-semibold text-slate-700">
+                          {cv.label || cv.name}{' '}
+                          <span className="font-mono text-[10px] text-amber-800 font-normal">
+                            {'{{' + cv.name + '}}'}
+                          </span>
+                        </Label>
+                        <Input
+                          value={customVariableValues[cv.name] ?? cv.default_value ?? ''}
+                          onChange={(e) => {
+                            const updated = {
+                              ...customVariableValues,
+                              [cv.name]: e.target.value,
+                            }
+                            setCustomVariableValues(updated)
+                            recomputeRenderedMinuta(
+                              genValue,
+                              genPeriod,
+                              genStartDate,
+                              genEndDate,
+                              updated,
+                            )
+                          }}
+                          placeholder={cv.description || cv.default_value || 'Preencher valor...'}
+                          className="text-xs bg-white h-7"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
             {/* Preview of interpolated text */}
             <div className="space-y-1.5">

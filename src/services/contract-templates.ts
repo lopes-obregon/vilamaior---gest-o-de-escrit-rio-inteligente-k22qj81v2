@@ -236,7 +236,9 @@ export function renderContractTemplate(
       city_state?: string
       representative_name?: string
       representative_role?: string
+      contract_variables?: Array<{ name: string; default_value?: string }>
     }
+    customVariables?: Record<string, string>
   },
 ): string {
   if (!templateContent) return ''
@@ -282,5 +284,27 @@ export function renderContractTemplate(
   for (const [key, val] of Object.entries(replacements)) {
     result = result.replaceAll(key, val)
   }
+
+  // Interpolação de variáveis personalizadas (valores passados na chamada ou padrões em office.contract_variables)
+  const customMap: Record<string, string> = {}
+  if (Array.isArray(params.office?.contract_variables)) {
+    for (const cv of params.office.contract_variables) {
+      if (cv.name) {
+        customMap[cv.name] = cv.default_value || ''
+      }
+    }
+  }
+
+  if (params.customVariables) {
+    for (const [k, v] of Object.entries(params.customVariables)) {
+      if (k) customMap[k] = v
+    }
+  }
+
+  for (const [varName, varVal] of Object.entries(customMap)) {
+    const key = `{{${varName}}}`
+    result = result.replaceAll(key, varVal ?? '')
+  }
+
   return result
 }

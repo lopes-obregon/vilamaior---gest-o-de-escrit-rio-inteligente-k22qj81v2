@@ -274,29 +274,67 @@ routerAdd(
     }
 
     // Execute extraction based on file extension
-    const rawString = bytesToBinaryString(bytes)
+    // 0. Primary modern engine: $documents.toMarkdown (Skip Cloud / PocketBase)
     let extractedRawText = ''
+    let usedToMarkdown = false
+    let isScannedPdf = false
 
-    if (fileName.endsWith('.txt') || fileName.endsWith('.md')) {
-      extractedRawText = rawString
-    } else if (fileName.endsWith('.pdf')) {
-      extractedRawText = extractTextFromPdf(rawString, bytes)
-    } else if (fileName.endsWith('.docx') || fileName.endsWith('.doc')) {
-      extractedRawText = extractTextFromZipDoc(bytes, rawString, 'word/document.xml')
-    } else if (fileName.endsWith('.odt')) {
-      extractedRawText = extractTextFromZipDoc(bytes, rawString, 'content.xml')
-    } else {
-      extractedRawText = rawString.replace(/[^\x20-\x7E\n\r\tÀ-ÿ]/g, ' ')
+    if (
+      fileName.endsWith('.pdf') ||
+      fileName.endsWith('.docx') ||
+      fileName.endsWith('.odt') ||
+      fileName.endsWith('.doc')
+    ) {
+      try {
+        const docResult = $documents.toMarkdown({ file: f })
+        if (docResult && docResult.markdown && docResult.markdown.trim().length > 10) {
+          extractedRawText = docResult.markdown.trim()
+          usedToMarkdown = true
+        }
+      } catch (docErr) {
+        console.log(
+          '$documents.toMarkdown failed or not supported for file:',
+          docErr?.message || docErr,
+        )
+        if (docErr && (docErr.status === 422 || (docErr.message || '').indexOf('OCR') !== -1)) {
+          isScannedPdf = true
+        }
+      }
     }
 
-    // Normalize spacing
-    extractedRawText = (extractedRawText || '').replace(/\s+/g, ' ').trim()
+    // 1. Fallback heuristic parsers if $documents.toMarkdown did not extract or for txt/md
+    if (!extractedRawText) {
+      const rawString = bytesToBinaryString(bytes)
+      if (fileName.endsWith('.txt') || fileName.endsWith('.md')) {
+        extractedRawText = rawString
+      } else if (fileName.endsWith('.pdf')) {
+        extractedRawText = extractTextFromPdf(rawString, bytes)
+      } else if (fileName.endsWith('.docx') || fileName.endsWith('.doc')) {
+        extractedRawText = extractTextFromZipDoc(bytes, rawString, 'word/document.xml')
+      } else if (fileName.endsWith('.odt')) {
+        extractedRawText = extractTextFromZipDoc(bytes, rawString, 'content.xml')
+      } else {
+        extractedRawText = rawString.replace(/[^\x20-\x7E\n\r\tÀ-ÿ]/g, ' ')
+      }
+    }
+
+    if (!usedToMarkdown) {
+      // Normalize spacing for heuristic extractions only
+      extractedRawText = (extractedRawText || '').replace(/\s+/g, ' ').trim()
+    }
 
     // Validate that some content was extracted
     if (!extractedRawText || extractedRawText.length < 15) {
       let fileTypeLabel = 'deste documento'
-      if (fileName.endsWith('.pdf')) fileTypeLabel = 'deste PDF'
-      else if (fileName.endsWith('.docx') || fileName.endsWith('.doc'))
+      if (fileName.endsWith('.pdf')) {
+        return e.json(200, {
+          success: false,
+          error:
+            'O PDF enviado parece ser uma imagem digitalizada ou não contém uma camada de texto pesquisável extraível. Sugerimos enviar o arquivo original em Word (.DOCX) ou copiar e colar as cláusulas diretamente no editor.',
+          file_name: f.name,
+        })
+      }
+      if (fileName.endsWith('.docx') || fileName.endsWith('.doc'))
         fileTypeLabel = 'deste arquivo Word (DOCX)'
       else if (fileName.endsWith('.odt')) fileTypeLabel = 'deste arquivo ODT'
 
@@ -305,7 +343,7 @@ routerAdd(
         error:
           'Não foi possível extrair o texto ' +
           fileTypeLabel +
-          '. O arquivo pode ser uma imagem digitalizada sem camada de texto OCR ou estar protegido por senha. Você pode digitar ou colar a minuta diretamente no editor.',
+          '. O arquivo pode estar vazio ou corrompido. Você pode digitar ou colar a minuta diretamente no editor.',
         file_name: f.name,
       })
     }

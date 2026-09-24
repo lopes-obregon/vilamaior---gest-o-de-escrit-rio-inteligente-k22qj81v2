@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   FileCode,
   Plus,
@@ -9,12 +9,12 @@ import {
   Search,
   Sparkles,
   BookOpen,
-  DollarSign,
-  Calendar,
-  Layers,
   RefreshCw,
   Eye,
-  Info,
+  UploadCloud,
+  FileText,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -50,18 +50,29 @@ import {
   createContractTemplate,
   updateContractTemplate,
   deleteContractTemplate,
-  CONTRACT_TEMPLATE_VARIABLES,
   type ContractTemplateItem,
 } from '@/services/contract-templates'
+import {
+  getAllContractVariables,
+  type ContractVariableItem,
+} from '@/services/contract-variables-data'
+import { extractContractFileContent } from '@/lib/contract-file-import'
 import { useAuth } from '@/hooks/use-auth'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { markdownToContractHtml } from '@/lib/contract-document'
 
-export function ContractTemplatesManager() {
+interface ContractTemplatesManagerProps {
+  onTemplatesChange?: () => void
+}
+
+export function ContractTemplatesManager({ onTemplatesChange }: ContractTemplatesManagerProps) {
   const { canWrite, isAdmin } = useAuth()
   const [templates, setTemplates] = useState<ContractTemplateItem[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+
+  // Catálogo unificado de variáveis (Sistema + Personalizadas)
+  const [availableVariables, setAvailableVariables] = useState<ContractVariableItem[]>([])
 
   // Modal create/edit state
   const [isFormOpen, setIsFormOpen] = useState(false)
@@ -74,6 +85,13 @@ export function ContractTemplatesManager() {
   const [formDefaultValue, setFormDefaultValue] = useState<number>(0)
   const [formContent, setFormContent] = useState('')
   const [saving, setSaving] = useState(false)
+
+  // Upload/import state
+  const [isExtractingFile, setIsExtractingFile] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Ref do textarea para inserção precisa no cursor / caret
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   // Preview modal
   const [previewTemplate, setPreviewTemplate] = useState<ContractTemplateItem | null>(null)
@@ -97,9 +115,19 @@ export function ContractTemplatesManager() {
     }
   }, [])
 
+  const loadVariables = useCallback(async () => {
+    try {
+      const vars = await getAllContractVariables()
+      setAvailableVariables(vars)
+    } catch (err) {
+      console.warn('Erro ao carregar variáveis de contrato:', err)
+    }
+  }, [])
+
   useEffect(() => {
     loadTemplates()
-  }, [loadTemplates])
+    loadVariables()
+  }, [loadTemplates, loadVariables])
 
   const filteredTemplates = useMemo(() => {
     const term = search.toLowerCase()
@@ -120,6 +148,7 @@ export function ContractTemplatesManager() {
     setFormContent(
       `# CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS\n\n## 1. DAS PARTES\n**CONTRATANTE:** {{cliente_nome}}, CPF/CNPJ: {{cliente_cpf_cnpj}}, e-mail: {{cliente_email}}, telefone: {{cliente_telefone}}.\n**CONTRATADA:** {{escritorio_nome}}, CNPJ: {{escritorio_cnpj}}, sob responsabilidade técnica de {{escritorio_responsavel}}.\n\n## 2. DO OBJETO\nPrestação continuada de assessoria contábil, fiscal e cumprimento de rotinas operacionais.\n\n## 3. DOS HONORÁRIOS\nO valor pactuado é de **{{valor_mensal}}** com vencimento a cada dia {{dia_vencimento}} em periodicidade {{periodicidade}}.\n\n## 4. DA VIGÊNCIA\nInício em {{data_inicio}}, com vigência até {{data_fim}}.`,
     )
+    loadVariables()
     setIsFormOpen(true)
   }
 
@@ -130,6 +159,7 @@ export function ContractTemplatesManager() {
     setFormPeriodicity(t.periodicity || 'mensal')
     setFormDefaultValue(t.default_value || 0)
     setFormContent(t.extracted_content || '')
+    loadVariables()
     setIsFormOpen(true)
   }
 
@@ -146,6 +176,7 @@ export function ContractTemplatesManager() {
       })
       toast.success('Modelo duplicado com sucesso!')
       loadTemplates()
+      onTemplatesChange?.()
     } catch (err) {
       toast.error('Erro ao duplicar modelo: ' + getErrorMessage(err))
     } finally {
@@ -153,13 +184,92 @@ export function ContractTemplatesManager() {
     }
   }
 
-  const handleInsertVariable = (variableKey: string) => {
-    setFormContent(
-      (prev) => prev + (prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' ') + variableKey,
-    )
-    setCopiedKey(variableKey)
+  /**
+   * Inserção precisa da variável na posição exata do cursor / caret
+   */
+  const handleInsertVariableAtCursor = (variableTag: string) => {
+    const textarea = textareaRef.current
+    if (!textarea) {
+      // Fallback simples se textarea não estiver montado
+      setFormContent(
+        (prev) => prev + (prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' ') + variableTag,
+      )
+      setCopiedKey(variableTag)
+      setTimeout(() => setCopiedKey(null), 1800)
+      toast.success(`Variável ${variableTag} inserida`)
+      return
+    }
+
+    const start = textarea.selectionStart ?? formContent.length
+    const end = textarea.selectionEnd ?? formContent.length
+
+    const before = formContent.substring(0, start)
+    const after = formContent.substring(end)
+
+    const updated = before + variableTag + after
+    setFormContent(updated)
+
+    setCopiedKey(variableTag)
     setTimeout(() => setCopiedKey(null), 1800)
-    toast.success(`Variável ${variableKey} inserida no texto`)
+    toast.success(`Variável ${variableTag} inserida na posição do cursor`)
+
+    // Reposiciona o cursor logo após a tag recém-inserida e devolve o foco
+    const nextCursorPos = start + variableTag.length
+    requestAnimationFrame(() => {
+      textarea.focus()
+      textarea.setSelectionRange(nextCursorPos, nextCursorPos)
+    })
+  }
+
+  /**
+   * Importação e extração de arquivos DOCX ou PDF reais do escritório
+   */
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (!files || files.length === 0) return
+
+    const file = files[0]
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
+
+    if (!['.docx', '.pdf', '.txt', '.md', '.odt', '.doc'].includes(ext)) {
+      toast.error('Formato não suportado. Por favor, envie arquivos DOCX ou PDF.')
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      return
+    }
+
+    try {
+      setIsExtractingFile(true)
+      const toastId = toast.loading(`Lendo conteúdo de ${file.name}...`)
+
+      const result = await extractContractFileContent(file)
+
+      toast.dismiss(toastId)
+
+      if (!result.text || result.text.trim().length === 0) {
+        toast.error('Não foi possível extrair o texto deste arquivo.')
+        return
+      }
+
+      // Se o título estiver vazio, sugere o nome do arquivo sem extensão
+      if (!formTitle.trim()) {
+        const rawName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ')
+        setFormTitle(rawName)
+      }
+
+      // Substitui o conteúdo do editor com o texto extraído
+      setFormContent(result.text)
+
+      toast.success(
+        ext === '.docx'
+          ? 'Contrato Word (.docx) importado com sucesso! Parágrafos preservados.'
+          : 'Texto do PDF extraído e carregado no editor com sucesso!',
+      )
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    } finally {
+      setIsExtractingFile(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
   }
 
   const handleSaveForm = async (e: React.FormEvent) => {
@@ -190,6 +300,7 @@ export function ContractTemplatesManager() {
 
       setIsFormOpen(false)
       loadTemplates()
+      onTemplatesChange?.()
     } catch (err) {
       toast.error('Erro ao salvar modelo: ' + getErrorMessage(err))
     } finally {
@@ -205,6 +316,7 @@ export function ContractTemplatesManager() {
       toast.success('Modelo excluído com sucesso')
       setTemplateToDelete(null)
       loadTemplates()
+      onTemplatesChange?.()
     } catch (err) {
       toast.error('Erro ao excluir modelo: ' + getErrorMessage(err))
     } finally {
@@ -218,15 +330,15 @@ export function ContractTemplatesManager() {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
         <div>
           <h2 className="text-xl font-bold text-slate-800 flex items-center gap-2">
             <FileCode className="w-5 h-5 text-blue-700" />
             Modelos de Contrato Institucionais
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Crie e edite minutas padrões com variáveis dinâmicas de substituição para vincular aos
-            clientes.
+            Crie minutas padrões, importe arquivos .docx ou .pdf do escritório e posicione variáveis
+            dinâmicas onde o cursor estiver.
           </p>
         </div>
 
@@ -234,9 +346,12 @@ export function ContractTemplatesManager() {
           <Button
             variant="outline"
             size="sm"
-            onClick={loadTemplates}
+            onClick={() => {
+              loadTemplates()
+              loadVariables()
+            }}
             disabled={loading}
-            className="text-xs text-slate-600"
+            className="text-xs text-slate-600 h-8"
           >
             <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             Atualizar
@@ -245,7 +360,7 @@ export function ContractTemplatesManager() {
             <Button
               size="sm"
               onClick={handleOpenCreate}
-              className="bg-blue-900 hover:bg-blue-800 text-white font-medium text-xs shadow-xs"
+              className="bg-blue-900 hover:bg-blue-800 text-white font-medium text-xs h-8 shadow-xs"
             >
               <Plus className="w-3.5 h-3.5 mr-1.5" />
               Novo Modelo de Contrato
@@ -267,12 +382,12 @@ export function ContractTemplatesManager() {
 
       {/* Templates Grid */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-xl border border-slate-200 shadow-sm">
+        <div className="flex flex-col items-center justify-center py-16 text-slate-400 bg-white rounded-xl border border-slate-200 shadow-xs">
           <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mb-2" />
           <p className="text-xs">Carregando modelos de contrato...</p>
         </div>
       ) : filteredTemplates.length === 0 ? (
-        <Card className="border-slate-200 border-dashed bg-white py-12 text-center shadow-sm">
+        <Card className="border-slate-200 border-dashed bg-white py-12 text-center shadow-xs">
           <CardContent className="space-y-4">
             <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center mx-auto">
               <BookOpen className="w-6 h-6" />
@@ -280,8 +395,7 @@ export function ContractTemplatesManager() {
             <div>
               <h3 className="text-base font-semibold text-slate-800">Nenhum modelo encontrado</h3>
               <p className="text-xs text-slate-500 mt-1">
-                Cadastre modelos reutilizáveis com variáveis como {'{{cliente_nome}}'} e{' '}
-                {'{{valor_mensal}}'}.
+                Cadastre modelos reutilizáveis ou importe um arquivo .DOCX/.PDF de contrato real.
               </p>
             </div>
             {canWrite && (
@@ -406,15 +520,15 @@ export function ContractTemplatesManager() {
 
       {/* Dialog: Criar / Editar Modelo */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-        <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[92vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
               <FileCode className="w-5 h-5 text-blue-700" />
               {editingTemplate ? 'Editar Modelo de Contrato' : 'Novo Modelo de Contrato'}
             </DialogTitle>
             <DialogDescription>
-              Configure o texto do contrato com variáveis automáticas de preenchimento. Ao vincular
-              a um cliente, o sistema preencherá as variáveis com os dados reais.
+              Configure o texto do contrato com variáveis automáticas de preenchimento. Você pode
+              digitar diretamente ou importar um arquivo .DOCX/.PDF real do escritório.
             </DialogDescription>
           </DialogHeader>
 
@@ -485,40 +599,92 @@ export function ContractTemplatesManager() {
               />
             </div>
 
-            {/* Quick Variables insertion box */}
-            <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-lg space-y-2">
+            {/* SEÇÃO 1: IMPORTAÇÃO DE ARQUIVO DOCX / PDF */}
+            <div className="p-3.5 bg-gradient-to-r from-blue-50/70 to-indigo-50/50 border border-blue-200 rounded-lg space-y-2">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <UploadCloud className="w-4 h-4 text-blue-700" />
+                  <span className="text-xs font-bold text-blue-950">
+                    Importar Modelo a Partir de Arquivo (.DOCX ou .PDF)
+                  </span>
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".docx,.pdf,.doc,.txt,.odt,.md"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isExtractingFile}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="bg-white hover:bg-blue-50 text-blue-900 border-blue-300 font-semibold text-xs h-7 gap-1.5"
+                >
+                  {isExtractingFile ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Extraindo texto...
+                    </>
+                  ) : (
+                    <>
+                      <FileText className="w-3.5 h-3.5 text-blue-700" />
+                      Selecionar Arquivo DOCX / PDF
+                    </>
+                  )}
+                </Button>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Envie um contrato do seu escritório em <strong>.docx (preferencial)</strong> ou{' '}
+                <strong>.pdf</strong>. O texto será extraído e carregado no editor abaixo com os
+                parágrafos preservados para que você edite por cima e insira as variáveis.
+              </p>
+            </div>
+
+            {/* SEÇÃO 2: CATÁLOGO DE VARIÁVEIS COM INSERÇÃO NO CURSOR */}
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-700" />
-                  Variáveis Disponíveis para Substituição (Clique para Inserir)
+                <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  Variáveis Disponíveis — Inserem exatamente onde o cursor estiver
                 </span>
-                <span className="text-[10px] text-blue-700 font-medium">
-                  {CONTRACT_TEMPLATE_VARIABLES.length} variáveis prontas
+                <span className="text-[10px] text-slate-500 font-medium">
+                  {availableVariables.length} variáveis prontas
                 </span>
               </div>
-              <p className="text-[11px] text-slate-600">
-                Estas marcações serão substituídas pelos dados reais cadastrados no cliente ao gerar
-                o contrato:
+              <p className="text-[11px] text-slate-500">
+                Posicione o cursor no meio do texto e clique na variável desejada para adicioná-la
+                naquela posição:
               </p>
-              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
-                {CONTRACT_TEMPLATE_VARIABLES.map((v) => (
-                  <Button
-                    key={v.key}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleInsertVariable(v.key)}
-                    className="h-6 text-[10px] font-mono px-2 bg-white text-blue-900 border-blue-200 hover:bg-blue-100 hover:text-blue-950 gap-1"
-                    title={v.description}
-                  >
-                    {copiedKey === v.key ? (
-                      <Check className="w-3 h-3 text-emerald-600" />
-                    ) : (
-                      <Plus className="w-2.5 h-2.5" />
-                    )}
-                    {v.key}
-                  </Button>
-                ))}
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+                {availableVariables.map((v) => {
+                  const tag = `{{${v.name}}}`
+                  return (
+                    <Button
+                      key={v.id || v.name}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleInsertVariableAtCursor(tag)}
+                      className="h-6 text-[10px] font-mono px-2 bg-white text-blue-900 border-blue-200 hover:bg-blue-50 hover:text-blue-950 gap-1"
+                      title={v.description || v.label}
+                    >
+                      {copiedKey === tag ? (
+                        <Check className="w-3 h-3 text-emerald-600" />
+                      ) : (
+                        <Plus className="w-2.5 h-2.5" />
+                      )}
+                      {tag}
+                      {!v.is_system && (
+                        <span className="text-[9px] text-amber-600 font-sans font-bold ml-0.5">
+                          *
+                        </span>
+                      )}
+                    </Button>
+                  )
+                })}
               </div>
             </div>
 
@@ -533,12 +699,13 @@ export function ContractTemplatesManager() {
                 </span>
               </div>
               <Textarea
+                ref={textareaRef}
                 id="tpl-content"
                 required
                 rows={14}
                 value={formContent}
                 onChange={(e) => setFormContent(e.target.value)}
-                placeholder="Digite as cláusulas do contrato ou cole o modelo aqui..."
+                placeholder="Digite as cláusulas do contrato, importe um arquivo ou cole o modelo aqui..."
                 className="font-mono text-xs leading-relaxed bg-white"
               />
             </div>

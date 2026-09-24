@@ -68,6 +68,7 @@ import { ExportDropdown } from '@/components/export-dropdown'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ContractTemplatesManager } from '@/components/contract-templates-manager'
+import { ContractVariablesManager } from '@/components/contract-variables-manager'
 
 export default function Contratos() {
   const navigate = useNavigate()
@@ -379,6 +380,9 @@ export default function Contratos() {
               </TabsTrigger>
               <TabsTrigger value="modelos" className="text-xs font-semibold">
                 Modelos de Contrato
+              </TabsTrigger>
+              <TabsTrigger value="variaveis" className="text-xs font-semibold">
+                Variáveis de Minuta
               </TabsTrigger>
             </TabsList>
           </div>
@@ -976,6 +980,10 @@ export default function Contratos() {
 
         <TabsContent value="modelos" className="mt-0">
           <ContractTemplatesManager />
+        </TabsContent>
+
+        <TabsContent value="variaveis" className="mt-0">
+          <ContractVariablesManager />
         </TabsContent>
       </Tabs>
     </div>
