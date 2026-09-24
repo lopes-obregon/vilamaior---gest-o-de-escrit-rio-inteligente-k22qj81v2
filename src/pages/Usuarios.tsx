@@ -265,6 +265,7 @@ export default function Usuarios() {
                     <TableHead>Contrato</TableHead>
                     <TableHead>Classificação</TableHead>
                     <TableHead>Grupo</TableHead>
+                    <TableHead>Representante</TableHead>
                     <TableHead>Descrição</TableHead>
                     <TableHead>Ações</TableHead>
                   </TableRow>
@@ -306,6 +307,20 @@ export default function Usuarios() {
                       </TableCell>
                       <TableCell className="text-slate-500">
                         {u.expand?.grupo_id?.name || '-'}
+                      </TableCell>
+                      <TableCell className="text-slate-600 text-xs">
+                        {u.representative_name ? (
+                          <div className="flex flex-col">
+                            <span className="font-medium text-slate-800">
+                              {u.representative_name}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {u.representative_position || 'Representante'}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 text-[11px]">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-slate-500 max-w-xs truncate">
                         {u.description || '-'}

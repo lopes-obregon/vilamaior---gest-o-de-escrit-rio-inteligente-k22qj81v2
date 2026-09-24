@@ -53,6 +53,40 @@ export const SYSTEM_CONTRACT_VARIABLES: ContractVariableItem[] = [
     category: 'Cliente',
   },
 
+  // 1.1 Dados do Representante da Empresa (Opcional)
+  {
+    id: 'sys_representante_nome',
+    name: 'representante_nome',
+    label: 'Nome do Representante Legal',
+    description: 'Nome completo do sócio, administrador ou procurador da empresa',
+    is_system: true,
+    category: 'Representante',
+  },
+  {
+    id: 'sys_representante_cpf',
+    name: 'representante_cpf',
+    label: 'CPF do Representante Legal',
+    description: 'CPF formatado (000.000.000-00) exclusivo do representante',
+    is_system: true,
+    category: 'Representante',
+  },
+  {
+    id: 'sys_representante_cargo',
+    name: 'representante_cargo',
+    label: 'Cargo / Qualificação do Representante',
+    description: 'Ex: Sócio-Administrador, Titular, Diretor ou Procurador',
+    is_system: true,
+    category: 'Representante',
+  },
+  {
+    id: 'sys_representante_endereco',
+    name: 'representante_endereco',
+    label: 'Endereço do Representante',
+    description: 'Endereço residencial do representante (próprio ou mesmo da empresa)',
+    is_system: true,
+    category: 'Representante',
+  },
+
   // 2. Dados do Escritório / Contratada
   {
     id: 'sys_escritorio_nome',

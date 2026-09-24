@@ -102,8 +102,14 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
   const [renderedMinuta, setRenderedMinuta] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
 
-  // Variáveis personalizadas para preenchimento dinâmico
+  // Variáveis personalizadas e do representante para preenchimento dinâmico
   const [customVariableValues, setCustomVariableValues] = useState<Record<string, string>>({})
+  const [repForm, setRepForm] = useState({
+    name: '',
+    cpf: '',
+    position: '',
+    address: '',
+  })
 
   // Manual contract form state (editing existing contract)
   const [form, setForm] = useState({
@@ -172,6 +178,46 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     setGenEndDate('')
     setSelectedServiceId(servicesCatalog[0]?.id || '')
 
+    // Inicializa valores do representante a partir do cliente ou em branco
+    const clientAddressParts = [
+      client?.address_street,
+      client?.address_number ? `nº ${client.address_number}` : '',
+      client?.address_complement,
+      client?.address_neighborhood,
+      client?.address_city && client?.address_uf
+        ? `${client.address_city}/${client.address_uf}`
+        : client?.address_city || client?.address_uf,
+      client?.address_zip ? `CEP: ${client.address_zip}` : '',
+    ].filter(Boolean)
+    const clientAddrStr = clientAddressParts.join(', ') || client?.description || ''
+
+    let initialRepAddr = ''
+    if (client?.has_representative) {
+      if (client.representative_same_address !== false) {
+        initialRepAddr = clientAddrStr
+      } else {
+        const repParts = [
+          client.representative_address_street,
+          client.representative_address_number ? `nº ${client.representative_address_number}` : '',
+          client.representative_address_complement,
+          client.representative_address_neighborhood,
+          client.representative_address_city && client.representative_address_uf
+            ? `${client.representative_address_city}/${client.representative_address_uf}`
+            : client.representative_address_city || client.representative_address_uf,
+          client.representative_address_zip ? `CEP: ${client.representative_address_zip}` : '',
+        ].filter(Boolean)
+        initialRepAddr = repParts.join(', ') || clientAddrStr
+      }
+    }
+
+    const currentRepForm = {
+      name: client?.representative_name || '',
+      cpf: client?.representative_cpf || '',
+      position: client?.representative_position || '',
+      address: initialRepAddr,
+    }
+    setRepForm(currentRepForm)
+
     // Inicializa valores padrão das variáveis personalizadas cadastradas no escritório
     const initialCustom: Record<string, string> = {}
     if (Array.isArray(officeSettings?.contract_variables)) {
@@ -187,12 +233,11 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     if (defaultTpl?.extracted_content) {
       const rendered = renderContractTemplate(defaultTpl.extracted_content, {
         client: {
-          name: client?.name,
-          tax_id: client?.tax_id,
-          email: client?.email,
-          phone: client?.phone,
-          description: client?.description,
-          contract_billing_day: client?.contract_billing_day || 10,
+          ...client,
+          has_representative: Boolean(currentRepForm.name || client?.has_representative),
+          representative_name: currentRepForm.name,
+          representative_cpf: currentRepForm.cpf,
+          representative_position: currentRepForm.position,
         },
         contract: {
           value: initialVal,
@@ -201,7 +246,10 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
           end_date: '',
         },
         office: officeSettings || DEFAULT_OFFICE_SETTINGS,
-        customVariables: initialCustom,
+        customVariables: {
+          ...initialCustom,
+          ...(currentRepForm.address ? { representante_endereco: currentRepForm.address } : {}),
+        },
       })
       setRenderedMinuta(rendered)
     } else {
@@ -226,12 +274,11 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       if (tpl.extracted_content) {
         const rendered = renderContractTemplate(tpl.extracted_content, {
           client: {
-            name: client?.name,
-            tax_id: client?.tax_id,
-            email: client?.email,
-            phone: client?.phone,
-            description: client?.description,
-            contract_billing_day: client?.contract_billing_day || 10,
+            ...client,
+            has_representative: Boolean(repForm.name || client?.has_representative),
+            representative_name: repForm.name,
+            representative_cpf: repForm.cpf,
+            representative_position: repForm.position,
           },
           contract: {
             value: genValue || tpl.default_value || 0,
@@ -240,7 +287,10 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
             end_date: genEndDate,
           },
           office: officeSettings || DEFAULT_OFFICE_SETTINGS,
-          customVariables: customVariableValues,
+          customVariables: {
+            ...customVariableValues,
+            ...(repForm.address ? { representante_endereco: repForm.address } : {}),
+          },
         })
         setRenderedMinuta(rendered)
       }
@@ -254,17 +304,17 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     newStart = genStartDate,
     newEnd = genEndDate,
     customVars = customVariableValues,
+    currentRep = repForm,
   ) => {
     const tpl = templates.find((t) => t.id === selectedTemplateId)
     if (!tpl || !tpl.extracted_content) return
     const rendered = renderContractTemplate(tpl.extracted_content, {
       client: {
-        name: client?.name,
-        tax_id: client?.tax_id,
-        email: client?.email,
-        phone: client?.phone,
-        description: client?.description,
-        contract_billing_day: client?.contract_billing_day || 10,
+        ...client,
+        has_representative: Boolean(currentRep.name || client?.has_representative),
+        representative_name: currentRep.name,
+        representative_cpf: currentRep.cpf,
+        representative_position: currentRep.position,
       },
       contract: {
         value: newVal,
@@ -273,7 +323,10 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         end_date: newEnd,
       },
       office: officeSettings || DEFAULT_OFFICE_SETTINGS,
-      customVariables: customVars,
+      customVariables: {
+        ...customVars,
+        ...(currentRep.address ? { representante_endereco: currentRep.address } : {}),
+      },
     })
     setRenderedMinuta(rendered)
   }
@@ -729,6 +782,136 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
               </div>
             </div>
 
+            {/* Seção Representante Legal no Contrato (Preenchimento / Sobrescrita Rápida) */}
+            <div className="p-3 bg-indigo-50/60 border border-indigo-200 rounded-lg space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 text-indigo-600" />
+                  Representante da Empresa (Opcional na Minuta)
+                </span>
+                {!client?.has_representative && !client?.representative_name && (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] text-amber-700 border-amber-300 bg-amber-50"
+                  >
+                    Cliente sem representante cadastrado
+                  </Badge>
+                )}
+              </div>
+              <p className="text-[11px] text-indigo-900/80 leading-relaxed">
+                {client?.has_representative || client?.representative_name
+                  ? 'Os dados do representante foram importados do cadastro do cliente. Você pode ajustá-los pontualmente para esta minuta abaixo:'
+                  : 'Este cliente não possui representante salvo no cadastro. Você pode preencher manualmente aqui para esta minuta ou deixar em branco se não aplicável.'}
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="space-y-1 sm:col-span-1">
+                  <Label className="text-[11px] font-semibold text-slate-700">
+                    Nome do Representante{' '}
+                    <span className="font-mono text-[9px] text-indigo-800 font-normal">
+                      {'{{representante_nome}}'}
+                    </span>
+                  </Label>
+                  <Input
+                    value={repForm.name}
+                    placeholder="Ex: Carlos de Souza"
+                    className="text-xs bg-white h-7"
+                    onChange={(e) => {
+                      const updated = { ...repForm, name: e.target.value }
+                      setRepForm(updated)
+                      recomputeRenderedMinuta(
+                        genValue,
+                        genPeriod,
+                        genStartDate,
+                        genEndDate,
+                        customVariableValues,
+                        updated,
+                      )
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-semibold text-slate-700">
+                    CPF{' '}
+                    <span className="font-mono text-[9px] text-indigo-800 font-normal">
+                      {'{{representante_cpf}}'}
+                    </span>
+                  </Label>
+                  <Input
+                    value={repForm.cpf}
+                    placeholder="000.000.000-00"
+                    maxLength={14}
+                    className="text-xs bg-white h-7"
+                    onChange={(e) => {
+                      const updated = { ...repForm, cpf: e.target.value }
+                      setRepForm(updated)
+                      recomputeRenderedMinuta(
+                        genValue,
+                        genPeriod,
+                        genStartDate,
+                        genEndDate,
+                        customVariableValues,
+                        updated,
+                      )
+                    }}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-semibold text-slate-700">
+                    Cargo / Qualificação{' '}
+                    <span className="font-mono text-[9px] text-indigo-800 font-normal">
+                      {'{{representante_cargo}}'}
+                    </span>
+                  </Label>
+                  <Input
+                    value={repForm.position}
+                    placeholder="Ex: Sócio-Administrador"
+                    className="text-xs bg-white h-7"
+                    onChange={(e) => {
+                      const updated = { ...repForm, position: e.target.value }
+                      setRepForm(updated)
+                      recomputeRenderedMinuta(
+                        genValue,
+                        genPeriod,
+                        genStartDate,
+                        genEndDate,
+                        customVariableValues,
+                        updated,
+                      )
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-slate-700">
+                  Endereço do Representante{' '}
+                  <span className="font-mono text-[9px] text-indigo-800 font-normal">
+                    {'{{representante_endereco}}'}
+                  </span>
+                </Label>
+                <Input
+                  value={repForm.address}
+                  placeholder="Rua, número, complemento, bairro, cidade/UF"
+                  className="text-xs bg-white h-7"
+                  onChange={(e) => {
+                    const updated = { ...repForm, address: e.target.value }
+                    setRepForm(updated)
+                    recomputeRenderedMinuta(
+                      genValue,
+                      genPeriod,
+                      genStartDate,
+                      genEndDate,
+                      customVariableValues,
+                      updated,
+                    )
+                  }}
+                />
+              </div>
+            </div>
+
             {/* Variáveis Personalizadas do Modelo (se houver cadastradas) */}
             {Array.isArray(officeSettings?.contract_variables) &&
               officeSettings.contract_variables.length > 0 && (
@@ -760,6 +943,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                               genStartDate,
                               genEndDate,
                               updated,
+                              repForm,
                             )
                           }}
                           placeholder={cv.description || cv.default_value || 'Preencher valor...'}

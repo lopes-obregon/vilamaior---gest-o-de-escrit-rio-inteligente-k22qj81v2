@@ -159,6 +159,26 @@ export const CONTRACT_TEMPLATE_VARIABLES = [
     description: 'Endereço ou dados da Receita/descrição',
   },
   {
+    key: '{{representante_nome}}',
+    label: 'Nome do Representante Legal',
+    description: 'Nome completo do representante/sócio',
+  },
+  {
+    key: '{{representante_cpf}}',
+    label: 'CPF do Representante Legal',
+    description: 'CPF formatado do representante',
+  },
+  {
+    key: '{{representante_cargo}}',
+    label: 'Cargo / Qualificação do Representante',
+    description: 'Ex: Sócio-Administrador, Procurador',
+  },
+  {
+    key: '{{representante_endereco}}',
+    label: 'Endereço do Representante',
+    description: 'Endereço próprio ou da empresa',
+  },
+  {
     key: '{{valor_mensal}}',
     label: 'Valor do Contrato (Formatado)',
     description: 'Ex: R$ 1.500,00',
@@ -223,6 +243,25 @@ export function renderContractTemplate(
       phone?: string
       description?: string
       contract_billing_day?: number | string
+      address_street?: string
+      address_number?: string
+      address_complement?: string
+      address_neighborhood?: string
+      address_city?: string
+      address_uf?: string
+      address_zip?: string
+      has_representative?: boolean
+      representative_name?: string
+      representative_cpf?: string
+      representative_position?: string
+      representative_same_address?: boolean
+      representative_address_street?: string
+      representative_address_number?: string
+      representative_address_complement?: string
+      representative_address_neighborhood?: string
+      representative_address_city?: string
+      representative_address_uf?: string
+      representative_address_zip?: string
     }
     contract: {
       value?: number
@@ -257,15 +296,75 @@ export function renderContractTemplate(
     }
   }
 
+  // Montagem do endereço formatado do cliente
+  const clientParts = [
+    params.client.address_street,
+    params.client.address_number ? `nº ${params.client.address_number}` : '',
+    params.client.address_complement,
+    params.client.address_neighborhood,
+    params.client.address_city && params.client.address_uf
+      ? `${params.client.address_city}/${params.client.address_uf}`
+      : params.client.address_city || params.client.address_uf,
+    params.client.address_zip ? `CEP: ${params.client.address_zip}` : '',
+  ].filter(Boolean)
+
+  const clientAddressStr =
+    clientParts.length > 0 ? clientParts.join(', ') : params.client.description || '-'
+
+  // Montagem do endereço formatado do representante
+  let repAddressStr = ''
+  if (params.client.has_representative) {
+    if (params.client.representative_same_address !== false) {
+      repAddressStr = clientAddressStr
+    } else {
+      const repParts = [
+        params.client.representative_address_street,
+        params.client.representative_address_number
+          ? `nº ${params.client.representative_address_number}`
+          : '',
+        params.client.representative_address_complement,
+        params.client.representative_address_neighborhood,
+        params.client.representative_address_city && params.client.representative_address_uf
+          ? `${params.client.representative_address_city}/${params.client.representative_address_uf}`
+          : params.client.representative_address_city || params.client.representative_address_uf,
+        params.client.representative_address_zip
+          ? `CEP: ${params.client.representative_address_zip}`
+          : '',
+      ].filter(Boolean)
+      repAddressStr = repParts.length > 0 ? repParts.join(', ') : clientAddressStr
+    }
+  }
+
+  // Formatação de CPF do representante
+  let repCpfFmt = params.client.representative_cpf || ''
+  const cleanRepCpf = repCpfFmt.replace(/\D/g, '')
+  if (cleanRepCpf.length === 11) {
+    repCpfFmt = `${cleanRepCpf.slice(0, 3)}.${cleanRepCpf.slice(3, 6)}.${cleanRepCpf.slice(6, 9)}-${cleanRepCpf.slice(9)}`
+  }
+
+  // Garantir que cliente_cpf_cnpj contenha apenas o CPF ou CNPJ formatado do cliente
+  let clientTaxIdFmt = params.client.tax_id || '-'
+  const cleanTax = clientTaxIdFmt.replace(/\D/g, '')
+  if (cleanTax.length === 11) {
+    clientTaxIdFmt = `${cleanTax.slice(0, 3)}.${cleanTax.slice(3, 6)}.${cleanTax.slice(6, 9)}-${cleanTax.slice(9)}`
+  } else if (cleanTax.length === 14) {
+    clientTaxIdFmt = `${cleanTax.slice(0, 2)}.${cleanTax.slice(2, 5)}.${cleanTax.slice(5, 8)}/${cleanTax.slice(8, 12)}-${cleanTax.slice(12)}`
+  }
+
   const valor = Number(params.contract.value) || 0
   const valorFmt = fmtCurrency(valor)
 
   const replacements: Record<string, string> = {
     '{{cliente_nome}}': params.client.name || 'Contratante',
-    '{{cliente_cpf_cnpj}}': params.client.tax_id || '-',
+    '{{cliente_cpf_cnpj}}': clientTaxIdFmt,
     '{{cliente_email}}': params.client.email || '-',
     '{{cliente_telefone}}': params.client.phone || '-',
-    '{{cliente_endereco}}': params.client.description || '-',
+    '{{cliente_endereco}}': clientAddressStr,
+    // Representante Legal
+    '{{representante_nome}}': params.client.representative_name || '',
+    '{{representante_cpf}}': repCpfFmt || '',
+    '{{representante_cargo}}': params.client.representative_position || '',
+    '{{representante_endereco}}': repAddressStr || '',
     '{{valor_mensal}}': valorFmt,
     '{{valor_extenso}}': valorFmt,
     '{{periodicidade}}': params.contract.billing_period || 'mensal',

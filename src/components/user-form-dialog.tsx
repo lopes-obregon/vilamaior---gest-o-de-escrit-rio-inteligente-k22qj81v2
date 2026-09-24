@@ -19,12 +19,24 @@ import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { GroupCombobox } from '@/components/group-combobox'
 import {
   cleanDocument,
+  formatCPF,
   formatDocument,
   validateTaxId,
   fetchCnpjBrasilApi,
 } from '@/lib/document-validator'
 import pb from '@/lib/pocketbase/client'
-import { Loader2, Search, CheckCircle, AlertTriangle, FileText } from 'lucide-react'
+import {
+  Loader2,
+  Search,
+  CheckCircle,
+  AlertTriangle,
+  FileText,
+  UserCheck,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+  Building,
+} from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 
 interface UserFormDialogProps {
@@ -60,21 +72,51 @@ export function UserFormDialog({
     is_active: true,
     classification: '',
     grupo_id: '',
+    // Endereço da empresa
+    address_street: '',
+    address_number: '',
+    address_complement: '',
+    address_neighborhood: '',
+    address_city: '',
+    address_uf: '',
+    address_zip: '',
+    // Representante Legal da empresa (opcional)
+    has_representative: false,
+    representative_name: '',
+    representative_cpf: '',
+    representative_position: '',
+    representative_same_address: true,
+    representative_address_street: '',
+    representative_address_number: '',
+    representative_address_complement: '',
+    representative_address_neighborhood: '',
+    representative_address_city: '',
+    representative_address_uf: '',
+    representative_address_zip: '',
   })
   const [autoTask, setAutoTask] = useState(true)
   const [hasGroup, setHasGroup] = useState(false)
   const [autoRevenue, setAutoRevenue] = useState(true)
   const [autoRenew, setAutoRenew] = useState(false)
+  const [representativeOpen, setRepresentativeOpen] = useState(false)
   const [searchingCnpj, setSearchingCnpj] = useState(false)
   const [docValidation, setDocValidation] = useState<{
     valid?: boolean
     message?: string
     isDuplicate?: boolean
   }>({})
+  const [repCpfValidation, setRepCpfValidation] = useState<{
+    valid?: boolean
+    message?: string
+  }>({})
 
   useEffect(() => {
     if (user) {
       const isPlaceholder = user.email && /^client_[0-9a-f-]+@placeholder\.com$/.test(user.email)
+      const hasRep =
+        user.has_representative === true ||
+        Boolean(user.representative_name || user.representative_cpf || user.representative_position)
+
       setForm({
         name: user.name || '',
         email: isPlaceholder ? '' : user.email || '',
@@ -93,9 +135,34 @@ export function UserFormDialog({
         is_active: user.is_active !== false,
         classification: user.classification || '',
         grupo_id: user.grupo_id || '',
+        // Endereço
+        address_street: user.address_street || '',
+        address_number: user.address_number || '',
+        address_complement: user.address_complement || '',
+        address_neighborhood: user.address_neighborhood || '',
+        address_city: user.address_city || '',
+        address_uf: user.address_uf || '',
+        address_zip: user.address_zip || '',
+        // Representante
+        has_representative: hasRep,
+        representative_name: user.representative_name || '',
+        representative_cpf: user.representative_cpf ? formatCPF(user.representative_cpf) : '',
+        representative_position: user.representative_position || '',
+        representative_same_address:
+          user.representative_same_address !== undefined
+            ? Boolean(user.representative_same_address)
+            : true,
+        representative_address_street: user.representative_address_street || '',
+        representative_address_number: user.representative_address_number || '',
+        representative_address_complement: user.representative_address_complement || '',
+        representative_address_neighborhood: user.representative_address_neighborhood || '',
+        representative_address_city: user.representative_address_city || '',
+        representative_address_uf: user.representative_address_uf || '',
+        representative_address_zip: user.representative_address_zip || '',
       })
       setHasGroup(!!user.grupo_id)
       setAutoRenew(!!user.auto_renew)
+      setRepresentativeOpen(hasRep)
     } else {
       setForm({
         name: '',
@@ -113,13 +180,34 @@ export function UserFormDialog({
         is_active: true,
         classification: '',
         grupo_id: '',
+        address_street: '',
+        address_number: '',
+        address_complement: '',
+        address_neighborhood: '',
+        address_city: '',
+        address_uf: '',
+        address_zip: '',
+        has_representative: false,
+        representative_name: '',
+        representative_cpf: '',
+        representative_position: '',
+        representative_same_address: true,
+        representative_address_street: '',
+        representative_address_number: '',
+        representative_address_complement: '',
+        representative_address_neighborhood: '',
+        representative_address_city: '',
+        representative_address_uf: '',
+        representative_address_zip: '',
       })
       setHasGroup(false)
       setAutoRenew(false)
+      setRepresentativeOpen(false)
     }
     setAutoTask(true)
     setAutoRevenue(true)
     setDocValidation({})
+    setRepCpfValidation({})
   }, [user, open])
 
   const handleDocumentChange = async (val: string) => {
@@ -167,6 +255,28 @@ export function UserFormDialog({
     }
   }
 
+  const handleRepresentativeCpfChange = (val: string) => {
+    const formatted = formatCPF(val)
+    setForm((prev) => ({ ...prev, representative_cpf: formatted }))
+
+    const clean = cleanDocument(val)
+    if (!clean) {
+      setRepCpfValidation({})
+      return
+    }
+
+    if (clean.length === 11) {
+      const valRes = validateTaxId(clean)
+      if (!valRes.valid) {
+        setRepCpfValidation({ valid: false, message: valRes.message || 'CPF inválido.' })
+      } else {
+        setRepCpfValidation({ valid: true })
+      }
+    } else {
+      setRepCpfValidation({})
+    }
+  }
+
   const consultarCnpj = async (cnpjToSearch?: string) => {
     const raw = cnpjToSearch || form.tax_id
     const clean = cleanDocument(raw)
@@ -193,6 +303,13 @@ export function UserFormDialog({
           fullDesc = fullDesc ? `${fullDesc}\nEndereço: ${address}` : `Endereço: ${address}`
         }
 
+        const newStreet = data.logradouro || prev.address_street
+        const newNumber = data.numero || prev.address_number
+        const newNeigh = data.bairro || prev.address_neighborhood
+        const newCity = data.municipio || prev.address_city
+        const newUf = data.uf || prev.address_uf
+        const newZip = data.cep ? data.cep.replace(/\D/g, '') : prev.address_zip
+
         return {
           ...prev,
           name: data.razao_social || data.nome_fantasia || prev.name,
@@ -200,6 +317,12 @@ export function UserFormDialog({
           email: data.email ? data.email.toLowerCase() : prev.email,
           classification: suggestedClassification || prev.classification,
           description: fullDesc,
+          address_street: newStreet,
+          address_number: newNumber,
+          address_neighborhood: newNeigh,
+          address_city: newCity,
+          address_uf: newUf,
+          address_zip: newZip,
         }
       })
     } catch (err: any) {
@@ -234,6 +357,16 @@ export function UserFormDialog({
         }
       }
 
+      // Validação do CPF do representante (se informado)
+      const cleanRepCpf = cleanDocument(form.representative_cpf)
+      if (form.has_representative && cleanRepCpf) {
+        const repVal = validateTaxId(cleanRepCpf)
+        if (!repVal.valid || repVal.type !== 'CPF') {
+          toast.error(repVal.message || 'CPF do representante inválido.')
+          return
+        }
+      }
+
       const data: Record<string, unknown> = {
         name: form.name,
         phone: form.phone,
@@ -249,6 +382,50 @@ export function UserFormDialog({
         is_active: form.is_active,
         classification: form.classification || '',
         grupo_id: hasGroup ? form.grupo_id : '',
+        // Endereço da empresa
+        address_street: form.address_street || '',
+        address_number: form.address_number || '',
+        address_complement: form.address_complement || '',
+        address_neighborhood: form.address_neighborhood || '',
+        address_city: form.address_city || '',
+        address_uf: form.address_uf || '',
+        address_zip: form.address_zip || '',
+        // Representante
+        has_representative: form.has_representative,
+        representative_name: form.has_representative ? form.representative_name : '',
+        representative_cpf: form.has_representative ? cleanRepCpf : '',
+        representative_position: form.has_representative ? form.representative_position : '',
+        representative_same_address: form.has_representative
+          ? form.representative_same_address
+          : true,
+        representative_address_street:
+          form.has_representative && !form.representative_same_address
+            ? form.representative_address_street
+            : '',
+        representative_address_number:
+          form.has_representative && !form.representative_same_address
+            ? form.representative_address_number
+            : '',
+        representative_address_complement:
+          form.has_representative && !form.representative_same_address
+            ? form.representative_address_complement
+            : '',
+        representative_address_neighborhood:
+          form.has_representative && !form.representative_same_address
+            ? form.representative_address_neighborhood
+            : '',
+        representative_address_city:
+          form.has_representative && !form.representative_same_address
+            ? form.representative_address_city
+            : '',
+        representative_address_uf:
+          form.has_representative && !form.representative_same_address
+            ? form.representative_address_uf
+            : '',
+        representative_address_zip:
+          form.has_representative && !form.representative_same_address
+            ? form.representative_address_zip
+            : '',
       }
       if (isEdit) {
         if (form.email) {
@@ -540,6 +717,355 @@ export function UserFormDialog({
                   </SelectContent>
                 </Select>
               </div>
+
+              {/* SEÇÃO ENDEREÇO DA EMPRESA / CLIENTE */}
+              <div className="rounded-lg border border-slate-200 p-3.5 bg-slate-50/70 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Building className="w-4 h-4 text-blue-800" />
+                  <span className="text-xs font-bold text-slate-800">
+                    Endereço da Empresa / Sede do Cliente
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="col-span-2">
+                    <Label className="text-[11px] text-slate-600">Logradouro (Rua / Av.)</Label>
+                    <Input
+                      value={form.address_street}
+                      placeholder="Ex: Av. Afonso Pena"
+                      className="text-xs bg-white h-8"
+                      onChange={(e) => setForm({ ...form, address_street: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-slate-600">Número</Label>
+                    <Input
+                      value={form.address_number}
+                      placeholder="Ex: 1200"
+                      className="text-xs bg-white h-8"
+                      onChange={(e) => setForm({ ...form, address_number: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <Label className="text-[11px] text-slate-600">Complemento / Sala</Label>
+                    <Input
+                      value={form.address_complement}
+                      placeholder="Ex: Sala 402, Bloco B"
+                      className="text-xs bg-white h-8"
+                      onChange={(e) => setForm({ ...form, address_complement: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-slate-600">Bairro</Label>
+                    <Input
+                      value={form.address_neighborhood}
+                      placeholder="Ex: Centro"
+                      className="text-xs bg-white h-8"
+                      onChange={(e) => setForm({ ...form, address_neighborhood: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <Label className="text-[11px] text-slate-600">Cidade</Label>
+                    <Input
+                      value={form.address_city}
+                      placeholder="Ex: Campo Grande"
+                      className="text-xs bg-white h-8"
+                      onChange={(e) => setForm({ ...form, address_city: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-slate-600">UF (Estado)</Label>
+                    <Input
+                      value={form.address_uf}
+                      placeholder="MS"
+                      maxLength={2}
+                      className="text-xs bg-white h-8 uppercase"
+                      onChange={(e) =>
+                        setForm({ ...form, address_uf: e.target.value.toUpperCase() })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-slate-600">CEP</Label>
+                    <Input
+                      value={form.address_zip}
+                      placeholder="79000-000"
+                      className="text-xs bg-white h-8"
+                      onChange={(e) => setForm({ ...form, address_zip: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SEÇÃO REPRESENTANTE DA EMPRESA (OPCIONAL) */}
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="has-representative"
+                      checked={form.has_representative}
+                      onCheckedChange={(v) => {
+                        const checked = v === true
+                        setForm((prev) => ({
+                          ...prev,
+                          has_representative: checked,
+                        }))
+                        if (checked) setRepresentativeOpen(true)
+                      }}
+                    />
+                    <Label
+                      htmlFor="has-representative"
+                      className="text-xs font-bold text-indigo-950 cursor-pointer flex items-center gap-1.5"
+                    >
+                      <UserCheck className="w-4 h-4 text-indigo-600" />
+                      Possui Representante Legal da Empresa (Opcional)
+                    </Label>
+                  </div>
+                  {form.has_representative && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setRepresentativeOpen((prev) => !prev)}
+                      className="h-6 px-1.5 text-xs text-indigo-700 hover:text-indigo-900"
+                    >
+                      {representativeOpen ? (
+                        <>
+                          <ChevronUp className="w-3.5 h-3.5 mr-1" /> Ocultar
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-3.5 h-3.5 mr-1" /> Expandir
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-indigo-900/80 leading-relaxed">
+                  Informe caso os contratos e procurações devam constar a qualificação de um sócio,
+                  administrador ou procurador legal da empresa.
+                </p>
+
+                {form.has_representative && representativeOpen && (
+                  <div className="pt-2 border-t border-indigo-200/70 space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="md:col-span-2 space-y-1">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          Nome Completo do Representante
+                        </Label>
+                        <Input
+                          value={form.representative_name}
+                          placeholder="Ex: João da Silva Souza"
+                          className="text-xs bg-white"
+                          onChange={(e) =>
+                            setForm({ ...form, representative_name: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          Cargo / Qualificação
+                        </Label>
+                        <Input
+                          value={form.representative_position}
+                          placeholder="Ex: Sócio-Administrador, Procurador"
+                          className="text-xs bg-white"
+                          onChange={(e) =>
+                            setForm({ ...form, representative_position: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs font-semibold text-slate-700">
+                          CPF do Representante
+                        </Label>
+                        <div className="relative">
+                          <Input
+                            value={form.representative_cpf}
+                            placeholder="000.000.000-00"
+                            maxLength={14}
+                            className={`text-xs bg-white ${
+                              repCpfValidation.valid === false
+                                ? 'border-red-500 focus-visible:ring-red-500'
+                                : repCpfValidation.valid === true
+                                  ? 'border-emerald-500 focus-visible:ring-emerald-500'
+                                  : ''
+                            }`}
+                            onChange={(e) => handleRepresentativeCpfChange(e.target.value)}
+                          />
+                          {repCpfValidation.valid === true && (
+                            <CheckCircle className="w-3.5 h-3.5 text-emerald-600 absolute right-2.5 top-1/2 -translate-y-1/2" />
+                          )}
+                          {repCpfValidation.valid === false && (
+                            <AlertTriangle className="w-3.5 h-3.5 text-red-500 absolute right-2.5 top-1/2 -translate-y-1/2" />
+                          )}
+                        </div>
+                        {repCpfValidation.message && (
+                          <p className="text-[10px] text-red-600 font-medium mt-0.5">
+                            {repCpfValidation.message}
+                          </p>
+                        )}
+                        <p className="text-[10px] text-slate-500">
+                          Apenas o CPF pessoal do representante (não misturar com o CNPJ da
+                          empresa).
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col justify-center space-y-1 p-2.5 rounded-md bg-white border border-indigo-100">
+                        <div className="flex items-center space-x-2">
+                          <Checkbox
+                            id="rep-same-address"
+                            checked={form.representative_same_address}
+                            onCheckedChange={(v) => {
+                              const isSame = v === true
+                              setForm((prev) => ({
+                                ...prev,
+                                representative_same_address: isSame,
+                              }))
+                            }}
+                          />
+                          <Label
+                            htmlFor="rep-same-address"
+                            className="text-xs text-slate-800 cursor-pointer font-medium"
+                          >
+                            Mesmo endereço da empresa
+                          </Label>
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          {form.representative_same_address
+                            ? 'O endereço residencial do representante será considerado o mesmo endereço comercial da empresa.'
+                            : 'Informe o endereço próprio residencial do representante abaixo.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Endereço próprio do representante (quando não for o mesmo da empresa) */}
+                    {!form.representative_same_address && (
+                      <div className="rounded-md border border-indigo-200/80 p-3 bg-white space-y-2.5">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                          <MapPin className="w-3.5 h-3.5 text-indigo-600" />
+                          Endereço Próprio do Representante
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="col-span-2">
+                            <Label className="text-[10px] text-slate-500">Logradouro</Label>
+                            <Input
+                              value={form.representative_address_street}
+                              placeholder="Rua / Avenida"
+                              className="text-xs h-7"
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  representative_address_street: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-[10px] text-slate-500">Número</Label>
+                            <Input
+                              value={form.representative_address_number}
+                              placeholder="Nº"
+                              className="text-xs h-7"
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  representative_address_number: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label className="text-[10px] text-slate-500">Complemento</Label>
+                            <Input
+                              value={form.representative_address_complement}
+                              placeholder="Apto, Casa"
+                              className="text-xs h-7"
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  representative_address_complement: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-[10px] text-slate-500">Bairro</Label>
+                            <Input
+                              value={form.representative_address_neighborhood}
+                              placeholder="Bairro"
+                              className="text-xs h-7"
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  representative_address_neighborhood: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <Label className="text-[10px] text-slate-500">Cidade</Label>
+                            <Input
+                              value={form.representative_address_city}
+                              placeholder="Cidade"
+                              className="text-xs h-7"
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  representative_address_city: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-[10px] text-slate-500">UF</Label>
+                            <Input
+                              value={form.representative_address_uf}
+                              placeholder="UF"
+                              maxLength={2}
+                              className="text-xs h-7 uppercase"
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  representative_address_uf: e.target.value.toUpperCase(),
+                                })
+                              }
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-[10px] text-slate-500">CEP</Label>
+                            <Input
+                              value={form.representative_address_zip}
+                              placeholder="00000-000"
+                              className="text-xs h-7"
+                              onChange={(e) =>
+                                setForm({
+                                  ...form,
+                                  representative_address_zip: e.target.value,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div className="space-y-2 rounded-lg border border-slate-200 p-3 bg-slate-50">
                 <div className="flex items-center space-x-2">
                   <Checkbox
