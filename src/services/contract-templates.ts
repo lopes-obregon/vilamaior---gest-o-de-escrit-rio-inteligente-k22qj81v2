@@ -179,6 +179,11 @@ export const CONTRACT_TEMPLATE_VARIABLES = [
     description: 'Endereço próprio ou da empresa',
   },
   {
+    key: '{{representante_endereco_completo}}',
+    label: 'Endereço Completo do Representante',
+    description: 'Endereço estruturado e legível do representante',
+  },
+  {
     key: '{{valor_mensal}}',
     label: 'Valor do Contrato (Formatado)',
     description: 'Ex: R$ 1.500,00',
@@ -354,17 +359,25 @@ export function renderContractTemplate(
   const valor = Number(params.contract.value) || 0
   const valorFmt = fmtCurrency(valor)
 
+  const hasRep = Boolean(
+    params.client.has_representative ||
+    params.client.representative_name ||
+    params.client.representative_cpf ||
+    params.client.representative_position,
+  )
+
   const replacements: Record<string, string> = {
     '{{cliente_nome}}': params.client.name || 'Contratante',
     '{{cliente_cpf_cnpj}}': clientTaxIdFmt,
     '{{cliente_email}}': params.client.email || '-',
     '{{cliente_telefone}}': params.client.phone || '-',
     '{{cliente_endereco}}': clientAddressStr,
-    // Representante Legal
-    '{{representante_nome}}': params.client.representative_name || '',
-    '{{representante_cpf}}': repCpfFmt || '',
-    '{{representante_cargo}}': params.client.representative_position || '',
-    '{{representante_endereco}}': repAddressStr || '',
+    // Representante Legal (se não houver representante, resolve para vazio de forma limpa)
+    '{{representante_nome}}': hasRep ? params.client.representative_name || '' : '',
+    '{{representante_cpf}}': hasRep ? repCpfFmt || '' : '',
+    '{{representante_cargo}}': hasRep ? params.client.representative_position || '' : '',
+    '{{representante_endereco}}': hasRep ? repAddressStr || '' : '',
+    '{{representante_endereco_completo}}': hasRep ? repAddressStr || '' : '',
     '{{valor_mensal}}': valorFmt,
     '{{valor_extenso}}': valorFmt,
     '{{periodicidade}}': params.contract.billing_period || 'mensal',

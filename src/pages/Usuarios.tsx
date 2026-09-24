@@ -130,7 +130,9 @@ export default function Usuarios() {
     return (
       (u.name || '').toLowerCase().includes(term) ||
       (u.phone || '').toLowerCase().includes(term) ||
-      (u.tax_id || '').toLowerCase().includes(term)
+      (u.tax_id || '').toLowerCase().includes(term) ||
+      (u.representative_name || '').toLowerCase().includes(term) ||
+      (u.representative_cpf || '').toLowerCase().includes(term)
     )
   })
 
@@ -174,6 +176,17 @@ export default function Usuarios() {
     { header: 'Periodicidade', format: (u) => u.billing_period || 'mensal' },
     { header: 'Classificação Tributária', format: (u) => u.classification || '-' },
     { header: 'Grupo Econômico', format: (u) => u.expand?.grupo_id?.name || '-' },
+    {
+      header: 'Representante Legal',
+      format: (u) =>
+        u.representative_name
+          ? `${u.representative_name}${u.representative_position ? ` (${u.representative_position})` : ''}`
+          : '-',
+    },
+    {
+      header: 'CPF do Representante',
+      format: (u) => u.representative_cpf || '-',
+    },
   ]
 
   const handleExportCsv = () => {

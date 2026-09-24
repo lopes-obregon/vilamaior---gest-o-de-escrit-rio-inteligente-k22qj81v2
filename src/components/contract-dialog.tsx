@@ -248,7 +248,12 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         office: officeSettings || DEFAULT_OFFICE_SETTINGS,
         customVariables: {
           ...initialCustom,
-          ...(currentRepForm.address ? { representante_endereco: currentRepForm.address } : {}),
+          ...(currentRepForm.address
+            ? {
+                representante_endereco: currentRepForm.address,
+                representante_endereco_completo: currentRepForm.address,
+              }
+            : {}),
         },
       })
       setRenderedMinuta(rendered)
@@ -289,7 +294,12 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
           office: officeSettings || DEFAULT_OFFICE_SETTINGS,
           customVariables: {
             ...customVariableValues,
-            ...(repForm.address ? { representante_endereco: repForm.address } : {}),
+            ...(repForm.address
+              ? {
+                  representante_endereco: repForm.address,
+                  representante_endereco_completo: repForm.address,
+                }
+              : {}),
           },
         })
         setRenderedMinuta(rendered)
@@ -325,7 +335,12 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       office: officeSettings || DEFAULT_OFFICE_SETTINGS,
       customVariables: {
         ...customVars,
-        ...(currentRep.address ? { representante_endereco: currentRep.address } : {}),
+        ...(currentRep.address
+          ? {
+              representante_endereco: currentRep.address,
+              representante_endereco_completo: currentRep.address,
+            }
+          : {}),
       },
     })
     setRenderedMinuta(rendered)
@@ -889,7 +904,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                 <Label className="text-[11px] font-semibold text-slate-700">
                   Endereço do Representante{' '}
                   <span className="font-mono text-[9px] text-indigo-800 font-normal">
-                    {'{{representante_endereco}}'}
+                    {'{{representante_endereco}}'} / {'{{representante_endereco_completo}}'}
                   </span>
                 </Label>
                 <Input

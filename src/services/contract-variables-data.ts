@@ -81,8 +81,16 @@ export const SYSTEM_CONTRACT_VARIABLES: ContractVariableItem[] = [
   {
     id: 'sys_representante_endereco',
     name: 'representante_endereco',
-    label: 'Endereço do Representante',
+    label: 'Endereço do Representante (Opcional)',
     description: 'Endereço residencial do representante (próprio ou mesmo da empresa)',
+    is_system: true,
+    category: 'Representante',
+  },
+  {
+    id: 'sys_representante_endereco_completo',
+    name: 'representante_endereco_completo',
+    label: 'Endereço Completo do Representante (Opcional)',
+    description: 'Endereço completo estruturado do representante legal',
     is_system: true,
     category: 'Representante',
   },
