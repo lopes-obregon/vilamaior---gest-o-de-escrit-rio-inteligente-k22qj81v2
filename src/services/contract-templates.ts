@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
+import { valorPorExtenso } from '@/lib/extenso'
 
 export interface ContractTemplateItem {
   id: string
@@ -224,6 +225,11 @@ export const CONTRACT_TEMPLATE_VARIABLES = [
     description: 'Documento da contratada',
   },
   {
+    key: '{{escritorio_endereco}}',
+    label: 'Endereço da Sede do Escritório',
+    description: 'Endereço completo configurado para a sede do escritório contábil',
+  },
+  {
     key: '{{escritorio_cidade_uf}}',
     label: 'Cidade/UF do Escritório',
     description: 'Localidade do escritório',
@@ -277,6 +283,7 @@ export function renderContractTemplate(
     office?: {
       office_name?: string
       tax_id?: string
+      address?: string
       city_state?: string
       representative_name?: string
       representative_role?: string
@@ -306,7 +313,8 @@ export function renderContractTemplate(
     }
   }
 
-  // Montagem do endereço formatado do cliente
+  // Montagem do endereço formatado do cliente — usa APENAS campos de endereço estruturados
+  // NUNCA usa params.client.description como fallback para evitar que a atividade da empresa vire endereço.
   const clientParts = [
     params.client.address_street,
     params.client.address_number ? `nº ${params.client.address_number}` : '',
@@ -316,10 +324,12 @@ export function renderContractTemplate(
       ? `${params.client.address_city}/${params.client.address_uf}`
       : params.client.address_city || params.client.address_uf,
     params.client.address_zip ? `CEP: ${params.client.address_zip}` : '',
-  ].filter(Boolean)
+  ]
+    .map((p) => (typeof p === 'string' ? p.trim() : ''))
+    .filter(Boolean)
 
-  const clientAddressStr =
-    clientParts.length > 0 ? clientParts.join(', ') : params.client.description || '-'
+  const hasClientAddress = clientParts.length > 0
+  const clientAddressStr = hasClientAddress ? clientParts.join(', ') : ''
 
   // Montagem do endereço formatado do representante
   let repAddressStr = ''
@@ -340,7 +350,9 @@ export function renderContractTemplate(
         params.client.representative_address_zip
           ? `CEP: ${params.client.representative_address_zip}`
           : '',
-      ].filter(Boolean)
+      ]
+        .map((p) => (typeof p === 'string' ? p.trim() : ''))
+        .filter(Boolean)
       repAddressStr = repParts.length > 0 ? repParts.join(', ') : clientAddressStr
     }
   }
@@ -364,6 +376,7 @@ export function renderContractTemplate(
   const valor = Number(params.contract.value) || 0
   const valorFmt = fmtCurrency(valor)
   const valorNumericoFmt = fmtNumberBR(valor)
+  const valorExtensoStr = valorPorExtenso(valor)
 
   const repNome = (params.client.representative_name || '').trim()
   const repCargo = (params.client.representative_position || '').trim()
@@ -387,32 +400,86 @@ export function renderContractTemplate(
     escritorioRespStr = officeNameResp || officeRoleResp || 'Contador Responsável'
   }
 
+  // Montagem do endereço do escritório (legível, com vírgula e espaço entre logradouro e cidade/UF)
+  const officeAddressRaw = (params.office?.address || '').trim()
+  const officeCityStateRaw = (params.office?.city_state || '').trim()
+  let escritorioEnderecoStr = ''
+  if (officeAddressRaw && officeCityStateRaw) {
+    // Se o próprio endereço já incluir a cidade/UF no final, não duplica
+    if (officeAddressRaw.toLowerCase().includes(officeCityStateRaw.toLowerCase())) {
+      escritorioEnderecoStr = officeAddressRaw
+    } else {
+      const sep = officeAddressRaw.endsWith(',') ? ' ' : ', '
+      escritorioEnderecoStr = `${officeAddressRaw}${sep}${officeCityStateRaw}`
+    }
+  } else {
+    escritorioEnderecoStr = officeAddressRaw || officeCityStateRaw || ''
+  }
+
   let result = templateContent
 
-  // 1. Substituição prévia para blocos condicionais de representação:
-  // Se o modelo contiver frases clássicas que ficam com espaços e vírgulas órfãos quando não há representante
-  if (!hasRep) {
-    // Casos em que o texto tem: "neste ato representada pelo titular , brasileiro, portador do CPF n.°,"
-    // ou "neste ato representada por seu Representante Legal: **{{representante_nome}}**, portador(a) do CPF nº {{representante_cpf}}..."
+  // 1. Tratamento quando NÃO há endereço do cliente para não gerar "com sede na, " órfão
+  if (!hasClientAddress) {
+    // Casos em templates: "com sede na,{{cliente_endereco}}," ou "com sede na, {{cliente_endereco}},"
+    result = result.replace(/(?:,|;)?\s*com sede na,?\s*\{\{cliente_endereco\}\}\s*,?/gi, ',')
+    result = result.replace(/(?:,|;)?\s*sediado\(?a?\)? em\s*\{\{cliente_endereco\}\}\s*,?/gi, ',')
+    result = result.replace(/(?:,|;)?\s*com sede em\s*\{\{cliente_endereco\}\}\s*,?/gi, ',')
     result = result.replace(
-      /neste ato representada pelo titular\s*,\s*brasileiro\s*,\s*portador do CPF n\.?[º°]?\s*,?/gi,
-      'pelo seu titular',
-    )
-    result = result.replace(
-      /neste ato representada por seu Representante Legal:\s*\*\*\{\{representante_nome\}\}\*\*\s*,\s*portador\(a\) do CPF nº\s*\{\{representante_cpf\}\}\s*,\s*ocupante do cargo de\s*\{\{representante_cargo\}\}\s*,\s*domiciliado\(a\) em\s*\{\{representante_endereco\}\}\s*,?/gi,
-      'por seu representante legal',
-    )
-    result = result.replace(
-      /representado por\s*\{\{representante_nome\}\}\s*\(CPF nº\s*\{\{representante_cpf\}\}\s*,\s*cargo\s*\{\{representante_cargo\}\}\)\s*,?/gi,
-      '',
+      /(?:,|;)?\s*estabelecido\(?a?\)? em\s*\{\{cliente_endereco\}\}\s*,?/gi,
+      ',',
     )
   }
 
-  // 2. Proteção contra duplicação de "R$ {{valor_mensal}}"
-  // Se o modelo já tiver "R$ {{valor_mensal}}" ou "R$ {{valor}}", substitui por "R$ 250,00" sem duplicar
+  // 2. Substituição prévia para blocos condicionais de representação:
+  // Se não houver representante declarado, limpa variações de gênero/cargo e vírgulas órfãs
+  if (!hasRep) {
+    // Regex expandida para cobrir "pelo titular / pelo seu titular", variações de gênero (brasileiro(a), empresário(a), solteiro(a), etc)
+    // e trecho do portador do CPF com vírgula órfã no final
+    result = result.replace(
+      /neste ato representada? pelo titular\s*,\s*(?:brasileir[oa]\(?a?\)?\s*,\s*)?(?:empresári[oa]\(?a?\)?\s*,\s*)?(?:solteir[oa]\(?a?\)?\s*,\s*)?(?:casad[oa]\(?a?\)?\s*,\s*)?portador\(?a?\)? do CPF n\.?[º°]?\s*,?/gi,
+      'pelo seu titular',
+    )
+    result = result.replace(/neste ato representada? pelo titular\s*,\s*,?/gi, 'pelo seu titular')
+    result = result.replace(/neste ato representada? pelo titular\s*,/gi, 'pelo seu titular')
+    result = result.replace(
+      /neste ato representada? por seu Representante Legal:\s*\*\*\{\{representante_nome\}\}\*\*\s*,\s*portador\(a\)? do CPF nº\s*\{\{representante_cpf\}\}\s*,\s*ocupante do cargo de\s*\{\{representante_cargo\}\}\s*,\s*domiciliado\(a\)? em\s*\{\{representante_endereco\}\}\s*,?/gi,
+      'por seu representante legal',
+    )
+    result = result.replace(
+      /representad[oa] por\s*\{\{representante_nome\}\}\s*\(CPF nº\s*\{\{representante_cpf\}\}\s*,\s*cargo\s*\{\{representante_cargo\}\}\)\s*,?/gi,
+      '',
+    )
+    result = result.replace(
+      /representad[oa] por seu titular\s*,\s*,?/gi,
+      'representada por seu titular, ',
+    )
+  }
+
+  // 3. Proteção contra duplicação de "R$ {{valor_mensal}}"
+  // Se o modelo já tiver "R$ {{valor_mensal}}", substitui por "R$ 250,00" sem duplicar
   result = result.replace(/R\$\s*\{\{valor_mensal\}\}/g, `R$ ${valorNumericoFmt}`)
-  result = result.replace(/R\$\s*\{\{valor_extenso\}\}/g, `R$ ${valorNumericoFmt}`)
   result = result.replace(/R\$\s*R\$\s*/g, 'R$ ')
+
+  // 4. Preenchimento do titular em clientes MEI/PF sem representante:
+  // Se cliente for MEI ou PF e tiver tax_id/nome mas !hasRep, podemos resolver representante_nome/cpf
+  // apenas se a minuta insistir na tag direta sem o bloco condicional ter capturado.
+  const isPFOrMEI =
+    cleanTax.length === 11 ||
+    Boolean(
+      (params.client as any).classification === 'MEI' ||
+      (params.client.name && params.client.name.toUpperCase().includes('MEI')),
+    )
+
+  const fallbackTitularNome = hasRep
+    ? repNome
+    : isPFOrMEI && params.client.name
+      ? params.client.name
+      : ''
+  const fallbackTitularCpf = hasRep
+    ? repCpfFmt
+    : isPFOrMEI && cleanTax.length === 11
+      ? clientTaxIdFmt
+      : ''
 
   const replacements: Record<string, string> = {
     '{{cliente_nome}}': params.client.name || 'Contratante',
@@ -420,20 +487,21 @@ export function renderContractTemplate(
     '{{cliente_email}}': params.client.email || '-',
     '{{cliente_telefone}}': params.client.phone || '-',
     '{{cliente_endereco}}': clientAddressStr,
-    // Representante Legal (se não houver representante, resolve para vazio de forma limpa)
-    '{{representante_nome}}': hasRep ? repNome : '',
-    '{{representante_cpf}}': hasRep ? repCpfFmt : '',
-    '{{representante_cargo}}': hasRep ? repCargo : '',
+    // Representante Legal (se não houver representante, resolve de forma limpa sem pontuação órfã)
+    '{{representante_nome}}': fallbackTitularNome,
+    '{{representante_cpf}}': fallbackTitularCpf,
+    '{{representante_cargo}}': hasRep ? repCargo : isPFOrMEI ? 'Titular' : '',
     '{{representante_endereco}}': hasRep ? repAddressStr : '',
     '{{representante_endereco_completo}}': hasRep ? repAddressStr : '',
     '{{valor_mensal}}': valorFmt,
-    '{{valor_extenso}}': valorFmt,
+    '{{valor_extenso}}': valorExtensoStr,
     '{{periodicidade}}': params.contract.billing_period || 'mensal',
     '{{dia_vencimento}}': String(params.client.contract_billing_day || '10'),
     '{{data_inicio}}': fmtDate(params.contract.start_date),
     '{{data_fim}}': params.contract.end_date ? fmtDate(params.contract.end_date) : 'Indeterminado',
     '{{escritorio_nome}}': params.office?.office_name || 'Vilamaior Contabilidade',
     '{{escritorio_cnpj}}': params.office?.tax_id || '',
+    '{{escritorio_endereco}}': escritorioEnderecoStr,
     '{{escritorio_cidade_uf}}': params.office?.city_state || 'Campo Grande - MS',
     '{{escritorio_responsavel}}': escritorioRespStr,
   }
@@ -446,7 +514,7 @@ export function renderContractTemplate(
   const customMap: Record<string, string> = {}
   if (Array.isArray(params.office?.contract_variables)) {
     for (const cv of params.office.contract_variables) {
-      if (cv.name) {
+      if (cv && cv.name) {
         customMap[cv.name] = cv.default_value || ''
       }
     }
@@ -454,7 +522,7 @@ export function renderContractTemplate(
 
   if (params.customVariables) {
     for (const [k, v] of Object.entries(params.customVariables)) {
-      if (k) customMap[k] = v
+      if (k) customMap[k] = v ?? ''
     }
   }
 
@@ -470,9 +538,18 @@ export function renderContractTemplate(
     /Contador Responsável\s*\(Contador Responsável\)/gi,
     'Contador Responsável',
   )
-  result = result.replace(/,\s*,/g, ', ')
+
+  // Limpeza de junções com sede / escritório tipo "com sede na," ou "com escritório na," sem endereço
+  result = result.replace(/com sede na\s*,\s*,/gi, '')
+  result = result.replace(/com sede na\s*,\s*/gi, '')
+  result = result.replace(/com escritório na\s*,\s*/gi, '')
+  result = result.replace(/sediad[oa] em\s*,\s*/gi, '')
+
+  // Limpeza de espaços antes de pontuação e vírgulas duplicadas/órfãs
+  result = result.replace(/,\s*,+/g, ', ')
   result = result.replace(/\s+,/g, ',')
   result = result.replace(/,\s*\./g, '.')
+  result = result.replace(/([A-Za-zÀ-ÿ0-9])\s{2,}([A-Za-zÀ-ÿ0-9])/g, '$1 $2')
 
   return result
 }

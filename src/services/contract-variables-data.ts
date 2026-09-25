@@ -113,6 +113,14 @@ export const SYSTEM_CONTRACT_VARIABLES: ContractVariableItem[] = [
     category: 'Escritório',
   },
   {
+    id: 'sys_escritorio_endereco',
+    name: 'escritorio_endereco',
+    label: 'Endereço da Sede do Escritório',
+    description: 'Endereço completo configurado para a sede do escritório contábil',
+    is_system: true,
+    category: 'Escritório',
+  },
+  {
     id: 'sys_escritorio_responsavel',
     name: 'escritorio_responsavel',
     label: 'Contador / Responsável Técnico',

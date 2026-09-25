@@ -243,6 +243,15 @@ export default function ContratoDetalhes() {
 
         // Se o texto tiver tags de variáveis, resolve-as com os dados do cliente carregado
         if (baseTemplateText.includes('{{') && activeClient) {
+          const customVars: Record<string, string> = {}
+          if (Array.isArray(officeData?.contract_variables)) {
+            for (const cv of officeData.contract_variables) {
+              if (cv && cv.name) {
+                customVars[cv.name] = cv.default_value || ''
+              }
+            }
+          }
+
           const resolved = renderContractTemplate(baseTemplateText, {
             client: activeClient,
             contract: {
@@ -252,6 +261,7 @@ export default function ContratoDetalhes() {
               end_date: contractData.end_date,
             },
             office: officeData || DEFAULT_OFFICE_SETTINGS,
+            customVariables: customVars,
           })
           setTemplateContent(resolved)
         } else {
@@ -262,6 +272,15 @@ export default function ContratoDetalhes() {
         const defaultMaster = masterTemplates[0]
         if (defaultMaster?.extracted_content && activeClient) {
           setRawTemplateBase(defaultMaster.extracted_content)
+          const customVars: Record<string, string> = {}
+          if (Array.isArray(officeData?.contract_variables)) {
+            for (const cv of officeData.contract_variables) {
+              if (cv && cv.name) {
+                customVars[cv.name] = cv.default_value || ''
+              }
+            }
+          }
+
           const resolved = renderContractTemplate(defaultMaster.extracted_content, {
             client: activeClient,
             contract: {
@@ -271,6 +290,7 @@ export default function ContratoDetalhes() {
               end_date: contractData.end_date,
             },
             office: officeData || DEFAULT_OFFICE_SETTINGS,
+            customVariables: customVars,
           })
           setTemplateContent(resolved)
         } else {
@@ -363,6 +383,15 @@ export default function ContratoDetalhes() {
           return
         }
 
+        const customVars: Record<string, string> = {}
+        if (Array.isArray(officeSettings?.contract_variables)) {
+          for (const cv of officeSettings.contract_variables) {
+            if (cv && cv.name) {
+              customVars[cv.name] = cv.default_value || ''
+            }
+          }
+        }
+
         const resolved = renderContractTemplate(base, {
           client: targetClient,
           contract: {
@@ -372,6 +401,7 @@ export default function ContratoDetalhes() {
             end_date: endDate,
           },
           office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+          customVariables: customVars,
         })
 
         setTemplateContent(resolved)
@@ -730,6 +760,15 @@ export default function ContratoDetalhes() {
         const currentClient = clients.find((c) => c.id === clientId) || contract?.expand?.client_id
         let finalContent = res.extracted_content
         if (currentClient && res.extracted_content.includes('{{')) {
+          const customVars: Record<string, string> = {}
+          if (Array.isArray(officeSettings?.contract_variables)) {
+            for (const cv of officeSettings.contract_variables) {
+              if (cv && cv.name) {
+                customVars[cv.name] = cv.default_value || ''
+              }
+            }
+          }
+
           finalContent = renderContractTemplate(res.extracted_content, {
             client: currentClient,
             contract: {
@@ -739,6 +778,7 @@ export default function ContratoDetalhes() {
               end_date: endDate,
             },
             office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+            customVariables: customVars,
           })
         }
 
