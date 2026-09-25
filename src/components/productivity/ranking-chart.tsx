@@ -32,8 +32,10 @@ export function RankingChart({
         </CardTitle>
         <CardDescription>
           Média da equipe:{' '}
-          <span className="font-semibold text-red-600">{teamAverage.toFixed(1)} pontos</span> —
-          linha tracejada indica a média
+          <span className="font-semibold text-red-600">
+            {Number(teamAverage || 0).toFixed(1)} pontos
+          </span>{' '}
+          — linha tracejada indica a média
         </CardDescription>
       </CardHeader>
       <CardContent>

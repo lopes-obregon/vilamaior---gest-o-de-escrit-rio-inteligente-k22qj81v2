@@ -265,7 +265,7 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
                     stroke="#94a3b8"
                     fontSize={11}
                     tickLine={false}
-                    tickFormatter={(val) => `R$${(val / 1000).toFixed(0)}k`}
+                    tickFormatter={(val) => `R$${(Number(val || 0) / 1000).toFixed(0)}k`}
                   />
                   <Tooltip
                     formatter={(val: any) => formatBRL(Number(val) || 0)}

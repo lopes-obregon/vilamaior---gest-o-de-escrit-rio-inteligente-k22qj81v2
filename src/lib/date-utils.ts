@@ -33,11 +33,23 @@ export function toYearMonth(dateStr?: string | null): string {
 }
 
 /** Format a YYYY-MM-DD as dd/MM/yyyy — NEVER uses the local timezone offset. */
-export function formatBRDate(dateStr?: string | null): string {
-  const iso = toISODate(dateStr)
+export function formatBRDate(dateStr?: string | Date | null): string {
+  if (!dateStr) return '-'
+  let str = ''
+  if (typeof dateStr === 'string') {
+    str = dateStr
+  } else if (dateStr instanceof Date) {
+    if (isNaN(dateStr.getTime())) return '-'
+    str = dateStr.toISOString()
+  } else {
+    return '-'
+  }
+  const iso = toISODate(str)
   if (!iso) return '-'
-  const [year, month, day] = iso.split('-')
-  if (!year || !month || !day) return iso
+  const parts = iso.split('-')
+  if (parts.length < 3) return '-'
+  const [year, month, day] = parts
+  if (!year || !month || !day || isNaN(Number(year))) return '-'
   return `${day}/${month}/${year}`
 }
 

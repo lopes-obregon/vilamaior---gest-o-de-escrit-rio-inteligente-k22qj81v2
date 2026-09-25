@@ -83,8 +83,18 @@ import {
   renderContractTemplate,
   type ContractTemplateItem,
 } from '@/services/contract-templates'
-import { updateOpenInvoicesAmountForContract } from '@/services/invoices'
+import {
+  updateOpenInvoicesAmountForContract,
+  getInvoices,
+  getInvoicesByContract,
+  linkInvoiceToContract,
+  createInvoice,
+  parseItems,
+  type Invoice,
+} from '@/services/invoices'
 import { getUsers } from '@/services/users'
+import { formatBRDate } from '@/lib/date-utils'
+import { Unlink, Link2, CheckCheck, ExternalLink, Receipt } from 'lucide-react'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
@@ -161,6 +171,20 @@ export default function ContratoDetalhes() {
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null)
   const [editingPriceVal, setEditingPriceVal] = useState<number>(0)
 
+  // Invoices linked to this contract & linking management
+  const [linkedInvoices, setLinkedInvoices] = useState<Invoice[]>([])
+  const [allInvoices, setAllInvoices] = useState<Invoice[]>([])
+  const [isLinkingModalOpen, setIsLinkingModalOpen] = useState(false)
+  const [isAutoSuggestModalOpen, setIsAutoSuggestModalOpen] = useState(false)
+  const [isCreateInvoiceModalOpen, setIsCreateInvoiceModalOpen] = useState(false)
+  const [selectedInvoiceToLink, setSelectedInvoiceToLink] = useState<string>('')
+  const [linkingLoading, setLinkingLoading] = useState(false)
+  const [newInvDueDate, setNewInvDueDate] = useState(
+    new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  )
+  const [newInvAmount, setNewInvAmount] = useState<number>(0)
+  const [newInvDesc, setNewInvDesc] = useState('Honorários Contratuais')
+
   // Print & Document modal state
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false)
   const [isOfficeModalOpen, setIsOfficeModalOpen] = useState(false)
@@ -177,6 +201,8 @@ export default function ContratoDetalhes() {
         cTemplatesList,
         officeData,
         masterTemplates,
+        contractInvoices,
+        fullInvoicesList,
       ] = await Promise.all([
         getContractById(id),
         getUsers({ sort: 'name' }),
@@ -185,9 +211,13 @@ export default function ContratoDetalhes() {
         getContractTemplates(id),
         getOfficeSettings(),
         getAllContractTemplates(false),
+        getInvoicesByContract(id),
+        getInvoices(),
       ])
 
       setContract(contractData)
+      setLinkedInvoices(contractInvoices)
+      setAllInvoices(fullInvoicesList)
       setOfficeSettings(officeData)
       setAvailableMasterTemplates(masterTemplates)
       setTitle(contractData.title || 'Contrato de Prestação de Serviços')
@@ -313,6 +343,7 @@ export default function ContratoDetalhes() {
   useRealtime('contracts', loadAll)
   useRealtime('contract_services', loadAll)
   useRealtime('contract_templates', loadAll)
+  useRealtime('invoices', loadAll)
   useRealtime('services', loadAll)
   useRealtime('office_settings', loadAll)
 
@@ -819,6 +850,109 @@ export default function ContratoDetalhes() {
     setCopied(true)
     toast.success('Texto do contrato copiado para a área de transferência!')
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  // Ações de Faturas Vinculadas
+  const handleUnlinkInvoice = async (invoiceId: string) => {
+    if (
+      !window.confirm(
+        'Deseja desvincular esta fatura deste contrato? A fatura continuará existindo no Financeiro.',
+      )
+    ) {
+      return
+    }
+    try {
+      await linkInvoiceToContract(invoiceId, null)
+      toast.success('Fatura desvinculada com sucesso!')
+      loadAll()
+    } catch (err) {
+      toast.error('Erro ao desvincular fatura: ' + getErrorMessage(err))
+    }
+  }
+
+  const handleManualLinkInvoice = async () => {
+    if (!selectedInvoiceToLink) {
+      toast.warning('Selecione uma fatura para vincular.')
+      return
+    }
+    setLinkingLoading(true)
+    try {
+      await linkInvoiceToContract(selectedInvoiceToLink, id || '')
+      toast.success('Fatura vinculada ao contrato com sucesso!')
+      setIsLinkingModalOpen(false)
+      setSelectedInvoiceToLink('')
+      loadAll()
+    } catch (err) {
+      toast.error('Erro ao vincular fatura: ' + getErrorMessage(err))
+    } finally {
+      setLinkingLoading(false)
+    }
+  }
+
+  // Faturas sugeridas automaticamente
+  const suggestedInvoices = useMemo(() => {
+    if (!id || !contract) return []
+    const cClientId = clientId || contract.client_id
+    const cAmount = Number(grandTotal) || Number(monthlyFee) || 0
+
+    return allInvoices.filter((inv) => {
+      // Já está vinculada a este contrato? Ignorar
+      if (inv.contract_id === id) return false
+
+      const sameClient = inv.client_id === cClientId
+      const invAmount = Number(inv.amount) || 0
+      const sameAmount = cAmount > 0 && Math.abs(invAmount - cAmount) < 0.01
+
+      // Sugerir se for do mesmo cliente e (mesmo valor ou sem contrato)
+      return sameClient && (sameAmount || !inv.contract_id)
+    })
+  }, [id, contract, clientId, grandTotal, monthlyFee, allInvoices])
+
+  const handleApplySuggestedLink = async (inv: Invoice) => {
+    try {
+      await linkInvoiceToContract(inv.id, id || '')
+      toast.success(`Fatura #${inv.id.slice(0, 7)} vinculada com sucesso!`)
+      loadAll()
+    } catch (err) {
+      toast.error('Erro ao vincular fatura sugerida: ' + getErrorMessage(err))
+    }
+  }
+
+  const handleCreateNewInvoiceForContract = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!clientId) {
+      toast.error('O contrato precisa ter um cliente selecionado.')
+      return
+    }
+    if (newInvAmount <= 0) {
+      toast.error('Informe um valor válido maior que zero.')
+      return
+    }
+
+    setLinkingLoading(true)
+    try {
+      await createInvoice({
+        client_id: clientId,
+        contract_id: id,
+        amount: newInvAmount,
+        due_date: newInvDueDate,
+        items: [
+          {
+            client_id: clientId,
+            name: newInvDesc || 'Honorários Contratuais',
+            description: `Contrato: ${title || 'Serviços Contábeis'} (${billingPeriod})`,
+            amount: newInvAmount,
+          },
+        ],
+      })
+      toast.success('Fatura criada e vinculada ao contrato com sucesso!')
+      setIsCreateInvoiceModalOpen(false)
+      loadAll()
+    } catch (err) {
+      toast.error('Erro ao criar fatura para o contrato: ' + getErrorMessage(err))
+    } finally {
+      setLinkingLoading(false)
+    }
   }
 
   if (loading) {
@@ -1497,6 +1631,187 @@ export default function ContratoDetalhes() {
               )}
             </CardContent>
           </Card>
+
+          {/* Seção 3: Faturas Vinculadas ao Contrato */}
+          <Card className="border-slate-200 shadow-sm bg-white">
+            <CardHeader className="pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-blue-700" />
+                  Faturas Vinculadas
+                  <Badge variant="secondary" className="text-xs font-semibold">
+                    {linkedInvoices.length}
+                  </Badge>
+                </CardTitle>
+                <CardDescription className="text-xs text-slate-500">
+                  Gerencie faturas atreladas a este contrato com vínculo automático ou manual.
+                </CardDescription>
+              </div>
+
+              <div className="flex items-center flex-wrap gap-2">
+                {suggestedInvoices.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsAutoSuggestModalOpen(true)}
+                    className="border-purple-200 text-purple-700 hover:bg-purple-50 text-xs font-semibold gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                    Encontrar compatíveis ({suggestedInvoices.length})
+                  </Button>
+                )}
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setSelectedInvoiceToLink('')
+                    setIsLinkingModalOpen(true)
+                  }}
+                  className="border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-medium"
+                >
+                  <Link2 className="w-3.5 h-3.5 mr-1 text-slate-600" />
+                  Vincular Fatura Manualmente
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setNewInvAmount(grandTotal || monthlyFee || 0)
+                    setIsCreateInvoiceModalOpen(true)
+                  }}
+                  className="bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" />
+                  Criar Fatura
+                </Button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-5 space-y-3">
+              {linkedInvoices.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 border border-dashed border-slate-200 rounded-lg space-y-2">
+                  <Receipt className="w-8 h-8 mx-auto text-slate-300" />
+                  <p className="text-xs font-medium text-slate-600">
+                    Nenhuma fatura vinculada a este contrato.
+                  </p>
+                  <p className="text-[11px] text-slate-400 max-w-md mx-auto">
+                    Você pode selecionar faturas existentes de forma manual para corrigir dados
+                    antigos, usar a detecção automática para encontrar faturas compatíveis ou gerar
+                    uma nova fatura agora.
+                  </p>
+                  <div className="pt-2 flex items-center justify-center gap-2">
+                    {suggestedInvoices.length > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setIsAutoSuggestModalOpen(true)}
+                        className="text-xs border-purple-200 text-purple-700 hover:bg-purple-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 mr-1 text-purple-600" />
+                        Ver sugestões ({suggestedInvoices.length})
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setIsLinkingModalOpen(true)}
+                      className="text-xs"
+                    >
+                      <Link2 className="w-3.5 h-3.5 mr-1" />
+                      Vincular Manualmente
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                  {linkedInvoices.map((inv) => {
+                    const isPaid = inv.status === 'pago'
+                    const isOverdue = inv.status === 'em_atraso'
+                    const items = parseItems(inv.items)
+                    const label =
+                      items[0]?.name ||
+                      items[0]?.description ||
+                      inv.invoice_number ||
+                      'Fatura de Honorários'
+                    return (
+                      <div
+                        key={inv.id}
+                        className="p-3 bg-white hover:bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-xs text-slate-900">{label}</span>
+                            <Badge
+                              className={
+                                isPaid
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]'
+                                  : isOverdue
+                                    ? 'bg-rose-100 text-rose-800 border-rose-200 text-[10px]'
+                                    : 'bg-amber-100 text-amber-800 border-amber-200 text-[10px]'
+                              }
+                            >
+                              {inv.status}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                            <span>
+                              Vencimento:{' '}
+                              <strong className="text-slate-700">
+                                {formatBRDate(inv.due_date)}
+                              </strong>
+                            </span>
+                            <span>•</span>
+                            <span>
+                              Valor:{' '}
+                              <strong className="text-slate-800">
+                                {formatCurrency(inv.amount || 0)}
+                              </strong>
+                            </span>
+                            {inv.paid_date && (
+                              <>
+                                <span>•</span>
+                                <span className="text-emerald-700">
+                                  Pago em {formatBRDate(inv.paid_date)}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 self-end sm:self-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            asChild
+                            className="h-8 text-xs text-slate-600 hover:text-blue-700"
+                          >
+                            <Link to="/financeiro" target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="w-3.5 h-3.5 mr-1" />
+                              Ver no Financeiro
+                            </Link>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleUnlinkInvoice(inv.id)}
+                            className="h-8 text-xs border-slate-200 text-rose-600 hover:bg-rose-50 hover:border-rose-200"
+                            title="Desvincular esta fatura deste contrato"
+                          >
+                            <Unlink className="w-3.5 h-3.5 mr-1" />
+                            Desvincular
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         {/* Right Side: 5 Cols (Modelo com IA + Total Card) */}
@@ -1765,6 +2080,284 @@ export default function ContratoDetalhes() {
           setOfficeSettings(saved)
         }}
       />
+
+      {/* Modal: Vinculação Manual de Fatura */}
+      <Dialog open={isLinkingModalOpen} onOpenChange={setIsLinkingModalOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
+              <Link2 className="w-5 h-5 text-blue-700" />
+              Vincular Fatura Manualmente ao Contrato
+            </DialogTitle>
+            <DialogDescription>
+              Selecione uma fatura existente para associar diretamente a este contrato. Ideal para
+              acertar e corrigir cadastros antigos.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Selecione a fatura:</Label>
+              <Select value={selectedInvoiceToLink} onValueChange={setSelectedInvoiceToLink}>
+                <SelectTrigger className="w-full text-xs">
+                  <SelectValue placeholder="Escolha uma fatura da lista..." />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  <div className="px-2 py-1 text-[11px] font-bold text-slate-400 uppercase">
+                    Faturas do mesmo cliente
+                  </div>
+                  {allInvoices
+                    .filter((inv) => inv.client_id === (clientId || contract.client_id))
+                    .map((inv) => {
+                      const items = parseItems(inv.items)
+                      const label = items[0]?.name || inv.invoice_number || 'Fatura'
+                      return (
+                        <SelectItem key={inv.id} value={inv.id} className="text-xs">
+                          {label} — {formatCurrency(inv.amount || 0)} — Venc:{' '}
+                          {formatBRDate(inv.due_date)}{' '}
+                          {inv.contract_id
+                            ? inv.contract_id === id
+                              ? '(já vinculada a este)'
+                              : '(já em outro contrato)'
+                            : '(sem contrato)'}
+                        </SelectItem>
+                      )
+                    })}
+
+                  <div className="px-2 py-1 text-[11px] font-bold text-amber-600 uppercase border-t mt-1 pt-2">
+                    Outras faturas (atenção: outro cliente)
+                  </div>
+                  {allInvoices
+                    .filter((inv) => inv.client_id !== (clientId || contract.client_id))
+                    .slice(0, 30)
+                    .map((inv) => {
+                      const items = parseItems(inv.items)
+                      const label = items[0]?.name || inv.invoice_number || 'Fatura'
+                      return (
+                        <SelectItem key={inv.id} value={inv.id} className="text-xs">
+                          ⚠️ {inv.expand?.client_id?.name || 'Cliente'} — {label} —{' '}
+                          {formatCurrency(inv.amount || 0)} ({formatBRDate(inv.due_date)})
+                        </SelectItem>
+                      )
+                    })}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {selectedInvoiceToLink && (
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs space-y-1 text-slate-700">
+                {(() => {
+                  const target = allInvoices.find((i) => i.id === selectedInvoiceToLink)
+                  if (!target) return null
+                  const isDiffClient = target.client_id !== (clientId || contract.client_id)
+                  return (
+                    <>
+                      <p className="font-semibold text-blue-950">Detalhes da fatura selecionada:</p>
+                      <p>
+                        • Cliente:{' '}
+                        <strong>{target.expand?.client_id?.name || 'Não identificado'}</strong>
+                      </p>
+                      <p>
+                        • Valor: <strong>{formatCurrency(target.amount || 0)}</strong>
+                      </p>
+                      <p>
+                        • Vencimento: <strong>{formatBRDate(target.due_date)}</strong>
+                      </p>
+                      <p>
+                        • Status: <strong>{target.status}</strong>
+                      </p>
+                      {target.contract_id && target.contract_id !== id && (
+                        <p className="text-amber-700 font-semibold pt-1">
+                          ⚠️ Atenção: Esta fatura atualmente está vinculada a outro contrato. Ao
+                          confirmar, o vínculo anterior será substituído por este contrato.
+                        </p>
+                      )}
+                      {isDiffClient && (
+                        <p className="text-rose-700 font-semibold pt-1">
+                          ⚠️ Aviso de segurança: O cliente da fatura difere do cliente deste
+                          contrato. O vínculo será realizado conforme solicitado manualmente.
+                        </p>
+                      )}
+                    </>
+                  )
+                })()}
+              </div>
+            )}
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsLinkingModalOpen(false)}
+                disabled={linkingLoading}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={handleManualLinkInvoice}
+                disabled={!selectedInvoiceToLink || linkingLoading}
+                className="bg-blue-700 hover:bg-blue-800 text-white font-medium"
+              >
+                {linkingLoading ? 'Vinculando...' : 'Confirmar Vínculo'}
+              </Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Sugestões Automáticas de Faturas */}
+      <Dialog open={isAutoSuggestModalOpen} onOpenChange={setIsAutoSuggestModalOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
+              <Sparkles className="w-5 h-5 text-purple-600" />
+              Faturas Compatíveis Sugeridas
+            </DialogTitle>
+            <DialogDescription>
+              Localizamos faturas do mesmo cliente com valor e características correspondentes a
+              este contrato. Você pode revisar e confirmar uma por uma.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 max-h-96 overflow-y-auto">
+            {suggestedInvoices.length === 0 ? (
+              <p className="text-xs text-slate-500 py-6 text-center">
+                Nenhuma fatura compatível pendente de vínculo foi encontrada para este cliente.
+              </p>
+            ) : (
+              suggestedInvoices.map((inv) => {
+                const cAmount = Number(grandTotal) || Number(monthlyFee) || 0
+                const isExactAmount = Math.abs((inv.amount || 0) - cAmount) < 0.01
+                const items = parseItems(inv.items)
+                const label = items[0]?.name || inv.invoice_number || 'Fatura de Honorários'
+
+                return (
+                  <div
+                    key={inv.id}
+                    className="p-3.5 border rounded-lg bg-purple-50/40 border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-xs text-slate-900">{label}</span>
+                        {isExactAmount && (
+                          <Badge className="bg-purple-100 text-purple-800 border-purple-300 text-[10px]">
+                            Valor Exato
+                          </Badge>
+                        )}
+                        {!inv.contract_id && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-slate-100 text-slate-600"
+                          >
+                            Sem contrato
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Valor: <strong>{formatCurrency(inv.amount || 0)}</strong> • Vencimento:{' '}
+                        <strong>{formatBRDate(inv.due_date)}</strong> • Status: {inv.status}
+                      </p>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      onClick={() => handleApplySuggestedLink(inv)}
+                      className="bg-purple-700 hover:bg-purple-800 text-white text-xs whitespace-nowrap self-end sm:self-center"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5 mr-1" />
+                      Vincular a este Contrato
+                    </Button>
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsAutoSuggestModalOpen(false)}
+            >
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Criar Fatura a partir deste Contrato */}
+      <Dialog open={isCreateInvoiceModalOpen} onOpenChange={setIsCreateInvoiceModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900 font-bold">
+              <Receipt className="w-5 h-5 text-blue-700" />
+              Criar Nova Fatura do Contrato
+            </DialogTitle>
+            <DialogDescription>
+              Gere uma fatura já vinculada diretamente a este contrato e ao cliente.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateNewInvoiceForContract} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold text-slate-700">Descrição da Fatura *</Label>
+              <Input
+                required
+                value={newInvDesc}
+                onChange={(e) => setNewInvDesc(e.target.value)}
+                placeholder="Ex: Honorários Contratuais - Competência 04/2025"
+                className="text-xs"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Valor (R$) *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={newInvAmount || ''}
+                  onChange={(e) => setNewInvAmount(Number(e.target.value))}
+                  placeholder="0,00"
+                  className="text-xs font-bold"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Vencimento *</Label>
+                <Input
+                  type="date"
+                  required
+                  value={newInvDueDate}
+                  onChange={(e) => setNewInvDueDate(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCreateInvoiceModalOpen(false)}
+                disabled={linkingLoading}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={linkingLoading}
+                className="bg-blue-700 hover:bg-blue-800 text-white font-medium"
+              >
+                {linkingLoading ? 'Criando...' : 'Gerar e Vincular'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Cadastrar Novo Serviço no Catálogo Inline */}
       <Dialog open={isNewServiceModalOpen} onOpenChange={setIsNewServiceModalOpen}>

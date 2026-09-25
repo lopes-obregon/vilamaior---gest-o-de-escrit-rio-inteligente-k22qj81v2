@@ -5,6 +5,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/hooks/use-auth'
 import { WhatsAppProvider } from '@/hooks/use-whatsapp-config'
 
+import { ErrorBoundary } from './components/error-boundary'
 import Layout from './components/Layout'
 import Index from './pages/Index'
 import Login from './pages/Login'
@@ -30,28 +31,128 @@ const App = () => (
         <TooltipProvider>
           <Toaster />
           <Sonner position="top-right" />
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route element={<Layout />}>
-              <Route path="/" element={<Index />} />
-              <Route path="/portal" element={<Portal />} />
-              <Route path="/agenda" element={<Agenda />} />
-              <Route path="/documentos" element={<Documentos />} />
-              <Route path="/tarefas" element={<Tarefas />} />
-              <Route path="/checklist-gestor" element={<ChecklistGestor />} />
-              <Route path="/resultados" element={<Resultados />} />
-              <Route path="/usuarios" element={<Usuarios />} />
-              <Route path="/conhecimento" element={<Navigate to="/assistente" replace />} />
-              <Route path="/assistente" element={<AssistenteVila />} />
-              <Route path="/chat" element={<Navigate to="/assistente" replace />} />
-              <Route path="/financeiro" element={<Financeiro />} />
-              <Route path="/contratos" element={<Contratos />} />
-              <Route path="/contratos/:id" element={<ContratoDetalhes />} />
-              <Route path="/integracoes" element={<Integracoes />} />
-              <Route path="/configuracoes/whatsapp" element={<WhatsApp />} />
-            </Route>
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          <ErrorBoundary fallbackTitle="Erro inesperado na aplicação">
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route element={<Layout />}>
+                <Route
+                  path="/"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no Dashboard">
+                      <Index />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/portal"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no Portal">
+                      <Portal />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/agenda"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro na Agenda">
+                      <Agenda />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/documentos"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro em Documentos">
+                      <Documentos />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/tarefas"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro em Tarefas">
+                      <Tarefas />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/checklist-gestor"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no Checklist do Gestor">
+                      <ChecklistGestor />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/resultados"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro em Resultados">
+                      <Resultados />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/usuarios"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro em Usuários">
+                      <Usuarios />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route path="/conhecimento" element={<Navigate to="/assistente" replace />} />
+                <Route
+                  path="/assistente"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no Assistente Vila">
+                      <AssistenteVila />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route path="/chat" element={<Navigate to="/assistente" replace />} />
+                <Route
+                  path="/financeiro"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no Financeiro">
+                      <Financeiro />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/contratos"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro em Contratos">
+                      <Contratos />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/contratos/:id"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no Contrato">
+                      <ContratoDetalhes />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/integracoes"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro em Integrações">
+                      <Integracoes />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/configuracoes/whatsapp"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no WhatsApp">
+                      <WhatsApp />
+                    </ErrorBoundary>
+                  }
+                />
+              </Route>
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </ErrorBoundary>
         </TooltipProvider>
       </BrowserRouter>
     </WhatsAppProvider>

@@ -76,7 +76,7 @@ export default function Resultados() {
             <div className="min-w-0">
               <p className="text-xs text-slate-500">Média da Equipe</p>
               <p className="text-xl font-bold text-slate-800">
-                {data?.teamAverage.toFixed(1) || '0.0'}
+                {data?.teamAverage != null ? Number(data.teamAverage).toFixed(1) : '0.0'}
               </p>
             </div>
           </CardContent>

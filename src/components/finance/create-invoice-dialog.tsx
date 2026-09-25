@@ -73,20 +73,40 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
     load()
   }, [open])
 
-  // Quando o cliente for selecionado, busca contratos ativos dele
+  // Quando o cliente for selecionado, busca contratos do cliente (preferindo ativos)
   const clientContracts = useMemo(() => {
     if (!clientId) return []
-    return contracts.filter((c) => c.client_id === clientId && c.status === 'ativo')
+    return contracts.filter((c) => c.client_id === clientId)
   }, [clientId, contracts])
 
-  // Reação ao selecionar o cliente: pré-preenche com o primeiro contrato ativo
+  // Reação ao selecionar o cliente: detecta contrato compatível automaticamente
   const handleClientChange = (cId: string) => {
     setClientId(cId)
-    const activeForClient = contracts.filter((c) => c.client_id === cId && c.status === 'ativo')
-    if (activeForClient.length > 0) {
-      applyContractValues(activeForClient[0])
+    const clientUser = clients.find((c) => c.id === cId)
+    const allForClient = contracts.filter((c) => c.client_id === cId)
+    const activeForClient = allForClient.filter((c) => c.status === 'ativo')
+
+    // Preferência de detecção automática:
+    // 1. Contrato ativo com valor compatível ao acordado do cliente
+    // 2. Primeiro contrato ativo
+    // 3. Primeiro contrato cadastrado do cliente
+    let detected = activeForClient.find(
+      (c) => clientUser?.contract_value && (c.monthly_fee ?? c.value) === clientUser.contract_value,
+    )
+
+    if (!detected && activeForClient.length > 0) {
+      detected = activeForClient[0]
+    } else if (!detected && allForClient.length > 0) {
+      detected = allForClient[0]
+    }
+
+    if (detected) {
+      applyContractValues(detected)
     } else {
       setContractId('')
+      if (clientUser?.contract_value && clientUser.contract_value > 0) {
+        setAmount(clientUser.contract_value)
+      }
       setCalcExplanation(null)
     }
   }
@@ -211,23 +231,41 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
 
             {clientId && (
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-700">
-                  Contrato Vinculado (Origem do Valor)
-                </Label>
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-slate-700">
+                    Contrato Vinculado (Automático ou Manual)
+                  </Label>
+                  {contractId && (
+                    <span className="text-[10px] font-semibold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md border border-teal-200">
+                      Vínculo Ativo
+                    </span>
+                  )}
+                </div>
                 <Select value={contractId || 'none'} onValueChange={handleContractChange}>
                   <SelectTrigger className="text-xs">
                     <SelectValue placeholder="Selecione o contrato..." />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Nenhum contrato (avulso)</SelectItem>
-                    {clientContracts.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.title || 'Contrato Ativo'} — R$ {c.monthly_fee ?? c.value ?? 0} (
-                        {c.billing_period || 'mensal'})
-                      </SelectItem>
-                    ))}
+                  <SelectContent className="max-h-56">
+                    <SelectItem value="none">Nenhum contrato (fatura avulsa)</SelectItem>
+                    {clientContracts.map((c) => {
+                      const fee = c.monthly_fee ?? c.value ?? 0
+                      const fmtFee = new Intl.NumberFormat('pt-BR', {
+                        style: 'currency',
+                        currency: 'BRL',
+                      }).format(fee)
+                      return (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.title || 'Contrato'} — {fmtFee} ({c.billing_period || 'mensal'}) [
+                          {c.status}]
+                        </SelectItem>
+                      )
+                    })}
                   </SelectContent>
                 </Select>
+                <p className="text-[11px] text-slate-500">
+                  Sugerido automaticamente com base no cliente, mas você pode alterar ou remover
+                  livremente.
+                </p>
               </div>
             )}
 

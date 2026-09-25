@@ -46,6 +46,26 @@ export const getInvoices = () =>
     ),
   )
 
+export const getInvoicesByContract = (contractId: string) =>
+  dedupeRequest(`invoices:contract:${contractId}`, () =>
+    withRetry(() =>
+      pb.collection('invoices').getFullList<Invoice>({
+        filter: `contract_id = "${contractId}"`,
+        sort: '-due_date',
+        expand: 'client_id,group_id,contract_id,transaction_id',
+      }),
+    ),
+  )
+
+export const linkInvoiceToContract = async (
+  invoiceId: string,
+  contractId: string | null,
+): Promise<Invoice> => {
+  return pb.collection('invoices').update<Invoice>(invoiceId, {
+    contract_id: contractId || '',
+  })
+}
+
 export interface CreateInvoiceParams {
   client_id: string
   amount: number

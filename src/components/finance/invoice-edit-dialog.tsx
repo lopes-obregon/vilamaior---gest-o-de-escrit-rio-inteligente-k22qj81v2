@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { type Invoice, updateInvoice } from '@/services/invoices'
+import { getContracts, type Contract } from '@/services/contracts'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 
@@ -25,13 +26,26 @@ interface Props {
 }
 
 export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Props) {
+  const [contracts, setContracts] = useState<Contract[]>([])
+  const [loadingContracts, setLoadingContracts] = useState(false)
   const [form, setForm] = useState({
     invoice_number: '',
     amount: 0,
     due_date: '',
     paid_date: '',
     status: 'pendente',
+    contract_id: '',
   })
+
+  useEffect(() => {
+    if (open) {
+      setLoadingContracts(true)
+      getContracts()
+        .then((list) => setContracts(list))
+        .catch(() => {})
+        .finally(() => setLoadingContracts(false))
+    }
+  }, [open])
 
   useEffect(() => {
     if (invoice) {
@@ -41,6 +55,7 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
         due_date: invoice.due_date ? invoice.due_date.slice(0, 10) : '',
         paid_date: invoice.paid_date ? invoice.paid_date.slice(0, 10) : '',
         status: invoice.status || 'pendente',
+        contract_id: invoice.contract_id || '',
       })
     }
   }, [invoice, open])
@@ -52,11 +67,12 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
       await updateInvoice(invoice.id, {
         invoice_number: form.invoice_number,
         amount: Number(form.amount),
+        contract_id: form.contract_id || '',
         due_date: form.due_date,
         paid_date:
-          form.status === 'pago'
+          form.status === 'pago' || form.status === 'paga'
             ? form.paid_date || new Date().toISOString().slice(0, 10)
-            : form.paid_date,
+            : form.paid_date || '',
         status: form.status as Invoice['status'],
       })
       toast.success('Fatura atualizada')
@@ -111,6 +127,52 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
             />
             <p className="text-xs text-slate-400 mt-1">
               Informe a data real em que a fatura foi paga para manter o histórico consistente.
+            </p>
+          </div>
+          <div>
+            <Label>Contrato Vinculado</Label>
+            <Select
+              value={form.contract_id || 'none'}
+              onValueChange={(v) => setForm({ ...form, contract_id: v === 'none' ? '' : v })}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione o contrato..." />
+              </SelectTrigger>
+              <SelectContent className="max-h-60">
+                <SelectItem value="none">Nenhum contrato (fatura avulsa)</SelectItem>
+                {contracts
+                  .filter((c) => !invoice?.client_id || c.client_id === invoice.client_id)
+                  .map((c) => {
+                    const fee = c.monthly_fee ?? c.value ?? 0
+                    const fmtFee = new Intl.NumberFormat('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    }).format(fee)
+                    return (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.title || 'Contrato'} — {fmtFee} ({c.billing_period || 'mensal'})
+                      </SelectItem>
+                    )
+                  })}
+                {contracts.some((c) => invoice?.client_id && c.client_id !== invoice.client_id) && (
+                  <>
+                    <div className="px-2 py-1 text-[10px] font-bold text-amber-600 uppercase border-t mt-1">
+                      Contratos de outros clientes
+                    </div>
+                    {contracts
+                      .filter((c) => invoice?.client_id && c.client_id !== invoice.client_id)
+                      .slice(0, 20)
+                      .map((c) => (
+                        <SelectItem key={c.id} value={c.id} className="text-xs">
+                          ⚠️ {c.expand?.client_id?.name || 'Cliente'} — {c.title || 'Contrato'}
+                        </SelectItem>
+                      ))}
+                  </>
+                )}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-400 mt-1">
+              Vincule ou altere o contrato desta fatura para manter os lançamentos organizados.
             </p>
           </div>
           <div>

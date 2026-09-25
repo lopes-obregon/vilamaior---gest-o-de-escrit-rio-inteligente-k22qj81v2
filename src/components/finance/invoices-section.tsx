@@ -74,6 +74,7 @@ export function InvoicesSection({ onReload }: Props) {
   const [showReconciliation, setShowReconciliation] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [contractFilter, setContractFilter] = useState('all')
   const [generateOpen, setGenerateOpen] = useState(false)
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -149,23 +150,47 @@ export function InvoicesSection({ onReload }: Props) {
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
+  // Lista de contratos únicos para o filtro
+  const availableContracts = useMemo(() => {
+    const map = new Map<string, string>()
+    invoices.forEach((inv) => {
+      if (inv.contract_id) {
+        const title = inv.expand?.contract_id?.title || `Contrato #${inv.contract_id.slice(0, 7)}`
+        map.set(inv.contract_id, title)
+      }
+    })
+    return Array.from(map.entries()).map(([id, title]) => ({ id, title }))
+  }, [invoices])
+
   const filteredInvoices = useMemo(() => {
     return invoices.filter((inv) => {
       if (statusFilter !== 'all' && inv.status !== statusFilter) return false
+      if (contractFilter === 'with_contract' && !inv.contract_id) return false
+      if (contractFilter === 'without_contract' && inv.contract_id) return false
+      if (
+        contractFilter !== 'all' &&
+        contractFilter !== 'with_contract' &&
+        contractFilter !== 'without_contract' &&
+        inv.contract_id !== contractFilter
+      ) {
+        return false
+      }
       if (!search) return true
       const q = search.toLowerCase()
       const invNum = (inv.invoice_number || '').toLowerCase()
       const clientName = (inv.expand?.client_id?.name || '').toLowerCase()
       const groupName = (inv.expand?.group_id?.name || '').toLowerCase()
+      const contractTitle = (inv.expand?.contract_id?.title || '').toLowerCase()
       const itemsText = JSON.stringify(inv.items || '').toLowerCase()
       return (
         invNum.includes(q) ||
         clientName.includes(q) ||
         groupName.includes(q) ||
+        contractTitle.includes(q) ||
         itemsText.includes(q)
       )
     })
-  }, [invoices, statusFilter, search])
+  }, [invoices, statusFilter, contractFilter, search])
 
   const getObservationText = (inv: Invoice): string => {
     try {
@@ -184,13 +209,15 @@ export function InvoicesSection({ onReload }: Props) {
     () => ({
       search,
       statusFilter,
+      contractFilter,
     }),
-    [search, statusFilter],
+    [search, statusFilter, contractFilter],
   )
 
   const handleApplySavedFilter = (filters: Record<string, any>) => {
     if (filters.search !== undefined) setSearch(filters.search)
     if (filters.statusFilter !== undefined) setStatusFilter(filters.statusFilter)
+    if (filters.contractFilter !== undefined) setContractFilter(filters.contractFilter)
   }
 
   // Export Columns & Handlers
@@ -202,6 +229,12 @@ export function InvoicesSection({ onReload }: Props) {
     {
       header: 'Cliente / Beneficiário',
       format: (inv) => inv.expand?.client_id?.name || inv.expand?.group_id?.name || 'Cliente Geral',
+    },
+    {
+      header: 'Contrato',
+      format: (inv) =>
+        inv.expand?.contract_id?.title ||
+        (inv.contract_id ? `#${inv.contract_id.slice(0, 7)}` : 'Avulso'),
     },
     {
       header: 'Vencimento',
@@ -304,7 +337,7 @@ export function InvoicesSection({ onReload }: Props) {
         <div className="flex items-center gap-2 flex-wrap">
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-36 h-9 text-xs">
-              <SelectValue placeholder="Filtrar Status" />
+              <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os Status</SelectItem>
@@ -312,6 +345,29 @@ export function InvoicesSection({ onReload }: Props) {
               <SelectItem value="pago">Pago</SelectItem>
               <SelectItem value="em_atraso">Em Atraso</SelectItem>
               <SelectItem value="cancelado">Cancelado</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={contractFilter} onValueChange={setContractFilter}>
+            <SelectTrigger className="w-44 h-9 text-xs">
+              <SelectValue placeholder="Filtrar por Contrato" />
+            </SelectTrigger>
+            <SelectContent className="max-h-60">
+              <SelectItem value="all">Todos os Vínculos</SelectItem>
+              <SelectItem value="with_contract">Com Contrato</SelectItem>
+              <SelectItem value="without_contract">Sem Contrato (Avulso)</SelectItem>
+              {availableContracts.length > 0 && (
+                <>
+                  <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase border-t mt-1">
+                    Contratos Específicos
+                  </div>
+                  {availableContracts.map((c) => (
+                    <SelectItem key={c.id} value={c.id} className="text-xs">
+                      {c.title}
+                    </SelectItem>
+                  ))}
+                </>
+              )}
             </SelectContent>
           </Select>
 
@@ -338,14 +394,13 @@ export function InvoicesSection({ onReload }: Props) {
             <TableRow>
               <TableHead className="font-bold text-slate-700">N° Fatura</TableHead>
               <TableHead className="font-bold text-slate-700">Cliente / Beneficiário</TableHead>
+              <TableHead className="font-bold text-slate-700">Contrato Vinculado</TableHead>
               <TableHead className="font-bold text-slate-700">Data de Vencimento</TableHead>
               <TableHead className="font-bold text-slate-700">Data do Pagamento</TableHead>
               <TableHead className="font-bold text-slate-700">Observação</TableHead>
               <TableHead className="font-bold text-slate-700 text-right">Valor</TableHead>
               <TableHead className="font-bold text-slate-700">Status</TableHead>
-              <TableHead className="font-bold text-slate-700 text-center">
-                Ver Fatura / Ações
-              </TableHead>
+              <TableHead className="font-bold text-slate-700 text-center">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -361,6 +416,18 @@ export function InvoicesSection({ onReload }: Props) {
                   </TableCell>
                   <TableCell className="font-medium text-slate-800">
                     {inv.expand?.client_id?.name || inv.expand?.group_id?.name || 'Cliente Geral'}
+                  </TableCell>
+                  <TableCell>
+                    {inv.expand?.contract_id ? (
+                      <span
+                        className="inline-flex items-center text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 max-w-[150px] truncate"
+                        title={inv.expand.contract_id.title}
+                      >
+                        📄 {inv.expand.contract_id.title || 'Contrato'}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-400 italic">Avulso</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-slate-600 font-medium">{formattedDueDate}</TableCell>
                   <TableCell className="text-slate-600">{formattedPaidDate}</TableCell>
@@ -467,6 +534,13 @@ export function InvoicesSection({ onReload }: Props) {
                   <span className="text-slate-500">Cliente:</span>
                   <span className="font-medium text-slate-800">
                     {detailInv.expand?.client_id?.name || '-'}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Contrato:</span>
+                  <span className="font-medium text-slate-800">
+                    {detailInv.expand?.contract_id?.title ||
+                      (detailInv.contract_id ? `#${detailInv.contract_id}` : 'Fatura Avulsa')}
                   </span>
                 </div>
                 {detailInv.expand?.group_id && (
