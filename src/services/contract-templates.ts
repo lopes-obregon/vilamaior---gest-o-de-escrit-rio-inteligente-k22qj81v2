@@ -287,6 +287,11 @@ export function renderContractTemplate(
 ): string {
   if (!templateContent) return ''
 
+  const fmtNumberBR = (val: number) =>
+    new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+      val || 0,
+    )
+
   const fmtCurrency = (val: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0)
 
@@ -341,14 +346,14 @@ export function renderContractTemplate(
   }
 
   // Formatação de CPF do representante
-  let repCpfFmt = params.client.representative_cpf || ''
+  let repCpfFmt = (params.client.representative_cpf || '').trim()
   const cleanRepCpf = repCpfFmt.replace(/\D/g, '')
   if (cleanRepCpf.length === 11) {
     repCpfFmt = `${cleanRepCpf.slice(0, 3)}.${cleanRepCpf.slice(3, 6)}.${cleanRepCpf.slice(6, 9)}-${cleanRepCpf.slice(9)}`
   }
 
   // Garantir que cliente_cpf_cnpj contenha apenas o CPF ou CNPJ formatado do cliente
-  let clientTaxIdFmt = params.client.tax_id || '-'
+  let clientTaxIdFmt = (params.client.tax_id || '').trim() || '-'
   const cleanTax = clientTaxIdFmt.replace(/\D/g, '')
   if (cleanTax.length === 11) {
     clientTaxIdFmt = `${cleanTax.slice(0, 3)}.${cleanTax.slice(3, 6)}.${cleanTax.slice(6, 9)}-${cleanTax.slice(9)}`
@@ -358,13 +363,56 @@ export function renderContractTemplate(
 
   const valor = Number(params.contract.value) || 0
   const valorFmt = fmtCurrency(valor)
+  const valorNumericoFmt = fmtNumberBR(valor)
 
+  const repNome = (params.client.representative_name || '').trim()
+  const repCargo = (params.client.representative_position || '').trim()
   const hasRep = Boolean(
-    params.client.has_representative ||
-    params.client.representative_name ||
-    params.client.representative_cpf ||
-    params.client.representative_position,
+    params.client.has_representative || repNome || cleanRepCpf.length > 0 || repCargo,
   )
+
+  // Tratamento da identificação do responsável técnico do escritório:
+  // Evitar duplicações como "Contador Responsável (Contador Responsável)"
+  let escritorioRespStr = ''
+  const officeNameResp = (params.office?.representative_name || '').trim()
+  const officeRoleResp = (params.office?.representative_role || '').trim()
+
+  if (officeNameResp && officeRoleResp) {
+    if (officeNameResp.toLowerCase() === officeRoleResp.toLowerCase()) {
+      escritorioRespStr = officeNameResp
+    } else {
+      escritorioRespStr = `${officeNameResp} (${officeRoleResp})`
+    }
+  } else {
+    escritorioRespStr = officeNameResp || officeRoleResp || 'Contador Responsável'
+  }
+
+  let result = templateContent
+
+  // 1. Substituição prévia para blocos condicionais de representação:
+  // Se o modelo contiver frases clássicas que ficam com espaços e vírgulas órfãos quando não há representante
+  if (!hasRep) {
+    // Casos em que o texto tem: "neste ato representada pelo titular , brasileiro, portador do CPF n.°,"
+    // ou "neste ato representada por seu Representante Legal: **{{representante_nome}}**, portador(a) do CPF nº {{representante_cpf}}..."
+    result = result.replace(
+      /neste ato representada pelo titular\s*,\s*brasileiro\s*,\s*portador do CPF n\.?[º°]?\s*,?/gi,
+      'pelo seu titular',
+    )
+    result = result.replace(
+      /neste ato representada por seu Representante Legal:\s*\*\*\{\{representante_nome\}\}\*\*\s*,\s*portador\(a\) do CPF nº\s*\{\{representante_cpf\}\}\s*,\s*ocupante do cargo de\s*\{\{representante_cargo\}\}\s*,\s*domiciliado\(a\) em\s*\{\{representante_endereco\}\}\s*,?/gi,
+      'por seu representante legal',
+    )
+    result = result.replace(
+      /representado por\s*\{\{representante_nome\}\}\s*\(CPF nº\s*\{\{representante_cpf\}\}\s*,\s*cargo\s*\{\{representante_cargo\}\}\)\s*,?/gi,
+      '',
+    )
+  }
+
+  // 2. Proteção contra duplicação de "R$ {{valor_mensal}}"
+  // Se o modelo já tiver "R$ {{valor_mensal}}" ou "R$ {{valor}}", substitui por "R$ 250,00" sem duplicar
+  result = result.replace(/R\$\s*\{\{valor_mensal\}\}/g, `R$ ${valorNumericoFmt}`)
+  result = result.replace(/R\$\s*\{\{valor_extenso\}\}/g, `R$ ${valorNumericoFmt}`)
+  result = result.replace(/R\$\s*R\$\s*/g, 'R$ ')
 
   const replacements: Record<string, string> = {
     '{{cliente_nome}}': params.client.name || 'Contratante',
@@ -373,11 +421,11 @@ export function renderContractTemplate(
     '{{cliente_telefone}}': params.client.phone || '-',
     '{{cliente_endereco}}': clientAddressStr,
     // Representante Legal (se não houver representante, resolve para vazio de forma limpa)
-    '{{representante_nome}}': hasRep ? params.client.representative_name || '' : '',
-    '{{representante_cpf}}': hasRep ? repCpfFmt || '' : '',
-    '{{representante_cargo}}': hasRep ? params.client.representative_position || '' : '',
-    '{{representante_endereco}}': hasRep ? repAddressStr || '' : '',
-    '{{representante_endereco_completo}}': hasRep ? repAddressStr || '' : '',
+    '{{representante_nome}}': hasRep ? repNome : '',
+    '{{representante_cpf}}': hasRep ? repCpfFmt : '',
+    '{{representante_cargo}}': hasRep ? repCargo : '',
+    '{{representante_endereco}}': hasRep ? repAddressStr : '',
+    '{{representante_endereco_completo}}': hasRep ? repAddressStr : '',
     '{{valor_mensal}}': valorFmt,
     '{{valor_extenso}}': valorFmt,
     '{{periodicidade}}': params.contract.billing_period || 'mensal',
@@ -387,12 +435,9 @@ export function renderContractTemplate(
     '{{escritorio_nome}}': params.office?.office_name || 'Vilamaior Contabilidade',
     '{{escritorio_cnpj}}': params.office?.tax_id || '',
     '{{escritorio_cidade_uf}}': params.office?.city_state || 'Campo Grande - MS',
-    '{{escritorio_responsavel}}': `${params.office?.representative_name || 'Contador Responsável'}${
-      params.office?.representative_role ? ` (${params.office.representative_role})` : ''
-    }`,
+    '{{escritorio_responsavel}}': escritorioRespStr,
   }
 
-  let result = templateContent
   for (const [key, val] of Object.entries(replacements)) {
     result = result.replaceAll(key, val)
   }
@@ -417,6 +462,17 @@ export function renderContractTemplate(
     const key = `{{${varName}}}`
     result = result.replaceAll(key, varVal ?? '')
   }
+
+  // Limpeza de resíduos de duplicação monetária e espaços / vírgulas órfãos
+  result = result.replace(/R\$\s*R\$\s*/g, 'R$ ')
+  result = result.replace(/\b(R\$\s*[\d.,]+)\s+\1\b/g, '$1') // ex: "R$ 250,00 R$ 250,00" -> "R$ 250,00"
+  result = result.replace(
+    /Contador Responsável\s*\(Contador Responsável\)/gi,
+    'Contador Responsável',
+  )
+  result = result.replace(/,\s*,/g, ', ')
+  result = result.replace(/\s+,/g, ',')
+  result = result.replace(/,\s*\./g, '.')
 
   return result
 }

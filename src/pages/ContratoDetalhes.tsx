@@ -76,9 +76,11 @@ import {
 } from '@/services/contract-services'
 import {
   getContractTemplates,
+  getAllContractTemplates,
   createContractTemplate,
   updateContractTemplate,
   extractContractWithAI,
+  renderContractTemplate,
   type ContractTemplateItem,
 } from '@/services/contract-templates'
 import { updateOpenInvoicesAmountForContract } from '@/services/invoices'
@@ -133,9 +135,15 @@ export default function ContratoDetalhes() {
 
   // Template / AI extraction state
   const [templateContent, setTemplateContent] = useState('')
+  const [rawTemplateBase, setRawTemplateBase] = useState<string>('')
+  const [isManuallyEdited, setIsManuallyEdited] = useState(false)
+  const [availableMasterTemplates, setAvailableMasterTemplates] = useState<ContractTemplateItem[]>(
+    [],
+  )
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null)
   const [isExtracting, setIsExtracting] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [isReapplyingVars, setIsReapplyingVars] = useState(false)
 
   // Inline Service Modal (Cadastrar novo serviço no catálogo)
   const [isNewServiceModalOpen, setIsNewServiceModalOpen] = useState(false)
@@ -161,22 +169,34 @@ export default function ContratoDetalhes() {
     if (!id) return
     try {
       setLoading(true)
-      const [contractData, usersList, servicesList, cServicesList, cTemplatesList, officeData] =
-        await Promise.all([
-          getContractById(id),
-          getUsers({ sort: 'name' }),
-          getServices(),
-          getContractServices(id),
-          getContractTemplates(id),
-          getOfficeSettings(),
-        ])
+      const [
+        contractData,
+        usersList,
+        servicesList,
+        cServicesList,
+        cTemplatesList,
+        officeData,
+        masterTemplates,
+      ] = await Promise.all([
+        getContractById(id),
+        getUsers({ sort: 'name' }),
+        getServices(),
+        getContractServices(id),
+        getContractTemplates(id),
+        getOfficeSettings(),
+        getAllContractTemplates(false),
+      ])
 
       setContract(contractData)
       setOfficeSettings(officeData)
+      setAvailableMasterTemplates(masterTemplates)
       setTitle(contractData.title || 'Contrato de Prestação de Serviços')
-      setClientId(contractData.client_id || '')
-      setMonthlyFee(contractData.monthly_fee ?? contractData.value ?? 0)
-      setBillingPeriod((contractData.billing_period as BillingPeriod) || 'mensal')
+      const targetClientId = contractData.client_id || ''
+      setClientId(targetClientId)
+      const feeVal = contractData.monthly_fee ?? contractData.value ?? 0
+      setMonthlyFee(feeVal)
+      const periodVal = (contractData.billing_period as BillingPeriod) || 'mensal'
+      setBillingPeriod(periodVal)
       setStatus((contractData.status as ContractStatus) || 'rascunho')
       setStartDate(contractData.start_date ? contractData.start_date.slice(0, 10) : '')
       setEndDate(contractData.end_date ? contractData.end_date.slice(0, 10) : '')
@@ -187,20 +207,79 @@ export default function ContratoDetalhes() {
       setCustomContractorDocType(contractData.contractor_doc_type || 'CNPJ')
       setCustomContractorTaxId(contractData.contractor_tax_id || '')
 
-      setClients(usersList.filter((u) => u.role === 'client' || !u.role))
+      const clientUsers = usersList.filter((u) => u.role === 'client' || !u.role)
+      setClients(clientUsers)
       setAllServices(servicesList)
       setContractServices(cServicesList)
       setContractTemplates(cTemplatesList)
 
+      const activeClient =
+        clientUsers.find((c) => c.id === targetClientId) || contractData.expand?.client_id
+
       if (cTemplatesList.length > 0) {
-        setActiveTemplateId(cTemplatesList[0].id)
-        setTemplateContent(cTemplatesList[0].extracted_content || '')
+        const storedTpl = cTemplatesList[0]
+        setActiveTemplateId(storedTpl.id)
+        const storedContent = storedTpl.extracted_content || ''
+
+        // Localiza o modelo institucional correspondente (por título ou fallback) para servir de base das variáveis
+        const matchingMaster =
+          masterTemplates.find(
+            (m) =>
+              m.title &&
+              storedTpl.title &&
+              m.title.trim().toLowerCase() === storedTpl.title.trim().toLowerCase(),
+          ) ||
+          masterTemplates.find(
+            (m) => m.extracted_content && m.extracted_content.includes('{{cliente_nome}}'),
+          )
+
+        const baseTemplateText =
+          storedContent.includes('{{cliente_nome}}') ||
+          storedContent.includes('{{cliente_cpf_cnpj}}')
+            ? storedContent
+            : matchingMaster?.extracted_content || storedContent
+
+        setRawTemplateBase(baseTemplateText)
+
+        // Se o texto tiver tags de variáveis, resolve-as com os dados do cliente carregado
+        if (baseTemplateText.includes('{{') && activeClient) {
+          const resolved = renderContractTemplate(baseTemplateText, {
+            client: activeClient,
+            contract: {
+              value: feeVal,
+              billing_period: periodVal,
+              start_date: contractData.start_date,
+              end_date: contractData.end_date,
+            },
+            office: officeData || DEFAULT_OFFICE_SETTINGS,
+          })
+          setTemplateContent(resolved)
+        } else {
+          setTemplateContent(storedContent)
+        }
       } else {
-        // default template template text
-        const defaultMinuta = `# CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS\n\n## 1. DAS PARTES\n**CONTRATANTE:** ${
-          contractData.expand?.client_id?.name || '[Nome do Cliente]'
-        }\n**CONTRATADA:** [Razão Social do Escritório Contábil]\n\n## 2. DO OBJETO\nO presente contrato tem por objeto a prestação contínua de serviços profissionais especializados de contabilidade, fiscal e departamento pessoal.\n\n## 3. DOS SERVIÇOS E HONORÁRIOS\nA Contratada prestará os serviços acordados mediante o valor total mensal acordado entre as partes, com vencimento no dia 10 de cada mês.\n\n## 4. DA VIGÊNCIA E RESCISÃO\nO presente instrumento vigorará pelo prazo de 12 (doze) meses, renovável automaticamente por iguais períodos, podendo ser rescindido por qualquer das partes mediante aviso prévio por escrito de 30 (trinta) dias.`
-        setTemplateContent(defaultMinuta)
+        // Caso não haja template salvo ainda, usa o modelo institucional padrão ou fallback
+        const defaultMaster = masterTemplates[0]
+        if (defaultMaster?.extracted_content && activeClient) {
+          setRawTemplateBase(defaultMaster.extracted_content)
+          const resolved = renderContractTemplate(defaultMaster.extracted_content, {
+            client: activeClient,
+            contract: {
+              value: feeVal,
+              billing_period: periodVal,
+              start_date: contractData.start_date,
+              end_date: contractData.end_date,
+            },
+            office: officeData || DEFAULT_OFFICE_SETTINGS,
+          })
+          setTemplateContent(resolved)
+        } else {
+          const defaultMinuta = `# CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS\n\n## 1. DAS PARTES\n**CONTRATANTE:** ${
+            activeClient?.name || '[Nome do Cliente]'
+          }\n**CONTRATADA:** [Razão Social do Escritório Contábil]\n\n## 2. DO OBJETO\nO presente contrato tem por objeto a prestação contínua de serviços profissionais especializados de contabilidade, fiscal e departamento pessoal.\n\n## 3. DOS SERVIÇOS E HONORÁRIOS\nA Contratada prestará os serviços acordados mediante o valor total mensal acordado entre as partes, com vencimento no dia 10 de cada mês.\n\n## 4. DA VIGÊNCIA E RESCISÃO\nO presente instrumento vigorará pelo prazo de 12 (doze) meses, renovável automaticamente por iguais períodos, podendo ser rescindido por qualquer das partes mediante aviso prévio por escrito de 30 (trinta) dias.`
+          setTemplateContent(defaultMinuta)
+          setRawTemplateBase(defaultMinuta)
+        }
       }
     } catch (err) {
       toast.error('Erro ao carregar dados do contrato: ' + getErrorMessage(err))
@@ -240,6 +319,111 @@ export default function ContratoDetalhes() {
       style: 'currency',
       currency: 'BRL',
     }).format(val || 0)
+
+  // Re-resolve variáveis do contrato a partir dos dados do cliente selecionado/atual
+  const handleReapplyClientData = useCallback(
+    (targetClientId?: string, forceOverwrite = false) => {
+      const cId = targetClientId || clientId
+      const targetClient = clients.find((c) => c.id === cId) || contract?.expand?.client_id
+
+      if (!targetClient) {
+        toast.info('Nenhum cliente selecionado para sincronizar variáveis.')
+        return
+      }
+
+      // Se foi editado manualmente e não for forçado, pedir confirmação
+      if (isManuallyEdited && !forceOverwrite) {
+        const confirm = window.confirm(
+          'O texto do contrato foi editado manualmente. Deseja reatualizar todos os campos com os dados cadastrais do cliente atual? Suas alterações livres no texto serão substituídas pela minuta resolvida do modelo.',
+        )
+        if (!confirm) return
+      }
+
+      setIsReapplyingVars(true)
+      try {
+        // Encontra a melhor base de template:
+        // 1. Se rawTemplateBase possui tags {{...}}, usa ele
+        // 2. Se houver master template disponível, tenta encontrar por título ou usa o primeiro
+        let base = rawTemplateBase
+        if (!base || !base.includes('{{')) {
+          const matchedMaster =
+            availableMasterTemplates.find(
+              (m) =>
+                m.title && title && m.title.trim().toLowerCase() === title.trim().toLowerCase(),
+            ) || availableMasterTemplates[0]
+
+          if (matchedMaster?.extracted_content) {
+            base = matchedMaster.extracted_content
+            setRawTemplateBase(base)
+          }
+        }
+
+        if (!base) {
+          toast.warning('Nenhum modelo base encontrado para resolver variáveis.')
+          return
+        }
+
+        const resolved = renderContractTemplate(base, {
+          client: targetClient,
+          contract: {
+            value: Number(monthlyFee) || 0,
+            billing_period: billingPeriod,
+            start_date: startDate,
+            end_date: endDate,
+          },
+          office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+        })
+
+        setTemplateContent(resolved)
+        setIsManuallyEdited(false)
+        toast.success(
+          `Dados do cliente "${targetClient.name}" aplicados automaticamente no contrato!`,
+        )
+      } catch (err) {
+        toast.error('Erro ao resolver variáveis do cliente: ' + getErrorMessage(err))
+      } finally {
+        setIsReapplyingVars(false)
+      }
+    },
+    [
+      clientId,
+      clients,
+      contract,
+      isManuallyEdited,
+      rawTemplateBase,
+      availableMasterTemplates,
+      title,
+      monthlyFee,
+      billingPeriod,
+      startDate,
+      endDate,
+      officeSettings,
+    ],
+  )
+
+  // Ao trocar o cliente selecionado no dropdown da tela
+  const handleClientChange = (newClientId: string) => {
+    setClientId(newClientId)
+    const newClientObj = clients.find((c) => c.id === newClientId)
+
+    // Se o cliente tem valor acordado cadastrado no perfil e o usuário não digitou outro valor manualmente
+    if (newClientObj?.contract_value && (!monthlyFee || monthlyFee === 0)) {
+      setMonthlyFee(newClientObj.contract_value)
+    }
+    if (newClientObj?.billing_period) {
+      setBillingPeriod(newClientObj.billing_period as BillingPeriod)
+    }
+
+    // Dispara resolução automática das variáveis do contrato com os dados do novo cliente
+    // Se o texto nunca foi editado à mão ou se tem base conhecida, atualiza direto
+    if (!isManuallyEdited) {
+      handleReapplyClientData(newClientId, true)
+    } else {
+      toast.info(
+        `Cliente alterado para "${newClientObj?.name}". Como o texto da minuta foi modificado à mão, clique em "Reatualizar dados do cliente" para sincronizar o texto caso deseje.`,
+      )
+    }
+  }
 
   // Calculate resolved contractor info based on contractorType choice
   const resolvedContractor: ContractorInfo = useMemo(() => {
@@ -539,14 +723,33 @@ export default function ContratoDetalhes() {
       const res = await extractContractWithAI(file)
 
       if (res.extracted_content) {
-        setTemplateContent(res.extracted_content)
-        toast.success('Modelo de contrato extraído com sucesso pela IA!')
+        setRawTemplateBase(res.extracted_content)
+        setIsManuallyEdited(false)
+
+        // Se houver cliente selecionado e o texto extraído contiver variáveis, resolve
+        const currentClient = clients.find((c) => c.id === clientId) || contract?.expand?.client_id
+        let finalContent = res.extracted_content
+        if (currentClient && res.extracted_content.includes('{{')) {
+          finalContent = renderContractTemplate(res.extracted_content, {
+            client: currentClient,
+            contract: {
+              value: Number(monthlyFee) || 0,
+              billing_period: billingPeriod,
+              start_date: startDate,
+              end_date: endDate,
+            },
+            office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+          })
+        }
+
+        setTemplateContent(finalContent)
+        toast.success('Modelo de contrato extraído e preenchido com sucesso!')
 
         // Upload and link file in contract_templates
         const formData = new FormData()
         formData.append('contract_id', id)
         formData.append('file', file)
-        formData.append('extracted_content', res.extracted_content)
+        formData.append('extracted_content', finalContent)
 
         if (activeTemplateId) {
           await updateContractTemplate(activeTemplateId, formData)
@@ -734,10 +937,15 @@ export default function ContratoDetalhes() {
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="c-client" className="text-xs font-semibold text-slate-700">
-                    Cliente Vinculado *
-                  </Label>
-                  <Select value={clientId} onValueChange={setClientId}>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="c-client" className="text-xs font-semibold text-slate-700">
+                      Cliente Vinculado *
+                    </Label>
+                    <span className="text-[11px] text-blue-600 font-medium">
+                      Atualiza variáveis da minuta automaticamente
+                    </span>
+                  </div>
+                  <Select value={clientId} onValueChange={handleClientChange}>
                     <SelectTrigger id="c-client">
                       <SelectValue placeholder="Selecione o cliente" />
                     </SelectTrigger>
@@ -1407,17 +1615,46 @@ export default function ContratoDetalhes() {
 
               {/* Rich/Markdown Text Editor */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="template-text" className="text-xs font-semibold text-slate-700">
-                    Minuta Editável do Contrato
-                  </Label>
-                  <span className="text-[10px] text-slate-400">Suporta formatação Markdown</span>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="template-text" className="text-xs font-semibold text-slate-700">
+                      Minuta Editável do Contrato
+                    </Label>
+                    {isManuallyEdited && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-amber-50 text-amber-700 border-amber-300"
+                      >
+                        Editado à mão
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleReapplyClientData()}
+                      disabled={isReapplyingVars}
+                      className="h-7 text-xs text-blue-700 border-blue-200 hover:bg-blue-50 font-medium"
+                      title="Substitui novamente as variáveis com os dados do cliente atual"
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 mr-1 ${isReapplyingVars ? 'animate-spin' : ''}`}
+                      />
+                      Reatualizar dados do cliente
+                    </Button>
+                    <span className="text-[10px] text-slate-400">Markdown suportado</span>
+                  </div>
                 </div>
                 <Textarea
                   id="template-text"
                   rows={14}
                   value={templateContent}
-                  onChange={(e) => setTemplateContent(e.target.value)}
+                  onChange={(e) => {
+                    setTemplateContent(e.target.value)
+                    setIsManuallyEdited(true)
+                  }}
                   placeholder="O conteúdo do modelo extraído pela IA ou digitado aparecerá aqui..."
                   className="font-mono text-xs leading-relaxed bg-slate-50/50 border-slate-200 focus:bg-white resize-y"
                 />
