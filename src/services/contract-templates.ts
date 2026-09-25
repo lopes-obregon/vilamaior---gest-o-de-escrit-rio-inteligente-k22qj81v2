@@ -55,7 +55,7 @@ export const getAllContractTemplates = (includeContractSpecific = false) =>
     }),
   )
 
-export const MAX_CONTRACT_TEMPLATE_LENGTH = 50000
+export const MAX_CONTRACT_TEMPLATE_LENGTH = 100000
 
 function sanitizeTemplatePayload(
   data: FormData | Record<string, any>,

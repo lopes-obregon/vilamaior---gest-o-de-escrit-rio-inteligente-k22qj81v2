@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-25T14:36:09.035Z",
+  "generatedAt": "2026-09-25T15:16:10.618Z",
   "collections": [
     {
       "name": "users",
@@ -1367,7 +1367,8 @@
           "name": "clauses",
           "type": "text",
           "required": false,
-          "system": false
+          "system": false,
+          "max": 100000
         },
         {
           "name": "billing_period",
@@ -1661,7 +1662,8 @@
           "name": "extracted_content",
           "type": "text",
           "required": false,
-          "system": false
+          "system": false,
+          "max": 100000
         },
         {
           "name": "created",
