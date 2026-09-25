@@ -233,16 +233,14 @@ export default function ContratoDetalhes() {
             (m) => m.extracted_content && m.extracted_content.includes('{{cliente_nome}}'),
           )
 
-        const baseTemplateText =
-          storedContent.includes('{{cliente_nome}}') ||
-          storedContent.includes('{{cliente_cpf_cnpj}}')
-            ? storedContent
-            : matchingMaster?.extracted_content || storedContent
-
+        const baseTemplateText = matchingMaster?.extracted_content || storedContent
         setRawTemplateBase(baseTemplateText)
 
-        // Se o texto tiver tags de variáveis, resolve-as com os dados do cliente carregado
-        if (baseTemplateText.includes('{{') && activeClient) {
+        // Se a minuta salva do contrato contiver texto real já customizado/preenchido,
+        // SEMPRE carrega o storedContent fielmente para preservar qualquer edição manual salva!
+        // Apenas se o storedContent contiver tags {{...}} ainda não resolvidas e houver cliente,
+        // fazemos a resolução inicial.
+        if (storedContent && storedContent.includes('{{') && activeClient) {
           const customVars: Record<string, string> = {}
           if (Array.isArray(officeData?.contract_variables)) {
             for (const cv of officeData.contract_variables) {
@@ -252,7 +250,7 @@ export default function ContratoDetalhes() {
             }
           }
 
-          const resolved = renderContractTemplate(baseTemplateText, {
+          const resolved = renderContractTemplate(storedContent, {
             client: activeClient,
             contract: {
               value: feeVal,
@@ -584,6 +582,9 @@ export default function ContratoDetalhes() {
 
     try {
       setSaving(true)
+      // Se clauses estiver vazio ou não editado nas observações, espelha a minuta para redundância e compatibilidade
+      const clausesToSave = clauses.trim() || templateContent
+
       await updateContract(id, {
         title,
         client_id: clientId,
@@ -593,14 +594,14 @@ export default function ContratoDetalhes() {
         status,
         start_date: startDate || undefined,
         end_date: endDate || undefined,
-        clauses,
+        clauses: clausesToSave,
         contractor_type: contractorType,
         contractor_name: customContractorName,
         contractor_doc_type: customContractorDocType,
         contractor_tax_id: customContractorTaxId,
       })
 
-      // Save or update template content if present
+      // Salva ou atualiza a minuta em contract_templates vinculado a este contrato
       if (activeTemplateId) {
         await updateContractTemplate(activeTemplateId, {
           extracted_content: templateContent,
@@ -609,11 +610,15 @@ export default function ContratoDetalhes() {
         const createdTpl = await createContractTemplate({
           contract_id: id,
           extracted_content: templateContent,
+          title: title || 'Minuta do Contrato',
         })
         setActiveTemplateId(createdTpl.id)
       }
 
-      toast.success('Contrato e modelo salvos com sucesso!')
+      // Ao salvar com sucesso, a edição manual foi persistida
+      setIsManuallyEdited(false)
+
+      toast.success('Contrato e minuta salvos com sucesso!')
 
       // Se o valor foi alterado, oferecer atualização das faturas em aberto
       if (valueChanged) {

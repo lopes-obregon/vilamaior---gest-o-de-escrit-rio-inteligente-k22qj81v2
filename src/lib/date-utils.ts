@@ -41,6 +41,49 @@ export function formatBRDate(dateStr?: string | null): string {
   return `${day}/${month}/${year}`
 }
 
+export const MESES_EXTENSO = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+]
+
+/**
+ * Formata data por extenso no padrão pt-BR ("DD de Mês de AAAA", ex: "01 de Julho de 2024")
+ */
+export function formatBRDateExtenso(dateInput?: Date | string | null): string {
+  let d: Date
+  if (!dateInput) {
+    d = new Date()
+  } else if (typeof dateInput === 'string') {
+    const s = dateInput.slice(0, 10).split('-')
+    if (s.length === 3 && !isNaN(Number(s[0])) && !isNaN(Number(s[1])) && !isNaN(Number(s[2]))) {
+      d = new Date(Number(s[0]), Number(s[1]) - 1, Number(s[2]))
+    } else {
+      d = new Date(dateInput)
+    }
+  } else {
+    d = dateInput
+  }
+
+  if (isNaN(d.getTime())) {
+    d = new Date()
+  }
+
+  const dia = String(d.getDate()).padStart(2, '0')
+  const mes = MESES_EXTENSO[d.getMonth()]
+  const ano = d.getFullYear()
+  return `${dia} de ${mes} de ${ano}`
+}
+
 const MONTH_NAMES = [
   'Jan',
   'Fev',

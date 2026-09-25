@@ -1,6 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 import { valorPorExtenso } from '@/lib/extenso'
+import { formatBRDateExtenso } from '@/lib/date-utils'
 
 export interface ContractTemplateItem {
   id: string
@@ -213,6 +214,11 @@ export const CONTRACT_TEMPLATE_VARIABLES = [
     key: '{{data_fim}}',
     label: 'Data de Fim / Vencimento',
     description: 'Data de término ou indeterminado',
+  },
+  {
+    key: '{{data_atual}}',
+    label: 'Data Atual por Extenso',
+    description: 'Data de hoje para assinatura (Ex: 01 de Julho de 2024)',
   },
   {
     key: '{{escritorio_nome}}',
@@ -499,6 +505,7 @@ export function renderContractTemplate(
     '{{dia_vencimento}}': String(params.client.contract_billing_day || '10'),
     '{{data_inicio}}': fmtDate(params.contract.start_date),
     '{{data_fim}}': params.contract.end_date ? fmtDate(params.contract.end_date) : 'Indeterminado',
+    '{{data_atual}}': formatBRDateExtenso(new Date()),
     '{{escritorio_nome}}': params.office?.office_name || 'Vilamaior Contabilidade',
     '{{escritorio_cnpj}}': params.office?.tax_id || '',
     '{{escritorio_endereco}}': escritorioEnderecoStr,
