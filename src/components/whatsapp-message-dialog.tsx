@@ -8,6 +8,7 @@ import { api } from '@/services/api'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { useRealtime } from '@/hooks/use-realtime'
+import { useAuth } from '@/hooks/use-auth'
 import { Send, Phone, User, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -41,9 +42,16 @@ export function WhatsAppMessageDialog({ open, onOpenChange, client }: WhatsAppMe
     if (open && client) loadMessages()
   }, [open, client, loadMessages])
 
-  useRealtime('whatsapp_messages', () => {
-    if (open) loadMessages()
-  })
+  const { isAuthenticated } = useAuth()
+
+  // Só subscrever realtime se o modal estiver aberto e o usuário autenticado
+  useRealtime(
+    'whatsapp_messages',
+    () => {
+      if (open) loadMessages()
+    },
+    open && isAuthenticated,
+  )
 
   const handleSend = async () => {
     if (!content.trim() || !client) return

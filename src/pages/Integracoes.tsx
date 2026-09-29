@@ -189,14 +189,18 @@ export function Integracoes() {
     }
   }, [])
 
-  useRealtime('whatsapp_messages', () => {
-    api
-      .getAllWhatsAppMessages(50)
-      .then((res) => {
-        setWaMessages((res?.items as any) || [])
-      })
-      .catch(() => {})
-  })
+  useRealtime(
+    'whatsapp_messages',
+    () => {
+      api
+        .getAllWhatsAppMessages(50)
+        .then((res) => {
+          setWaMessages((res?.items as any) || [])
+        })
+        .catch(() => {})
+    },
+    isAdmin,
+  )
 
   useEffect(() => {
     loadData()

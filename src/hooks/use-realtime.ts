@@ -27,18 +27,26 @@ export function useRealtime<TRecord extends RecordModel = RecordModel>(
     let unsubscribeFn: (() => Promise<void>) | undefined
     let cancelled = false
 
-    pb.collection<TRecord>(collectionName)
-      .subscribe('*', (e) => {
-        callbackRef.current(e)
-      })
-      .then((fn) => {
-        if (cancelled) {
-          fn().catch(() => {})
-        } else {
-          unsubscribeFn = fn
-        }
-      })
-      .catch(() => {})
+    // Iniciar subscrição tratando qualquer erro de rede / 403 silenciosamente
+    try {
+      pb.collection<TRecord>(collectionName)
+        .subscribe('*', (e) => {
+          callbackRef.current(e)
+        })
+        .then((fn) => {
+          if (cancelled) {
+            fn().catch(() => {})
+          } else {
+            unsubscribeFn = fn
+          }
+        })
+        .catch((err) => {
+          // Falha na subscrição (ex: 403 auth mismatch, offline) não deve quebrar a UI
+          console.warn(`[realtime] Falha ao assinar ${collectionName}:`, err?.message || err)
+        })
+    } catch (err) {
+      console.warn(`[realtime] Erro síncrono ao assinar ${collectionName}:`, err)
+    }
 
     return () => {
       cancelled = true
