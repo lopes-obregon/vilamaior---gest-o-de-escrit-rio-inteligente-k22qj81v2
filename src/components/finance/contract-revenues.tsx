@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
@@ -13,8 +13,15 @@ import {
 import { TransactionFormDialog } from '@/components/finance/transaction-form-dialog'
 import { TransactionDeleteDialog } from '@/components/finance/transaction-delete-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
+import {
+  ContractAuditDialog,
+  type ContractAuditModalKind,
+} from '@/components/finance/contract-audit-dialog'
+import { getContracts, type Contract } from '@/services/contracts'
+import { getContractServices, type ContractServiceItem } from '@/services/contract-services'
+import { getInvoices, type Invoice } from '@/services/invoices'
 import { type Transaction } from '@/services/transactions'
-import { Plus, Pencil, Trash2, Users, FileText } from 'lucide-react'
+import { Plus, Pencil, Trash2, Users, FileText, ExternalLink } from 'lucide-react'
 import { formatBRDate } from '@/lib/date-utils'
 
 interface Props {
@@ -28,26 +35,52 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
   const [createOpen, setCreateOpen] = useState(false)
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
+  const [auditKind, setAuditKind] = useState<ContractAuditModalKind | null>(null)
+  const [contracts, setContracts] = useState<Contract[]>([])
+  const [contractServices, setContractServices] = useState<ContractServiceItem[]>([])
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+
+  useEffect(() => {
+    getContracts()
+      .then((cList) => {
+        setContracts(cList || [])
+        // Carrega serviços vinculados aos contratos para enriquecer a auditoria
+        Promise.all((cList || []).map((c) => getContractServices(c.id).catch(() => [])))
+          .then((allServices) => {
+            setContractServices(allServices.flat())
+          })
+          .catch(() => {})
+      })
+      .catch(() => {})
+
+    getInvoices()
+      .then(setInvoices)
+      .catch(() => {})
+  }, [])
 
   const revenues = useMemo(
-    () => transactions.filter((t) => t.category_group === 'contract_revenue'),
+    () =>
+      (transactions || []).filter(
+        (t) => t && t.category_group === 'contract_revenue' && t.is_active !== false,
+      ),
     [transactions],
   )
 
   const activeContracts = useMemo(
     () =>
-      users.filter(
+      (Array.isArray(users) ? users : []).filter(
         (u) =>
+          u &&
           u.role === 'client' &&
           (u.contract_status === 'ativo' || !u.contract_status) &&
-          (u.contract_value || 0) > 0,
+          (Number(u.contract_value) || 0) > 0,
       ),
     [users],
   )
 
   const totalMonthly = activeContracts.reduce((s, u) => {
-    const val = u.contract_value || 0
-    const period = u.billing_period || 'mensal'
+    const val = Number(u?.contract_value) || 0
+    const period = u?.billing_period || 'mensal'
     if (period === 'anual') return s + val / 12
     if (period === 'trimestral') return s + val / 3
     return s + val
@@ -63,37 +96,96 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
         <h2 className="text-lg font-bold text-slate-800">Contas e Receitas</h2>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="shadow-sm border border-slate-200">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center shrink-0">
-              <Users className="w-5 h-5 text-green-700" />
+        <Card
+          className="shadow-sm border border-slate-200 cursor-pointer transition-all hover:shadow-md hover:border-green-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 group"
+          onClick={() => setAuditKind('ativos')}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              setAuditKind('ativos')
+            }
+          }}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Users className="w-5 h-5 text-green-700" />
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 flex items-center gap-1">
+                  Contratos Ativos
+                  <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-green-600 transition-colors" />
+                </p>
+                <p className="text-xl font-bold text-slate-800">{activeContracts.length}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Contratos Ativos</p>
-              <p className="text-xl font-bold text-slate-800">{activeContracts.length}</p>
-            </div>
+            <span className="text-[10px] text-green-700 bg-green-50 px-2 py-0.5 rounded font-medium border border-green-200">
+              Clique p/ auditar
+            </span>
           </CardContent>
         </Card>
-        <Card className="shadow-sm border border-slate-200">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-              <Plus className="w-5 h-5 text-blue-700" />
+
+        <Card
+          className="shadow-sm border border-slate-200 cursor-pointer transition-all hover:shadow-md hover:border-blue-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 group"
+          onClick={() => setAuditKind('prevista')}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              setAuditKind('prevista')
+            }
+          }}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Plus className="w-5 h-5 text-blue-700" />
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 flex items-center gap-1">
+                  Receita Mensal Prevista
+                  <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-blue-600 transition-colors" />
+                </p>
+                <p className="text-xl font-bold text-blue-700">{fmt(totalMonthly)}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Receita Mensal Prevista</p>
-              <p className="text-xl font-bold text-blue-700">{fmt(totalMonthly)}</p>
-            </div>
+            <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-medium border border-blue-200">
+              Clique p/ auditar
+            </span>
           </CardContent>
         </Card>
-        <Card className="shadow-sm border border-slate-200">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-teal-100 flex items-center justify-center shrink-0">
-              <Plus className="w-5 h-5 text-teal-700" />
+
+        <Card
+          className="shadow-sm border border-slate-200 cursor-pointer transition-all hover:shadow-md hover:border-teal-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 group"
+          onClick={() => setAuditKind('registradas')}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              setAuditKind('registradas')
+            }
+          }}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-teal-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Plus className="w-5 h-5 text-teal-700" />
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 flex items-center gap-1">
+                  Receitas Registradas
+                  <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-teal-600 transition-colors" />
+                </p>
+                <p className="text-xl font-bold text-slate-800">{revenues.length}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Receitas Registradas</p>
-              <p className="text-xl font-bold text-slate-800">{revenues.length}</p>
-            </div>
+            <span className="text-[10px] text-teal-700 bg-teal-50 px-2 py-0.5 rounded font-medium border border-teal-200">
+              Clique p/ auditar
+            </span>
           </CardContent>
         </Card>
       </div>
@@ -125,8 +217,12 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
             {revenues.map((t) => (
               <TableRow key={t.id} className="hover:bg-slate-50/50">
                 <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
-                <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
-                <TableCell className="text-slate-500">{t.category || '-'}</TableCell>
+                <TableCell className="font-medium text-slate-800">
+                  {t.description && t.description.trim() ? t.description : 'Sem descrição'}
+                </TableCell>
+                <TableCell className="text-slate-500">
+                  {t.category && t.category.trim() ? t.category : '—'}
+                </TableCell>{' '}
                 <TableCell className="text-right font-semibold text-green-700">
                   {fmt(t.amount)}
                 </TableCell>
@@ -241,6 +337,17 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
         onOpenChange={(v) => !v && setDeleteTx(null)}
         transaction={deleteTx}
         onDeleted={onReload}
+      />
+
+      <ContractAuditDialog
+        open={auditKind !== null}
+        onOpenChange={(open) => !open && setAuditKind(null)}
+        kind={auditKind}
+        users={users}
+        contracts={contracts}
+        contractServices={contractServices}
+        transactions={transactions}
+        invoices={invoices}
       />
     </div>
   )

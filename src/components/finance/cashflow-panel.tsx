@@ -39,19 +39,24 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
     const catDespesasMap: Record<string, number> = {}
 
     // Transações passadas e registradas
-    transactions.forEach((tx) => {
-      if (!tx.date) return
+    const safeTxList = Array.isArray(transactions) ? transactions : []
+    safeTxList.forEach((tx) => {
+      if (!tx?.date || typeof tx.date !== 'string' || tx.date.trim() === '') return
       const txDate = new Date(tx.date)
       if (isNaN(txDate.getTime())) return
 
       const amt = Number(tx.amount) || 0
       if (txDate >= ninetyDaysAgo && txDate <= now) {
         // Agrupar por semana ou a cada 5 dias para visualização limpa
-        const dateKey = tx.date.slice(0, 10)
-        const weekKey = `${dateKey.slice(5, 7)}/${dateKey.slice(8, 10)}`
+        const rawDate = String(tx.date).trim()
+        const dateKey = rawDate.slice(0, 10)
+        if (dateKey.length < 10) return
+        const monthPart = dateKey.slice(5, 7) || '00'
+        const dayPart = dateKey.slice(8, 10) || '00'
+        const weekKey = `${monthPart}/${dayPart}`
 
         const curr = intervalsMap.get(weekKey) || { dateKey: weekKey, receitas: 0, despesas: 0 }
-        const catName = tx.category || 'Outros'
+        const catName = (tx.category && tx.category.trim()) || 'Outros'
 
         if (tx.type === 'entrada') {
           curr.receitas += amt
@@ -67,16 +72,21 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
     })
 
     // Invoices recebidas nos últimos 90 dias
-    invoices.forEach((inv) => {
-      const invDateStr = inv.paid_date || inv.due_date
-      if (!invDateStr) return
+    const safeInvList = Array.isArray(invoices) ? invoices : []
+    safeInvList.forEach((inv) => {
+      const invDateStr = inv?.paid_date || inv?.due_date
+      if (!invDateStr || typeof invDateStr !== 'string' || invDateStr.trim() === '') return
       const invDate = new Date(invDateStr)
       if (isNaN(invDate.getTime())) return
 
       if (invDate >= ninetyDaysAgo && invDate <= now && inv.status === 'pago') {
         const amt = Number(inv.amount) || 0
-        const dateKey = invDateStr.slice(0, 10)
-        const weekKey = `${dateKey.slice(5, 7)}/${dateKey.slice(8, 10)}`
+        const rawDate = String(invDateStr).trim()
+        const dateKey = rawDate.slice(0, 10)
+        if (dateKey.length < 10) return
+        const monthPart = dateKey.slice(5, 7) || '00'
+        const dayPart = dateKey.slice(8, 10) || '00'
+        const weekKey = `${monthPart}/${dayPart}`
         const curr = intervalsMap.get(weekKey) || { dateKey: weekKey, receitas: 0, despesas: 0 }
         curr.receitas += amt
         totalReceitas += amt
@@ -101,18 +111,18 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
 
     // Previsão próximos 7 dias
     let previsto7 = 0
-    invoices.forEach((inv) => {
-      if (inv.status === 'pendente' && inv.due_date) {
+    safeInvList.forEach((inv) => {
+      if (inv?.status === 'pendente' && inv?.due_date) {
         const d = new Date(inv.due_date)
-        if (d >= now && d <= sevenDaysAhead) {
+        if (!isNaN(d.getTime()) && d >= now && d <= sevenDaysAhead) {
           previsto7 += Number(inv.amount) || 0
         }
       }
     })
-    transactions.forEach((tx) => {
-      if (tx.date) {
+    safeTxList.forEach((tx) => {
+      if (tx?.date) {
         const d = new Date(tx.date)
-        if (d >= now && d <= sevenDaysAhead) {
+        if (!isNaN(d.getTime()) && d >= now && d <= sevenDaysAhead) {
           const amt = Number(tx.amount) || 0
           if (tx.type === 'entrada') previsto7 += amt
           else previsto7 -= amt

@@ -67,21 +67,26 @@ function buildMonthKeys(
   const set = new Set<string>()
 
   // 1. All past months with active contract revenue transactions
-  for (const t of transactions) {
-    if (t.is_active === false) continue
+  for (const t of transactions || []) {
+    if (!t || t.is_active === false) continue
     if (t.type !== 'entrada') continue
     if (t.category_group !== 'contract_revenue') continue
-    if (!t.date) continue
-    const ym = t.date.slice(0, 7)
-    if (ym && ym.length === 7) set.add(ym)
+    if (!t.date || typeof t.date !== 'string') continue
+    const cleanDate = t.date.trim()
+    if (cleanDate.length >= 7) {
+      const ym = cleanDate.slice(0, 7)
+      if (/^\d{4}-\d{2}$/.test(ym)) set.add(ym)
+    }
   }
 
   // 2. All months with paid invoices
-  for (const inv of invoices) {
-    if (!isInvoicePaid(inv.status)) continue
+  for (const inv of invoices || []) {
+    if (!inv || !isInvoicePaid(inv.status || '')) continue
     const dt = getInvoicePaymentDate(inv)
-    const ym = dt.slice(0, 7)
-    if (ym && ym.length === 7) set.add(ym)
+    if (dt && typeof dt === 'string' && dt.length >= 7) {
+      const ym = dt.slice(0, 7)
+      if (/^\d{4}-\d{2}$/.test(ym)) set.add(ym)
+    }
   }
 
   // 3. Current month is always included
@@ -171,28 +176,33 @@ export function RevenueForecastChart({
       if (!t || t.is_active === false) continue
       if (t.type !== 'entrada') continue
       if (t.category_group !== 'contract_revenue') continue
-      if (!t.date) continue
-      const ym = String(t.date).slice(0, 7)
-      realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (Number(t.amount) || 0))
+      if (!t.date || typeof t.date !== 'string') continue
+      const cleanDate = t.date.trim()
+      if (cleanDate.length >= 7) {
+        const ym = cleanDate.slice(0, 7)
+        if (/^\d{4}-\d{2}$/.test(ym)) {
+          realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (Number(t.amount) || 0))
+        }
+      }
     }
 
     // 2. Also track transaction IDs linked to paid invoices to avoid double counting
     for (const inv of safeInv) {
-      if (inv && isInvoicePaid(inv.status) && inv.transaction_id) {
+      if (inv && isInvoicePaid(inv.status || '') && inv.transaction_id) {
         linkedTxIds.add(inv.transaction_id)
       }
     }
 
     // 3. Include any paid invoices that do NOT have an active linked transaction in `transactions`
     for (const inv of safeInv) {
-      if (!inv || !isInvoicePaid(inv.status)) continue
+      if (!inv || !isInvoicePaid(inv.status || '')) continue
       const hasLinkedTx =
         inv.transaction_id &&
         safeTx.some((t) => t && t.id === inv.transaction_id && t.is_active !== false)
       if (!hasLinkedTx) {
         const dt = getInvoicePaymentDate(inv)
         const ym = (dt || '').slice(0, 7)
-        if (ym && ym.length === 7) {
+        if (ym && ym.length === 7 && /^\d{4}-\d{2}$/.test(ym)) {
           realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (Number(inv.amount) || 0))
         }
       }
@@ -230,14 +240,15 @@ export function RevenueForecastChart({
     const linkedTxIds = new Set<string>()
 
     // Transactions from contract_revenue
-    for (const t of transactions) {
-      if (t.is_active === false) continue
+    for (const t of transactions || []) {
+      if (!t || t.is_active === false) continue
       if (t.type !== 'entrada') continue
       if (t.category_group !== 'contract_revenue') continue
-      if (t.date?.slice(0, 7) === ym) {
+      const tDate = typeof t.date === 'string' ? t.date.trim() : ''
+      if (tDate.length >= 7 && tDate.slice(0, 7) === ym) {
         list.push({
           id: t.id,
-          description: t.description,
+          description: t.description || 'Receita de contrato',
           amount: Number(t.amount) || 0,
           date: t.date,
         })
@@ -245,20 +256,20 @@ export function RevenueForecastChart({
     }
 
     // Check paid invoices
-    for (const inv of invoices) {
-      if (isInvoicePaid(inv.status) && inv.transaction_id) {
+    for (const inv of invoices || []) {
+      if (inv && isInvoicePaid(inv.status || '') && inv.transaction_id) {
         linkedTxIds.add(inv.transaction_id)
       }
     }
 
-    for (const inv of invoices) {
-      if (!isInvoicePaid(inv.status)) continue
+    for (const inv of invoices || []) {
+      if (!inv || !isInvoicePaid(inv.status || '')) continue
       const hasLinkedTx =
         inv.transaction_id &&
-        transactions.some((t) => t.id === inv.transaction_id && t.is_active !== false)
+        (transactions || []).some((t) => t && t.id === inv.transaction_id && t.is_active !== false)
       if (!hasLinkedTx) {
         const dt = getInvoicePaymentDate(inv)
-        if (dt.slice(0, 7) === ym) {
+        if (dt && typeof dt === 'string' && dt.length >= 7 && dt.slice(0, 7) === ym) {
           const clientName = inv.expand?.client_id?.name || 'Cliente'
           list.push({
             id: inv.id,
@@ -279,11 +290,15 @@ export function RevenueForecastChart({
           if (!drilldown?.yearMonth) return true
           const parts = drilldown.yearMonth.split('-')
           const monthNum = parseInt(parts[1], 10) || 1
-          const period = u.billing_period || 'mensal'
+          const period = u?.billing_period || 'mensal'
           if (period === 'mensal') return true
 
           let startMonth = 1
-          if (u.contract_start_date && u.contract_start_date.length >= 7) {
+          if (
+            u?.contract_start_date &&
+            typeof u.contract_start_date === 'string' &&
+            u.contract_start_date.length >= 7
+          ) {
             const parsed = parseInt(u.contract_start_date.substring(5, 7), 10)
             if (!isNaN(parsed) && parsed >= 1 && parsed <= 12) {
               startMonth = parsed
@@ -299,9 +314,9 @@ export function RevenueForecastChart({
           return true
         })
         .map((u) => ({
-          id: u.id,
-          name: `${u.name} (${u.billing_period || 'mensal'})`,
-          amount: u.contract_value || 0,
+          id: u?.id || Math.random().toString(),
+          name: `${u?.name || 'Cliente'} (${u?.billing_period || 'mensal'})`,
+          amount: Number(u?.contract_value) || 0,
           paid: false,
         }))
     : []

@@ -447,9 +447,13 @@ export function InvoicesSection({ onReload }: Props) {
                     {inv.expand?.contract_id ? (
                       <span
                         className="inline-flex items-center text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 max-w-[150px] truncate"
-                        title={inv.expand.contract_id.title}
+                        title={inv.expand?.contract_id?.title || 'Contrato'}
                       >
-                        📄 {inv.expand.contract_id.title || 'Contrato'}
+                        📄 {inv.expand?.contract_id?.title || 'Contrato'}
+                      </span>
+                    ) : inv.contract_id ? (
+                      <span className="text-[11px] text-slate-400 italic">
+                        Contrato #{inv.contract_id.slice(0, 7)}
                       </span>
                     ) : (
                       <span className="text-[11px] text-slate-400 italic">Avulso</span>

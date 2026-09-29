@@ -6,6 +6,9 @@ import { Badge } from '@/components/ui/badge'
 import { TrendingUp, TrendingDown, Wallet, Users, Building2, User } from 'lucide-react'
 import { type Transaction } from '@/services/transactions'
 import { getInvoices, type Invoice } from '@/services/invoices'
+import { getContracts, type Contract } from '@/services/contracts'
+import { getContractServices, type ContractServiceItem } from '@/services/contract-services'
+import { ContractAuditDialog } from '@/components/finance/contract-audit-dialog'
 import { RevenueForecastChart } from '@/components/finance/revenue-forecast-chart'
 import { ExpenseComparisonChart } from '@/components/finance/expense-comparison-chart'
 import {
@@ -54,6 +57,9 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   const [context, setContext] = useState<'pj' | 'pf'>('pj')
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
   const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [contracts, setContracts] = useState<Contract[]>([])
+  const [contractServices, setContractServices] = useState<ContractServiceItem[]>([])
+  const [auditPrevistaOpen, setAuditPrevistaOpen] = useState(false)
 
   // Load invoices once + when a card is opened (so the status badges / overdue
   // promotion in the backend stay fresh). Kept separate from the transactions
@@ -65,6 +71,14 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   }
   useEffect(() => {
     reloadInvoices()
+    getContracts()
+      .then((cList) => {
+        setContracts(cList || [])
+        Promise.all((cList || []).map((c) => getContractServices(c.id).catch(() => [])))
+          .then((allServices) => setContractServices(allServices.flat()))
+          .catch(() => {})
+      })
+      .catch(() => {})
   }, [])
 
   // If the admin disables PF while it is active, drop back to PJ.
@@ -78,14 +92,15 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
 
   const totals = useMemo(() => {
     const ctxTx = (transactions || []).filter((t) => (t.account_type || 'pj') === accountType)
-    const monthTx = ctxTx.filter(
-      (t) => toYearMonth(t.date || new Date().toISOString()) === activeMonth,
-    )
+    const monthTx = ctxTx.filter((t) => {
+      if (!t?.date || typeof t.date !== 'string') return false
+      return toYearMonth(t.date) === activeMonth
+    })
     const entradas = monthTx
-      .filter((t) => t.type === 'entrada')
+      .filter((t) => t?.type === 'entrada')
       .reduce((s, t) => s + (Number(t.amount) || 0), 0)
     const saidas = monthTx
-      .filter((t) => t.type === 'saida')
+      .filter((t) => t?.type === 'saida')
       .reduce((s, t) => s + (Number(t.amount) || 0), 0)
     const safeUsers = Array.isArray(users) ? users : []
     const activeContracts =
@@ -159,7 +174,10 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   const monthTx = useMemo(
     () =>
       deduplicateTransactions(
-        ctxTx.filter((t) => toYearMonth(t.date || new Date().toISOString()) === activeMonth),
+        ctxTx.filter((t) => {
+          if (!t?.date || typeof t.date !== 'string') return false
+          return toYearMonth(t.date) === activeMonth
+        }),
       ).sort((a, b) => {
         const dateA = toISODate(a.date || '') || '1970-01-01'
         const dateB = toISODate(b.date || '') || '1970-01-01'
@@ -290,14 +308,24 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
         {cards.map((c) => (
           <Card
             key={c.label}
-            className="shadow-sm border border-slate-200 cursor-pointer transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            onClick={() => setActiveCard(c.kind)}
+            className="shadow-sm border border-slate-200 cursor-pointer transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 group"
+            onClick={() => {
+              if (c.kind === 'receita') {
+                setAuditPrevistaOpen(true)
+              } else {
+                setActiveCard(c.kind)
+              }
+            }}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
-                setActiveCard(c.kind)
+                if (c.kind === 'receita') {
+                  setAuditPrevistaOpen(true)
+                } else {
+                  setActiveCard(c.kind)
+                }
               }
             }}
           >
@@ -365,6 +393,18 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
         invoices={invoices}
         activeMonth={activeMonth}
         fmt={fmt}
+      />
+
+      <ContractAuditDialog
+        open={auditPrevistaOpen}
+        onOpenChange={setAuditPrevistaOpen}
+        kind="prevista"
+        users={users}
+        contracts={contracts}
+        contractServices={contractServices}
+        transactions={transactions}
+        invoices={invoices}
+        activeMonth={activeMonth}
       />
     </div>
   )
@@ -666,9 +706,13 @@ function CardDetailDialog({
                         >
                           <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
                           <TableCell className="font-medium text-slate-800">
-                            {t.description}
+                            {t.description && t.description.trim()
+                              ? t.description
+                              : 'Sem descrição'}
                           </TableCell>
-                          <TableCell className="text-slate-500">{t.category || '-'}</TableCell>
+                          <TableCell className="text-slate-500">
+                            {t.category && t.category.trim() ? t.category : '—'}
+                          </TableCell>
                           {isSaldo && (
                             <TableCell>
                               <Badge

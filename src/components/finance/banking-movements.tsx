@@ -307,7 +307,9 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
                     />
                   </TableCell>
                   <TableCell className="text-slate-500">{formatBRDate(t.date)}</TableCell>
-                  <TableCell className="font-medium text-slate-800">{t.description}</TableCell>
+                  <TableCell className="font-medium text-slate-800">
+                    {t.description && t.description.trim() ? t.description : 'Sem descrição'}
+                  </TableCell>
                   <TableCell>
                     <Badge
                       variant="outline"
