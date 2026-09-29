@@ -317,16 +317,17 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <RevenueForecastChart
             users={users}
-            transactions={ctxTx}
+            transactions={transactions}
+            invoices={invoices}
             selectedMonth={selectedMonth}
-            onMonthSelect={handleMonthSelect}
+            onMonthSelect={setSelectedMonth}
           />
           <ExpenseComparisonChart
             transactions={ctxTx}
             accountType="pj"
             selectedMonth={selectedMonth}
-            onMonthSelect={handleMonthSelect}
-          />
+            onMonthSelect={setSelectedMonth}
+          />{' '}
         </div>
       )}
       {context === 'pf' && (

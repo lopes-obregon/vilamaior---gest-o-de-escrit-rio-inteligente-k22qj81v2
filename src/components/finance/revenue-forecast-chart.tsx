@@ -4,10 +4,12 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell } from 'recharts'
 import { ChartDetailModal } from './chart-detail-modal'
 import type { Transaction } from '@/services/transactions'
+import type { Invoice } from '@/services/invoices'
 
 interface Props {
   users: any[]
   transactions: Transaction[]
+  invoices?: Invoice[]
   selectedMonth?: string | null
   onMonthSelect?: (month: string | null) => void
 }
@@ -45,8 +47,20 @@ function formatCurrency(val: number) {
   }).format(val)
 }
 
+function isInvoicePaid(status: string): boolean {
+  return status === 'pago' || status === 'paga'
+}
+
+function getInvoicePaymentDate(inv: Invoice): string {
+  if (inv.paid_date && inv.paid_date.length >= 7) return inv.paid_date
+  if (inv.due_date && inv.due_date.length >= 7) return inv.due_date
+  if (inv.created && inv.created.length >= 7) return inv.created
+  return ''
+}
+
 function buildMonthKeys(
   transactions: Transaction[],
+  invoices: Invoice[],
   currentYearMonth: string,
   forecastAhead = 6,
 ): string[] {
@@ -62,7 +76,15 @@ function buildMonthKeys(
     if (ym && ym.length === 7) set.add(ym)
   }
 
-  // 2. Current month is always included
+  // 2. All months with paid invoices
+  for (const inv of invoices) {
+    if (!isInvoicePaid(inv.status)) continue
+    const dt = getInvoicePaymentDate(inv)
+    const ym = dt.slice(0, 7)
+    if (ym && ym.length === 7) set.add(ym)
+  }
+
+  // 3. Current month is always included
   set.add(currentYearMonth)
 
   // 3. Exactly `forecastAhead` months ahead from now
@@ -76,7 +98,13 @@ function buildMonthKeys(
   return Array.from(set).sort()
 }
 
-export function RevenueForecastChart({ users, transactions, selectedMonth, onMonthSelect }: Props) {
+export function RevenueForecastChart({
+  users,
+  transactions,
+  invoices = [],
+  selectedMonth,
+  onMonthSelect,
+}: Props) {
   const [drilldown, setDrilldown] = useState<{
     yearMonth: string
     isForecast: boolean
@@ -129,26 +157,51 @@ export function RevenueForecastChart({ users, transactions, selectedMonth, onMon
       }, 0)
     }
 
-    const monthKeys = buildMonthKeys(transactions, currentYearMonth, 6)
+    const monthKeys = buildMonthKeys(transactions, invoices, currentYearMonth, 6)
 
-    // Aggregate realized revenue per YYYY-MM (deduplicated — Set of keys)
+    // Aggregate realized revenue per YYYY-MM
+    // 1. From active contract_revenue transactions
     const realizedByMonth = new Map<string, number>()
+    const linkedTxIds = new Set<string>()
+
     for (const t of transactions) {
       if (t.is_active === false) continue
       if (t.type !== 'entrada') continue
       if (t.category_group !== 'contract_revenue') continue
       if (!t.date) continue
       const ym = t.date.slice(0, 7)
-      realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (t.amount || 0))
+      realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (Number(t.amount) || 0))
+    }
+
+    // 2. Also track transaction IDs linked to paid invoices to avoid double counting
+    for (const inv of invoices) {
+      if (isInvoicePaid(inv.status) && inv.transaction_id) {
+        linkedTxIds.add(inv.transaction_id)
+      }
+    }
+
+    // 3. Include any paid invoices that do NOT have an active linked transaction in `transactions`
+    for (const inv of invoices) {
+      if (!isInvoicePaid(inv.status)) continue
+      const hasLinkedTx =
+        inv.transaction_id &&
+        transactions.some((t) => t.id === inv.transaction_id && t.is_active !== false)
+      if (!hasLinkedTx) {
+        const dt = getInvoicePaymentDate(inv)
+        const ym = dt.slice(0, 7)
+        if (ym && ym.length === 7) {
+          realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (Number(inv.amount) || 0))
+        }
+      }
     }
 
     return monthKeys.map((ym) => ({
       yearMonth: ym,
       label: formatMonthLabel(ym),
-      realizado: ym <= currentYearMonth ? realizedByMonth.get(ym) || 0 : 0,
+      realizado: realizedByMonth.get(ym) || 0,
       previsto: ym >= currentYearMonth ? getProjectedForMonthKey(ym) : 0,
     }))
-  }, [users, transactions, activeContracts])
+  }, [users, transactions, invoices, activeContracts])
 
   const handleBarClick = (payload: any, series: 'realizado' | 'previsto') => {
     const ym = payload?.yearMonth
@@ -167,14 +220,55 @@ export function RevenueForecastChart({ users, transactions, selectedMonth, onMon
   }
 
   // Build items for drilldown modal
-  const drilldownTransactions = drilldown
-    ? transactions.filter((t) => {
-        if (t.is_active === false) return false
-        if (t.type !== 'entrada') return false
-        if (t.category_group !== 'contract_revenue') return false
-        return t.date?.slice(0, 7) === drilldown.yearMonth
-      })
-    : []
+  const drilldownTransactions = useMemo(() => {
+    if (!drilldown || drilldown.isForecast) return []
+    const ym = drilldown.yearMonth
+    const list: Array<{ id: string; description: string; amount: number; date: string }> = []
+    const linkedTxIds = new Set<string>()
+
+    // Transactions from contract_revenue
+    for (const t of transactions) {
+      if (t.is_active === false) continue
+      if (t.type !== 'entrada') continue
+      if (t.category_group !== 'contract_revenue') continue
+      if (t.date?.slice(0, 7) === ym) {
+        list.push({
+          id: t.id,
+          description: t.description,
+          amount: Number(t.amount) || 0,
+          date: t.date,
+        })
+      }
+    }
+
+    // Check paid invoices
+    for (const inv of invoices) {
+      if (isInvoicePaid(inv.status) && inv.transaction_id) {
+        linkedTxIds.add(inv.transaction_id)
+      }
+    }
+
+    for (const inv of invoices) {
+      if (!isInvoicePaid(inv.status)) continue
+      const hasLinkedTx =
+        inv.transaction_id &&
+        transactions.some((t) => t.id === inv.transaction_id && t.is_active !== false)
+      if (!hasLinkedTx) {
+        const dt = getInvoicePaymentDate(inv)
+        if (dt.slice(0, 7) === ym) {
+          const clientName = inv.expand?.client_id?.name || 'Cliente'
+          list.push({
+            id: inv.id,
+            description: `Fatura ${inv.invoice_number || inv.id} (${clientName})`,
+            amount: Number(inv.amount) || 0,
+            date: dt,
+          })
+        }
+      }
+    }
+
+    return list
+  }, [drilldown, transactions, invoices])
 
   const drilldownData = drilldown?.isForecast
     ? activeContracts
@@ -208,10 +302,6 @@ export function RevenueForecastChart({ users, transactions, selectedMonth, onMon
           paid: false,
         }))
     : []
-
-  const drilldownTotal = drilldown?.isForecast
-    ? drilldownData.reduce((s, i) => s + i.amount, 0)
-    : drilldownTransactions.reduce((s, t) => s + (t.amount || 0), 0)
 
   return (
     <>

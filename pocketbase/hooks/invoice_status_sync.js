@@ -49,7 +49,14 @@ onRecordCreate((e) => {
         var txCol = $app.findCollectionByNameOrId('transactions')
         var newTx = new Record(txCol)
         var paidDate = inv.getString('paid_date')
-        if (!paidDate) paidDate = new Date().toISOString().slice(0, 10)
+        if (!paidDate) {
+          var dueDate = inv.getString('due_date')
+          if (dueDate && dueDate.length >= 10) {
+            paidDate = dueDate.slice(0, 10)
+          } else {
+            paidDate = new Date().toISOString().slice(0, 10)
+          }
+        }
         newTx.set('description', 'Recebimento - Fatura ' + inv.getString('invoice_number'))
         newTx.set('amount', inv.get('amount') || 0)
         newTx.set('type', 'entrada')
@@ -119,7 +126,14 @@ onRecordUpdate((e) => {
         var txCol = $app.findCollectionByNameOrId('transactions')
         var newTx = new Record(txCol)
         var paidDate = inv.getString('paid_date')
-        if (!paidDate) paidDate = new Date().toISOString().slice(0, 10)
+        if (!paidDate) {
+          var dueDate = inv.getString('due_date')
+          if (dueDate && dueDate.length >= 10) {
+            paidDate = dueDate.slice(0, 10)
+          } else {
+            paidDate = new Date().toISOString().slice(0, 10)
+          }
+        }
         newTx.set('description', 'Recebimento - Fatura ' + inv.getString('invoice_number'))
         newTx.set('amount', inv.get('amount') || 0)
         newTx.set('type', 'entrada')
