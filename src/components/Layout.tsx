@@ -133,7 +133,6 @@ export default function Layout() {
       roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
     },
     { name: 'Integrações', href: '/integracoes', icon: Plug, roles: ['admin'] },
-    { name: 'WhatsApp', href: '/configuracoes/whatsapp', icon: Settings, roles: ['admin'] },
   ]
 
   const filteredNav = nav.filter((item) => item.roles.includes(user?.role || 'client'))

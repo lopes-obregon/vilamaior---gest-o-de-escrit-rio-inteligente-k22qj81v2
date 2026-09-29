@@ -17,11 +17,9 @@ export function useRealtime<TRecord extends RecordModel = RecordModel>(
   collectionName: string,
   callback: (data: RecordSubscription<TRecord>) => void,
   enabled: boolean = true,
-  debounceMs: number = 0,
 ) {
   const callbackRef = useRef(callback)
   callbackRef.current = callback
-  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
     if (!enabled) return
@@ -31,14 +29,7 @@ export function useRealtime<TRecord extends RecordModel = RecordModel>(
 
     pb.collection<TRecord>(collectionName)
       .subscribe('*', (e) => {
-        if (debounceMs > 0) {
-          if (timerRef.current) clearTimeout(timerRef.current)
-          timerRef.current = setTimeout(() => {
-            callbackRef.current(e)
-          }, debounceMs)
-        } else {
-          callbackRef.current(e)
-        }
+        callbackRef.current(e)
       })
       .then((fn) => {
         if (cancelled) {
@@ -51,12 +42,11 @@ export function useRealtime<TRecord extends RecordModel = RecordModel>(
 
     return () => {
       cancelled = true
-      if (timerRef.current) clearTimeout(timerRef.current)
       if (unsubscribeFn) {
         unsubscribeFn().catch(() => {})
       }
     }
-  }, [collectionName, enabled, debounceMs])
+  }, [collectionName, enabled])
 }
 
 export default useRealtime

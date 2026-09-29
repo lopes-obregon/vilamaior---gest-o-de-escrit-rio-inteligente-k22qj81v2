@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Plug,
   RefreshCw,
@@ -76,6 +77,30 @@ import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
 
 export function Integracoes() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const validTabs = ['google', 'services', 'whatsapp', 'fiscal', 'webhook']
+  const initialTab = tabParam && validTabs.includes(tabParam) ? tabParam : 'services'
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
   const { isAdmin } = useAuth()
   const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
   const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
@@ -519,7 +544,7 @@ export function Integracoes() {
         </div>
       </div>
 
-      <Tabs defaultValue="services" className="space-y-6">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="bg-slate-100 p-1 border border-slate-200 flex flex-wrap h-auto gap-1">
           <TabsTrigger value="google" className="text-xs font-semibold gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-blue-600" />

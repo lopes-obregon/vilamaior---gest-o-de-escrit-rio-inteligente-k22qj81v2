@@ -182,7 +182,7 @@ export default function Financeiro() {
     }
   }, [load])
 
-  useRealtime('transactions', loadTransactions, true, 1500)
+  useRealtime('transactions', loadTransactions)
   useRealtime('users', loadUsers)
   useRealtime('invoices', loadInvoices)
 
@@ -272,34 +272,48 @@ export default function Financeiro() {
           {/* Main Content Pane */}
           <div className="lg:col-span-9 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
             {activeSection === 'resumo' && (
-              <FinancialDashboard
-                transactions={transactions}
-                users={users}
-                pfEnabled={visibility.pf}
-              />
+              <FinanceErrorBoundary>
+                <FinancialDashboard
+                  transactions={transactions}
+                  users={users}
+                  pfEnabled={visibility.pf}
+                />
+              </FinanceErrorBoundary>
             )}
 
             {activeSection === 'fluxo-caixa' && (
-              <CashFlowPanel transactions={transactions} invoices={invoices} />
+              <FinanceErrorBoundary>
+                <CashFlowPanel transactions={transactions} invoices={invoices} />
+              </FinanceErrorBoundary>
             )}
 
-            {activeSection === 'faturas' && <InvoicesSection onReload={load} />}
+            {activeSection === 'faturas' && (
+              <FinanceErrorBoundary>
+                <InvoicesSection onReload={load} />
+              </FinanceErrorBoundary>
+            )}
 
             {activeSection === 'movimentacoes' && (
-              <BankingMovements transactions={transactions} userId={user?.id} onReload={load} />
+              <FinanceErrorBoundary>
+                <BankingMovements transactions={transactions} userId={user?.id} onReload={load} />
+              </FinanceErrorBoundary>
             )}
 
             {activeSection === 'contas-fixas' && (
-              <FixedExpenses transactions={transactions} userId={user?.id} onReload={load} />
+              <FinanceErrorBoundary>
+                <FixedExpenses transactions={transactions} userId={user?.id} onReload={load} />
+              </FinanceErrorBoundary>
             )}
 
             {activeSection === 'contratos' && (
-              <ContractRevenues
-                transactions={transactions}
-                users={users}
-                userId={user?.id}
-                onReload={load}
-              />
+              <FinanceErrorBoundary>
+                <ContractRevenues
+                  transactions={transactions}
+                  users={users}
+                  userId={user?.id}
+                  onReload={load}
+                />
+              </FinanceErrorBoundary>
             )}
           </div>
         </div>

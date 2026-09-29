@@ -143,11 +143,7 @@ const App = () => (
                 />
                 <Route
                   path="/configuracoes/whatsapp"
-                  element={
-                    <ErrorBoundary fallbackTitle="Erro no WhatsApp">
-                      <WhatsApp />
-                    </ErrorBoundary>
-                  }
+                  element={<Navigate to="/integracoes?tab=whatsapp" replace />}
                 />
               </Route>
               <Route path="*" element={<NotFound />} />

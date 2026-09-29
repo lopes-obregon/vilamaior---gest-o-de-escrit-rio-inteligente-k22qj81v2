@@ -22,6 +22,7 @@ const chartConfig = {
 }
 
 function formatMonthLabel(ym: string): string {
+  if (!ym || typeof ym !== 'string' || !ym.includes('-')) return ym || ''
   const [y, m] = ym.split('-')
   const months = [
     'Jan',
@@ -37,16 +38,19 @@ function formatMonthLabel(ym: string): string {
     'Nov',
     'Dez',
   ]
-  const idx = parseInt(m, 10) - 1
-  return `${months[idx] || m}/${y.slice(2)}`
+  const idx = parseInt(m || '', 10) - 1
+  const shortYear = y && y.length >= 4 ? y.slice(2) : y || ''
+  return `${months[idx] || m || ''}/${shortYear}`
 }
 
-function formatCurrency(val: number) {
+function formatCurrency(val: any) {
+  const num = Number(val)
+  const safeVal = isNaN(num) ? 0 : num
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
     maximumFractionDigits: 0,
-  }).format(val)
+  }).format(safeVal)
 }
 
 function isInvoicePaid(status: string): boolean {
@@ -54,9 +58,12 @@ function isInvoicePaid(status: string): boolean {
 }
 
 function getInvoicePaymentDate(inv: Invoice): string {
-  if (inv.paid_date && inv.paid_date.length >= 7) return inv.paid_date
-  if (inv.due_date && inv.due_date.length >= 7) return inv.due_date
-  if (inv.created && inv.created.length >= 7) return inv.created
+  if (!inv) return ''
+  if (inv.paid_date && typeof inv.paid_date === 'string' && inv.paid_date.length >= 7)
+    return inv.paid_date
+  if (inv.due_date && typeof inv.due_date === 'string' && inv.due_date.length >= 7)
+    return inv.due_date
+  if (inv.created && typeof inv.created === 'string' && inv.created.length >= 7) return inv.created
   return ''
 }
 
@@ -92,12 +99,18 @@ function buildMonthKeys(
   }
 
   // 3. Current month is always included
-  set.add(currentYearMonth)
+  const safeCurrent = /^\d{4}-\d{2}$/.test(currentYearMonth)
+    ? currentYearMonth
+    : new Date().toISOString().slice(0, 7)
+  set.add(safeCurrent)
 
-  // 3. Exactly `forecastAhead` months ahead from now
-  const [cy, cm] = currentYearMonth.split('-').map(Number)
+  // 4. Exactly `forecastAhead` months ahead from now
+  const [cy, cm] = safeCurrent.split('-').map(Number)
+  const safeCy = isNaN(cy) ? new Date().getFullYear() : cy
+  const safeCm = isNaN(cm) ? new Date().getMonth() + 1 : cm
+
   for (let i = 1; i <= forecastAhead; i++) {
-    const d = new Date(cy, cm - 1 + i, 1)
+    const d = new Date(safeCy, safeCm - 1 + i, 1)
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     set.add(ym)
   }
@@ -166,7 +179,11 @@ export function RevenueForecastChart({
         }
 
         let startMonth = 1
-        if (u?.contract_start_date && u.contract_start_date.length >= 7) {
+        if (
+          u?.contract_start_date &&
+          typeof u.contract_start_date === 'string' &&
+          u.contract_start_date.length >= 7
+        ) {
           const parsed = parseInt(u.contract_start_date.substring(5, 7), 10)
           if (!isNaN(parsed) && parsed >= 1 && parsed <= 12) {
             startMonth = parsed
@@ -294,9 +311,14 @@ export function RevenueForecastChart({
         const dt = getInvoicePaymentDate(inv)
         if (dt && typeof dt === 'string' && dt.length >= 7 && dt.slice(0, 7) === ym) {
           const clientName = inv.expand?.client_id?.name || 'Cliente'
+          const contractInfo =
+            (inv.expand?.contract_id as any)?.identifier ||
+            (inv.expand?.contract_id as any)?.title ||
+            inv.contract_id ||
+            'Sem vínculo'
           list.push({
             id: inv.id,
-            description: `Fatura ${inv.invoice_number || inv.id} (${clientName})`,
+            description: `Fatura ${inv.invoice_number || inv.id} (${clientName}) - ${contractInfo}`,
             amount: Number(inv.amount) || 0,
             date: dt,
           })

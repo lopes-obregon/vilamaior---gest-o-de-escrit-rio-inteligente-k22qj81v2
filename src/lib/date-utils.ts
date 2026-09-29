@@ -14,43 +14,74 @@
 
 /** Extract the YYYY-MM-DD part from any date-like string the API may return. */
 export function toISODate(dateStr?: string | null): string {
-  if (!dateStr) return ''
+  if (!dateStr || typeof dateStr !== 'string') return ''
+  const trimmed = dateStr.trim()
+  if (!trimmed) return ''
   // Already YYYY-MM-DD (PocketBase date field default)
-  if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return dateStr.slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10)
   // dd/MM/yyyy
-  if (dateStr.includes('/')) {
-    const [day, month, year] = dateStr.split('/')
-    if (day && month && year) {
-      return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+  if (trimmed.includes('/')) {
+    const parts = trimmed.split('/')
+    if (parts.length >= 3) {
+      const day = parts[0]?.trim() || ''
+      const month = parts[1]?.trim() || ''
+      const year = parts[2]?.trim()?.slice(0, 4) || ''
+      if (
+        day &&
+        month &&
+        year &&
+        !isNaN(Number(day)) &&
+        !isNaN(Number(month)) &&
+        !isNaN(Number(year))
+      ) {
+        return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+      }
     }
   }
-  return dateStr.slice(0, 10)
+  try {
+    const parsed = new Date(trimmed)
+    if (!isNaN(parsed.getTime())) {
+      return parsed.toISOString().slice(0, 10)
+    }
+  } catch {
+    // fallback
+  }
+  return trimmed.slice(0, 10)
 }
 
 /** Extract the YYYY-MM (month) key from a date-like string, timezone-safe. */
 export function toYearMonth(dateStr?: string | null): string {
-  return toISODate(dateStr).slice(0, 7)
+  try {
+    const iso = toISODate(dateStr)
+    return iso && iso.length >= 7 ? iso.slice(0, 7) : ''
+  } catch {
+    return ''
+  }
 }
 
 /** Format a YYYY-MM-DD as dd/MM/yyyy — NEVER uses the local timezone offset. */
 export function formatBRDate(dateStr?: string | Date | null): string {
-  if (!dateStr) return '-'
-  let str = ''
-  if (typeof dateStr === 'string') {
-    str = dateStr
-  } else if (dateStr instanceof Date) {
-    if (isNaN(dateStr.getTime())) return '-'
-    str = dateStr.toISOString()
-  } else {
+  try {
+    if (!dateStr) return '-'
+    let str = ''
+    if (typeof dateStr === 'string') {
+      str = dateStr
+    } else if (dateStr instanceof Date) {
+      if (isNaN(dateStr.getTime())) return '-'
+      str = dateStr.toISOString()
+    } else {
+      return '-'
+    }
+    const iso = toISODate(str)
+    if (!iso) return '-'
+    const parts = iso.split('-')
+    if (parts.length < 3) return '-'
+    const [year, month, day] = parts
+    if (!year || !month || !day || isNaN(Number(year))) return '-'
+    return `${day}/${month}/${year}`
+  } catch {
     return '-'
   }
-  const iso = toISODate(str)
-  if (!iso) return '-'
-  const parts = iso.split('-')
-  if (parts.length < 3) return '-'
-  const [year, month, day] = parts
-  if (!year || !month || !day || isNaN(Number(year))) return '-'
-  return `${day}/${month}/${year}`
 }
 
 export const MESES_EXTENSO = [

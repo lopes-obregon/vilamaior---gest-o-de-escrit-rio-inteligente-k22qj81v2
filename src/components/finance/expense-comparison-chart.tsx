@@ -77,12 +77,15 @@ export function ExpenseComparisonChart({
     }))
   }, [transactions])
 
-  const fmt = (v: number) =>
-    new Intl.NumberFormat('pt-BR', {
+  const fmt = (v: any) => {
+    const num = Number(v)
+    const safe = isNaN(num) ? 0 : num
+    return new Intl.NumberFormat('pt-BR', {
       style: 'currency',
       currency: 'BRL',
       maximumFractionDigits: 0,
-    }).format(v)
+    }).format(safe)
+  }
 
   const handleBarClick = (payload: any, type: 'entrada' | 'saida') => {
     if (!payload) return

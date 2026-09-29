@@ -87,7 +87,7 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
   const [editAmountId, setEditAmountId] = useState<string | null>(null)
   const [editAmountValue, setEditAmountValue] = useState('')
 
-  useRealtime('transactions', onReload, true, 1500)
+  useRealtime('transactions', onReload)
 
   // Build month options from the available fixed-expense transactions
   const monthOptions = useMemo(() => {

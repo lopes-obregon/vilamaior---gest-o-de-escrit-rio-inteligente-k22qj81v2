@@ -1,4 +1,49 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, Component, type ReactNode, type ErrorInfo } from 'react'
+
+class LocalFinanceErrorBoundary extends Component<
+  { children: ReactNode; title?: string },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: ReactNode; title?: string }) {
+    super(props)
+    this.state = { hasError: false, error: null }
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error }
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error('LocalFinanceErrorBoundary caught an error:', error, errorInfo)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Card className="border border-slate-200 bg-slate-50/50 p-6 text-center">
+          <div className="space-y-2 py-4">
+            <p className="text-sm font-semibold text-slate-700">
+              {this.props.title || 'Painel temporariamente indisponível'}
+            </p>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+              Não foi possível carregar este gráfico no momento. Os dados do sistema continuam
+              íntegros.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => this.setState({ hasError: false, error: null })}
+              className="text-xs mt-2"
+            >
+              Tentar Novamente
+            </Button>
+          </div>
+        </Card>
+      )
+    }
+    return this.props.children
+  }
+}
 import { toYearMonth, toISODate, formatBRDate } from '@/lib/date-utils'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -167,16 +212,26 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
     'Dez',
   ]
 
-  const selectedMonthLabel = selectedMonth
-    ? `${monthNames[parseInt(selectedMonth.slice(5), 10) - 1]}/${selectedMonth.slice(2)}`
-    : null
+  const selectedMonthLabel = (() => {
+    if (!selectedMonth || typeof selectedMonth !== 'string' || !selectedMonth.includes('-')) {
+      return null
+    }
+    const parts = selectedMonth.split('-')
+    const m = parseInt(parts[1] || '', 10) - 1
+    const y = parts[0] || ''
+    if (isNaN(m) || m < 0 || m > 11) return selectedMonth
+    const shortYear = y.length >= 4 ? y.slice(2) : y
+    return `${monthNames[m] || parts[1]}/${shortYear}`
+  })()
 
   const referenceMonthLabel = (() => {
     const safeMonth =
-      activeMonth && activeMonth.includes('-') ? activeMonth : new Date().toISOString().slice(0, 7)
+      activeMonth && typeof activeMonth === 'string' && activeMonth.includes('-')
+        ? activeMonth
+        : new Date().toISOString().slice(0, 7)
     const [y, m] = safeMonth.split('-')
     const idx = parseInt(m || '1', 10) - 1
-    return `${FULL_MONTH_NAMES[idx] ?? m}/${y}`
+    return `${FULL_MONTH_NAMES[idx] ?? m ?? 'Mês'}/${y || ''}`
   })()
 
   const ctxTx = (transactions || []).filter((t) => (t.account_type || 'pj') === accountType)
@@ -379,29 +434,35 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
 
       {context === 'pj' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <RevenueForecastChart
-            users={users}
-            contracts={contracts}
-            transactions={transactions}
-            invoices={invoices}
-            selectedMonth={selectedMonth}
-            onMonthSelect={setSelectedMonth}
-          />
-          <ExpenseComparisonChart
-            transactions={ctxTx}
-            accountType="pj"
-            selectedMonth={selectedMonth}
-            onMonthSelect={setSelectedMonth}
-          />{' '}
+          <LocalFinanceErrorBoundary title="Receita Realizada vs. Prevista">
+            <RevenueForecastChart
+              users={users}
+              contracts={contracts}
+              transactions={transactions}
+              invoices={invoices}
+              selectedMonth={selectedMonth}
+              onMonthSelect={setSelectedMonth}
+            />
+          </LocalFinanceErrorBoundary>
+          <LocalFinanceErrorBoundary title="Entradas vs Saídas (Empresa)">
+            <ExpenseComparisonChart
+              transactions={ctxTx}
+              accountType="pj"
+              selectedMonth={selectedMonth}
+              onMonthSelect={setSelectedMonth}
+            />
+          </LocalFinanceErrorBoundary>
         </div>
       )}
       {context === 'pf' && (
-        <ExpenseComparisonChart
-          transactions={ctxTx}
-          accountType="pessoal"
-          selectedMonth={selectedMonth}
-          onMonthSelect={handleMonthSelect}
-        />
+        <LocalFinanceErrorBoundary title="Entradas vs Saídas (Pessoal)">
+          <ExpenseComparisonChart
+            transactions={ctxTx}
+            accountType="pessoal"
+            selectedMonth={selectedMonth}
+            onMonthSelect={handleMonthSelect}
+          />
+        </LocalFinanceErrorBoundary>
       )}
 
       {context === 'pj' && (
