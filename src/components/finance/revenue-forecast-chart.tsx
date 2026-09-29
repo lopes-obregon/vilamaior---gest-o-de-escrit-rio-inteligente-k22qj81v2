@@ -5,9 +5,11 @@ import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell } from 'recharts
 import { ChartDetailModal } from './chart-detail-modal'
 import type { Transaction } from '@/services/transactions'
 import type { Invoice } from '@/services/invoices'
+import type { Contract } from '@/services/contracts'
 
 interface Props {
   users: any[]
+  contracts?: Contract[]
   transactions: Transaction[]
   invoices?: Invoice[]
   selectedMonth?: string | null
@@ -105,6 +107,7 @@ function buildMonthKeys(
 
 export function RevenueForecastChart({
   users,
+  contracts = [],
   transactions,
   invoices = [],
   selectedMonth,
@@ -115,16 +118,33 @@ export function RevenueForecastChart({
     isForecast: boolean
   } | null>(null)
 
+  const contractByClientId = useMemo(() => {
+    const map = new Map<string, Contract>()
+    for (const c of contracts || []) {
+      if (!c?.client_id) continue
+      const existing = map.get(c.client_id)
+      if (!existing || c.status === 'ativo' || existing.status !== 'ativo') {
+        map.set(c.client_id, c)
+      }
+    }
+    return map
+  }, [contracts])
+
   const activeContracts = useMemo(
     () =>
-      (Array.isArray(users) ? users : []).filter(
-        (u) =>
-          u &&
-          u.role === 'client' &&
-          (u.contract_status === 'ativo' || !u.contract_status) &&
-          (Number(u.contract_value) || 0) > 0,
-      ),
-    [users],
+      (Array.isArray(users) ? users : []).filter((u) => {
+        if (!u || u.role !== 'client') return false
+        const linkedContract = contractByClientId.get(u.id)
+        const effectiveStatus = linkedContract
+          ? linkedContract.status || 'rascunho'
+          : u.contract_status || 'ativo'
+        if (effectiveStatus !== 'ativo') return false
+        const contractVal =
+          Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+        const val = Number(u.contract_value) || contractVal
+        return val > 0
+      }),
+    [users, contractByClientId],
   )
 
   const data = useMemo(() => {
@@ -135,7 +155,10 @@ export function RevenueForecastChart({
       const parts = (ym || '').split('-')
       const monthNum = parseInt(parts[1] || '1', 10) || 1
       return (activeContracts || []).reduce((s, u) => {
-        const val = Number(u?.contract_value) || 0
+        const linkedContract = contractByClientId.get(u.id)
+        const contractVal =
+          Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+        const val = Number(u?.contract_value) || contractVal
         const period = u?.billing_period || 'mensal'
 
         if (period === 'mensal') {
@@ -313,12 +336,18 @@ export function RevenueForecastChart({
           }
           return true
         })
-        .map((u) => ({
-          id: u?.id || Math.random().toString(),
-          name: `${u?.name || 'Cliente'} (${u?.billing_period || 'mensal'})`,
-          amount: Number(u?.contract_value) || 0,
-          paid: false,
-        }))
+        .map((u) => {
+          const linkedContract = contractByClientId.get(u.id)
+          const contractVal =
+            Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+          const val = Number(u?.contract_value) || contractVal
+          return {
+            id: u?.id || Math.random().toString(),
+            name: `${u?.name || 'Cliente'} (${u?.billing_period || 'mensal'})`,
+            amount: val,
+            paid: false,
+          }
+        })
     : []
 
   return (

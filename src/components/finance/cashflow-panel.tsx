@@ -112,7 +112,12 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
     // Previsão próximos 7 dias
     let previsto7 = 0
     safeInvList.forEach((inv) => {
-      if (inv?.status === 'pendente' && inv?.due_date) {
+      if (
+        inv?.status === 'pendente' &&
+        inv?.due_date &&
+        typeof inv.due_date === 'string' &&
+        inv.due_date.trim()
+      ) {
         const d = new Date(inv.due_date)
         if (!isNaN(d.getTime()) && d >= now && d <= sevenDaysAhead) {
           previsto7 += Number(inv.amount) || 0
@@ -120,7 +125,7 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
       }
     })
     safeTxList.forEach((tx) => {
-      if (tx?.date) {
+      if (tx?.date && typeof tx.date === 'string' && tx.date.trim()) {
         const d = new Date(tx.date)
         if (!isNaN(d.getTime()) && d >= now && d <= sevenDaysAhead) {
           const amt = Number(tx.amount) || 0

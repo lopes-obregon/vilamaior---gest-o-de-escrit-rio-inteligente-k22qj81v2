@@ -80,11 +80,13 @@ export function ContractAuditDialog({
     return map
   }, [contractServices])
 
-  // Mapa de contratos por client_id
+  // Mapa de contratos por client_id (prioriza contrato ativo, mas registra o mais recente se não ativo)
   const contractByClientId = useMemo(() => {
     const map = new Map<string, Contract>()
     for (const c of contracts || []) {
-      if (c?.client_id && (!map.has(c.client_id) || c.status === 'ativo')) {
+      if (!c?.client_id) continue
+      const existing = map.get(c.client_id)
+      if (!existing || c.status === 'ativo' || existing.status !== 'ativo') {
         map.set(c.client_id, c)
       }
     }
@@ -94,35 +96,54 @@ export function ContractAuditDialog({
   // Contratos de clientes normalizados a partir de users (base canônica dos cards do ContractRevenues)
   const clientContractsList = useMemo(() => {
     const safeUsers = Array.isArray(users) ? users : []
+    const now = new Date()
     return safeUsers
       .filter((u) => u && u.role === 'client')
       .map((u) => {
         const val = Number(u.contract_value) || 0
         const period = u.billing_period || 'mensal'
-        const status = u.contract_status || 'ativo'
-        const billingDay = Number(u.contract_billing_day) || 5
         const linkedContract = contractByClientId.get(u.id)
+
+        // Se o cliente tem contrato formal vinculado, o status oficial é o do contrato formal
+        const effectiveStatus = linkedContract
+          ? linkedContract.status || 'rascunho'
+          : u.contract_status || 'ativo'
+
+        const billingDay = Number(u.contract_billing_day) || 5
         const services = linkedContract ? servicesByContract.get(linkedContract.id) || [] : []
         const servicesSum = services.reduce((acc, s) => acc + (s.price || 0), 0)
 
-        // Se houver serviços adicionais vinculados no contrato formal com preço customizado,
-        // compõe o valor final; caso contrário usa o valor base do cliente
+        // Se houver contrato formal com valor, usa o valor do contrato ou o do cliente se val > 0
+        const contractBaseVal =
+          Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
         const finalValue =
-          val > 0 ? val + servicesSum : (Number(linkedContract?.value) || 0) + servicesSum
+          val > 0 ? val + servicesSum : contractBaseVal > 0 ? contractBaseVal + servicesSum : 0
 
         // Ajuste pela periodicidade
         let monthlyEquiv = finalValue
         if (period === 'anual') monthlyEquiv = finalValue / 12
         else if (period === 'trimestral') monthlyEquiv = finalValue / 3
 
-        const isActive = (status === 'ativo' || !status) && finalValue > 0
+        // Validação segura de vigência expirada
+        let isExpired = false
+        const endDateRaw = u.contract_end_date || linkedContract?.end_date
+        if (endDateRaw && typeof endDateRaw === 'string' && endDateRaw.trim()) {
+          const parsedEnd = new Date(endDateRaw)
+          if (!isNaN(parsedEnd.getTime()) && parsedEnd < now) {
+            isExpired = true
+          }
+        }
+
+        const isActive = effectiveStatus === 'ativo' && finalValue > 0 && !isExpired
 
         let motivoExclusao = ''
-        if (status !== 'ativo' && status) {
-          motivoExclusao = `Status ${status}`
+        if (effectiveStatus === 'rascunho') {
+          motivoExclusao = 'Contrato em rascunho (não vigente)'
+        } else if (effectiveStatus !== 'ativo') {
+          motivoExclusao = `Status ${effectiveStatus}`
         } else if (finalValue <= 0) {
           motivoExclusao = 'Valor zerado ou não informado'
-        } else if (u.contract_end_date && new Date(u.contract_end_date) < new Date()) {
+        } else if (isExpired) {
           motivoExclusao = 'Vigência expirada'
         }
 
@@ -132,14 +153,14 @@ export function ContractAuditDialog({
           taxId: u.tax_id || '—',
           contractTitle: linkedContract?.title || `Contrato de Honorários`,
           contractId: linkedContract?.id || null,
-          baseValue: val,
+          baseValue: val > 0 ? val : contractBaseVal,
           services,
           servicesSum,
           finalValue,
           monthlyEquiv,
           period,
           billingDay,
-          status,
+          status: effectiveStatus,
           isActive,
           motivoExclusao,
           startDate: u.contract_start_date || linkedContract?.start_date || '',
@@ -228,7 +249,7 @@ export function ContractAuditDialog({
           description: t.description || `Recebimento - Fatura ${inv.invoice_number || inv.id}`,
           origin: 'fatura',
           clientName: inv.expand?.client_id?.name || inv.expand?.group_id?.name || 'Cliente',
-          docOrInvoice: inv.invoice_number || `#${inv.id.slice(0, 8)}`,
+          docOrInvoice: inv.invoice_number || (inv.id ? `#${inv.id.slice(0, 8)}` : '—'),
           account: t.account_type === 'pj' ? 'PJ (Empresa)' : 'PF / Outra',
           category: t.category || 'Honorários',
           amount: amt,

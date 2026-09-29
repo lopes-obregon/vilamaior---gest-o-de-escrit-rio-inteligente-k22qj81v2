@@ -140,13 +140,18 @@ export default function Financeiro() {
   const loadTransactions = useCallback(() => {
     getTransactions()
       .then(async (raw) => {
-        // 1. Smart description mapping
-        const mapped = applySmartMappingToTransactions(raw)
-        // 2. Automatic liquidation sync
-        const { transactions: synced } = await autoLiquidateMatchingExpenses(mapped)
-        // 3. Global deduplication
-        const deduped = deduplicateTransactions(synced)
-        setTransactions(deduped)
+        try {
+          // 1. Smart description mapping
+          const mapped = applySmartMappingToTransactions(raw || [])
+          // 2. Automatic liquidation sync
+          const { transactions: synced } = await autoLiquidateMatchingExpenses(mapped)
+          // 3. Global deduplication
+          const deduped = deduplicateTransactions(synced)
+          setTransactions(deduped)
+        } catch (err) {
+          console.error('Erro ao processar transações no financeiro:', err)
+          setTransactions(Array.isArray(raw) ? raw : [])
+        }
       })
       .catch(() => {})
   }, [])

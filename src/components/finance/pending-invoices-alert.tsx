@@ -44,8 +44,8 @@ export function PendingInvoicesAlert({ onViewInvoices }: Props) {
         const today = new Date().toISOString().slice(0, 10)
         let p = 0
         let o = 0
-        for (const inv of invoices) {
-          if (inv.status === 'cancelado' || inv.status === 'pago') continue
+        for (const inv of invoices || []) {
+          if (!inv || inv.status === 'cancelado' || inv.status === 'pago') continue
           const due = toISODate(inv.due_date)
           if (inv.status === 'em_atraso' || (inv.status === 'pendente' && due && due < today)) {
             o++

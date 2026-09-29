@@ -103,18 +103,34 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
       .filter((t) => t?.type === 'saida')
       .reduce((s, t) => s + (Number(t.amount) || 0), 0)
     const safeUsers = Array.isArray(users) ? users : []
+    const contractByClientId = new Map<string, Contract>()
+    for (const c of contracts || []) {
+      if (!c?.client_id) continue
+      const existing = contractByClientId.get(c.client_id)
+      if (!existing || c.status === 'ativo' || existing.status !== 'ativo') {
+        contractByClientId.set(c.client_id, c)
+      }
+    }
+
     const activeContracts =
       context === 'pj'
-        ? safeUsers.filter(
-            (u) =>
-              u &&
-              u.role === 'client' &&
-              (u.contract_status === 'ativo' || !u.contract_status) &&
-              (Number(u.contract_value) || 0) > 0,
-          )
+        ? safeUsers.filter((u) => {
+            if (!u || u.role !== 'client') return false
+            const linkedContract = contractByClientId.get(u.id)
+            const effectiveStatus = linkedContract
+              ? linkedContract.status || 'rascunho'
+              : u.contract_status || 'ativo'
+            if (effectiveStatus !== 'ativo') return false
+            const contractVal =
+              Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+            const val = Number(u.contract_value) || contractVal
+            return val > 0
+          })
         : []
     const receitaPrevista = activeContracts.reduce((s, u) => {
-      const val = Number(u?.contract_value) || 0
+      const linkedContract = contractByClientId.get(u.id)
+      const contractVal = Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+      const val = Number(u?.contract_value) || contractVal
       const period = u?.billing_period || 'mensal'
       if (period === 'anual') return s + val / 12
       if (period === 'trimestral') return s + val / 3
@@ -127,7 +143,7 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
       receitaPrevista,
       activeContracts: activeContracts.length,
     }
-  }, [transactions, users, context, activeMonth])
+  }, [transactions, users, contracts, context, activeMonth])
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
@@ -189,28 +205,45 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   const entradasTx = useMemo(() => monthTx.filter((t) => t.type === 'entrada'), [monthTx])
   const saidasTx = useMemo(() => monthTx.filter((t) => t.type === 'saida'), [monthTx])
 
-  const activeContractsList = useMemo(
-    () =>
-      context === 'pj'
-        ? (Array.isArray(users) ? users : [])
-            .filter(
-              (u) =>
-                u &&
-                u.role === 'client' &&
-                (u.contract_status === 'ativo' || !u.contract_status) &&
-                (Number(u.contract_value) || 0) > 0,
-            )
-            .sort((a, b) => (a?.name || '').localeCompare(b?.name || ''))
-            .map((u) => ({
-              id: u.id,
-              name: u.name || 'Sem nome',
-              contract_value: Number(u.contract_value) || 0,
-              contract_billing_day: Number(u.contract_billing_day) || 5,
-              billing_period: u.billing_period || 'mensal',
-            }))
-        : [],
-    [users, context],
-  )
+  const activeContractsList = useMemo(() => {
+    if (context !== 'pj') return []
+    const contractByClientId = new Map<string, Contract>()
+    for (const c of contracts || []) {
+      if (!c?.client_id) continue
+      const existing = contractByClientId.get(c.client_id)
+      if (!existing || c.status === 'ativo' || existing.status !== 'ativo') {
+        contractByClientId.set(c.client_id, c)
+      }
+    }
+
+    return (Array.isArray(users) ? users : [])
+      .filter((u) => {
+        if (!u || u.role !== 'client') return false
+        const linkedContract = contractByClientId.get(u.id)
+        const effectiveStatus = linkedContract
+          ? linkedContract.status || 'rascunho'
+          : u.contract_status || 'ativo'
+        if (effectiveStatus !== 'ativo') return false
+        const contractVal =
+          Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+        const val = Number(u.contract_value) || contractVal
+        return val > 0
+      })
+      .sort((a, b) => (a?.name || '').localeCompare(b?.name || ''))
+      .map((u) => {
+        const linkedContract = contractByClientId.get(u.id)
+        const contractVal =
+          Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+        const val = Number(u.contract_value) || contractVal
+        return {
+          id: u.id,
+          name: u.name || 'Sem nome',
+          contract_value: val,
+          contract_billing_day: Number(u.contract_billing_day) || 5,
+          billing_period: u.billing_period || 'mensal',
+        }
+      })
+  }, [users, contracts, context])
 
   const cards: {
     label: string
@@ -348,6 +381,7 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <RevenueForecastChart
             users={users}
+            contracts={contracts}
             transactions={transactions}
             invoices={invoices}
             selectedMonth={selectedMonth}

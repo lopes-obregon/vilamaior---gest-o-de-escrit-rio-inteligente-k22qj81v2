@@ -66,20 +66,39 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
     [transactions],
   )
 
+  const contractByClientId = useMemo(() => {
+    const map = new Map<string, Contract>()
+    for (const c of contracts || []) {
+      if (!c?.client_id) continue
+      const existing = map.get(c.client_id)
+      if (!existing || c.status === 'ativo' || existing.status !== 'ativo') {
+        map.set(c.client_id, c)
+      }
+    }
+    return map
+  }, [contracts])
+
   const activeContracts = useMemo(
     () =>
-      (Array.isArray(users) ? users : []).filter(
-        (u) =>
-          u &&
-          u.role === 'client' &&
-          (u.contract_status === 'ativo' || !u.contract_status) &&
-          (Number(u.contract_value) || 0) > 0,
-      ),
-    [users],
+      (Array.isArray(users) ? users : []).filter((u) => {
+        if (!u || u.role !== 'client') return false
+        const linkedContract = contractByClientId.get(u.id)
+        const effectiveStatus = linkedContract
+          ? linkedContract.status || 'rascunho'
+          : u.contract_status || 'ativo'
+        if (effectiveStatus !== 'ativo') return false
+        const contractVal =
+          Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+        const val = Number(u.contract_value) || contractVal
+        return val > 0
+      }),
+    [users, contractByClientId],
   )
 
   const totalMonthly = activeContracts.reduce((s, u) => {
-    const val = Number(u?.contract_value) || 0
+    const linkedContract = contractByClientId.get(u.id)
+    const contractVal = Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+    const val = Number(u?.contract_value) || contractVal
     const period = u?.billing_period || 'mensal'
     if (period === 'anual') return s + val / 12
     if (period === 'trimestral') return s + val / 3
@@ -278,7 +297,10 @@ export function ContractRevenues({ transactions, users, userId, onReload }: Prop
               </TableHeader>
               <TableBody>
                 {activeContracts.map((u) => {
-                  const val = u.contract_value || 0
+                  const linkedContract = contractByClientId.get(u.id)
+                  const contractVal =
+                    Number(linkedContract?.value) || Number(linkedContract?.monthly_fee) || 0
+                  const val = Number(u.contract_value) || contractVal
                   const period = u.billing_period || 'mensal'
                   const monthlyEquiv =
                     period === 'anual' ? val / 12 : period === 'trimestral' ? val / 3 : val

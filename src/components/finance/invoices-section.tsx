@@ -178,8 +178,8 @@ export function InvoicesSection({ onReload }: Props) {
   // Lista de contratos únicos para o filtro
   const availableContracts = useMemo(() => {
     const map = new Map<string, string>()
-    invoices.forEach((inv) => {
-      if (inv.contract_id) {
+    ;(invoices || []).forEach((inv) => {
+      if (inv?.contract_id) {
         const title = inv.expand?.contract_id?.title || `Contrato #${inv.contract_id.slice(0, 7)}`
         map.set(inv.contract_id, title)
       }
@@ -206,7 +206,12 @@ export function InvoicesSection({ onReload }: Props) {
       const clientName = (inv.expand?.client_id?.name || '').toLowerCase()
       const groupName = (inv.expand?.group_id?.name || '').toLowerCase()
       const contractTitle = (inv.expand?.contract_id?.title || '').toLowerCase()
-      const itemsText = JSON.stringify(inv.items || '').toLowerCase()
+      let itemsText = ''
+      try {
+        itemsText = JSON.stringify(inv.items || '').toLowerCase()
+      } catch {
+        itemsText = ''
+      }
       return (
         invNum.includes(q) ||
         clientName.includes(q) ||
@@ -218,6 +223,7 @@ export function InvoicesSection({ onReload }: Props) {
   }, [invoices, statusFilter, contractFilter, search])
 
   const getObservationText = (inv: Invoice): string => {
+    if (!inv) return 'Boleto bancário'
     try {
       const items = parseItems(inv.items)
       if (Array.isArray(items) && items.length > 0 && items[0]) {
@@ -249,7 +255,7 @@ export function InvoicesSection({ onReload }: Props) {
   const exportColumns: ExportColumn<Invoice>[] = [
     {
       header: 'N° Fatura',
-      format: (inv) => inv.invoice_number || `#${inv.id.slice(0, 8)}`,
+      format: (inv) => inv.invoice_number || (inv.id ? `#${inv.id.slice(0, 8)}` : '—'),
     },
     {
       header: 'Cliente / Beneficiário',
@@ -438,7 +444,7 @@ export function InvoicesSection({ onReload }: Props) {
               return (
                 <TableRow key={inv.id} className="hover:bg-slate-50/50 transition-colors">
                   <TableCell className="font-mono text-xs font-semibold text-slate-800">
-                    {inv.invoice_number || `#${inv.id.slice(0, 8)}`}
+                    {inv.invoice_number || (inv.id ? `#${inv.id.slice(0, 8)}` : '—')}
                   </TableCell>
                   <TableCell className="font-medium text-slate-800">
                     {inv.expand?.client_id?.name || inv.expand?.group_id?.name || 'Cliente Geral'}
@@ -703,7 +709,8 @@ export function InvoicesSection({ onReload }: Props) {
                     <div className="flex justify-between">
                       <span className="text-slate-500">Fatura:</span>
                       <span className="font-mono font-bold text-slate-800">
-                        {payConfirmInv.invoice_number || `#${payConfirmInv.id.slice(0, 8)}`}
+                        {payConfirmInv.invoice_number ||
+                          (payConfirmInv.id ? `#${payConfirmInv.id.slice(0, 8)}` : '—')}
                       </span>
                     </div>
                     <div className="flex justify-between">
