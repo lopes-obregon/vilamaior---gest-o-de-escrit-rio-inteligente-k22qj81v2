@@ -12,8 +12,8 @@ export function isNetworkError(error: unknown): boolean {
 
 export async function withRetry<T>(
   fn: () => Promise<T>,
-  maxRetries = 3,
-  baseDelay = 800,
+  maxRetries = 2,
+  baseDelay = 400,
 ): Promise<T> {
   let lastError: unknown
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -21,9 +21,14 @@ export async function withRetry<T>(
       return await fn()
     } catch (error) {
       lastError = error
-      const shouldRetry = isRateLimited(error) || isNetworkError(error)
+      // Para 429 (Rate Limited), falha imediatamente para não sobrecarregar
+      // o servidor com cascata de retries e evitar loops infinitos.
+      if (isRateLimited(error)) {
+        throw error
+      }
+      const shouldRetry = isNetworkError(error)
       if (!shouldRetry || attempt === maxRetries) throw error
-      const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 300
+      const delay = Math.min(baseDelay * Math.pow(1.5, attempt) + Math.random() * 150, 1500)
       await new Promise((resolve) => setTimeout(resolve, delay))
     }
   }

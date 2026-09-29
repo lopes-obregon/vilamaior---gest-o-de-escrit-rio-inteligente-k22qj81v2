@@ -67,6 +67,7 @@ import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 import { getContractFinalValue } from '@/lib/contract-value'
+import { formatBRDate } from '@/lib/date-utils'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ContractTemplatesManager } from '@/components/contract-templates-manager'
 import { ContractVariablesManager } from '@/components/contract-variables-manager'
@@ -271,7 +272,7 @@ export default function Contratos() {
     { header: 'Status', format: (c) => c.status || 'rascunho' },
     {
       header: 'Início',
-      format: (c) => (c.start_date ? new Date(c.start_date).toLocaleDateString('pt-BR') : '-'),
+      format: (c) => formatBRDate(c.start_date || c.created),
     },
   ]
 
@@ -575,11 +576,7 @@ export default function Contratos() {
               {filteredContracts.map((contract) => {
                 const client = contract.expand?.client_id
                 const monthlyValue = getContractFinalValue(contract)
-                const startDateFormatted = contract.start_date
-                  ? new Date(contract.start_date).toLocaleDateString('pt-BR')
-                  : contract.created
-                    ? new Date(contract.created).toLocaleDateString('pt-BR')
-                    : '-'
+                const startDateFormatted = formatBRDate(contract.start_date || contract.created)
 
                 return (
                   <Card

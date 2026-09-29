@@ -10,9 +10,17 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { getInvoices, type Invoice } from '@/services/invoices'
+import { getTransactions } from '@/services/transactions'
+import {
+  autoLiquidateMatchingExpenses,
+  applySmartMappingToTransactions,
+  isReconciliationInProgress,
+} from '@/services/finance-mapping'
 import { useRealtime } from '@/hooks/use-realtime'
 import { formatBRDate } from '@/lib/date-utils'
-import { CheckCircle2, Clock, AlertTriangle } from 'lucide-react'
+import { CheckCircle2, Clock, AlertTriangle, RefreshCw, Wand2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
 
 const statusLabel: Record<string, string> = {
   pendente: 'Pendente',
@@ -23,6 +31,7 @@ const statusLabel: Record<string, string> = {
 
 export function ReconciliationPanel() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [runningAuto, setRunningAuto] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
@@ -33,6 +42,31 @@ export function ReconciliationPanel() {
         .catch(() => {})
     }, 300)
   }, [])
+
+  const handleRunReconciliation = async () => {
+    if (runningAuto || isReconciliationInProgress()) {
+      toast.info('Conciliação já em processamento.')
+      return
+    }
+    setRunningAuto(true)
+    try {
+      const txs = await getTransactions()
+      const mapped = applySmartMappingToTransactions(txs || [])
+      const { liquidatedCount } = await autoLiquidateMatchingExpenses(mapped)
+      if (liquidatedCount > 0) {
+        toast.success(
+          `Conciliação concluída: ${liquidatedCount} despesa(s) fixa(s) liquidada(s) com sucesso!`,
+        )
+      } else {
+        toast.info('Nenhuma nova despesa pendente correspondente foi encontrada.')
+      }
+      load()
+    } catch (err: any) {
+      toast.error('Erro ao executar conciliação: ' + (err.message || 'Falha ao conciliar.'))
+    } finally {
+      setRunningAuto(false)
+    }
+  }
 
   useEffect(() => {
     load()
@@ -91,10 +125,25 @@ export function ReconciliationPanel() {
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100">
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <p className="text-sm font-semibold text-slate-700">
             Conciliação de Pagamentos Confirmados
           </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleRunReconciliation}
+            disabled={runningAuto}
+            className="text-xs border-teal-200 text-teal-700 hover:bg-teal-50 gap-1.5 h-8"
+            title="Conciliar extratos bancários com contas fixas pendentes (ENERGISA, SANESUL, etc)"
+          >
+            {runningAuto ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Wand2 className="w-3.5 h-3.5" />
+            )}
+            <span>{runningAuto ? 'Conciliando...' : 'Conciliar Contas Fixas com Extrato'}</span>
+          </Button>
         </div>
         <Table>
           <TableHeader className="bg-slate-50">

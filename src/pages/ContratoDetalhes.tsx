@@ -901,7 +901,8 @@ export default function ContratoDetalhes() {
   // Faturas sugeridas automaticamente
   const suggestedInvoices = useMemo(() => {
     if (!id || !contract) return []
-    const cClientId = clientId || contract.client_id
+    const cClientId = clientId || contract?.client_id
+    if (!cClientId) return []
     const cAmount = Number(grandTotal) || Number(monthlyFee) || 0
 
     return allInvoices.filter((inv) => {
@@ -2142,7 +2143,7 @@ export default function ContratoDetalhes() {
                     Faturas do mesmo cliente
                   </div>
                   {allInvoices
-                    .filter((inv) => inv.client_id === (clientId || contract.client_id))
+                    .filter((inv) => inv.client_id === (clientId || contract?.client_id))
                     .map((inv) => {
                       const items = parseItems(inv.items)
                       const label = items[0]?.name || inv.invoice_number || 'Fatura'
@@ -2163,7 +2164,7 @@ export default function ContratoDetalhes() {
                     Outras faturas (atenção: outro cliente)
                   </div>
                   {allInvoices
-                    .filter((inv) => inv.client_id !== (clientId || contract.client_id))
+                    .filter((inv) => inv.client_id !== (clientId || contract?.client_id))
                     .slice(0, 30)
                     .map((inv) => {
                       const items = parseItems(inv.items)
@@ -2184,7 +2185,7 @@ export default function ContratoDetalhes() {
                 {(() => {
                   const target = allInvoices.find((i) => i.id === selectedInvoiceToLink)
                   if (!target) return null
-                  const isDiffClient = target.client_id !== (clientId || contract.client_id)
+                  const isDiffClient = target.client_id !== (clientId || contract?.client_id)
                   return (
                     <>
                       <p className="font-semibold text-blue-950">Detalhes da fatura selecionada:</p>

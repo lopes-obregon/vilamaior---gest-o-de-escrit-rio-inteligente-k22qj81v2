@@ -260,6 +260,20 @@ export function isCoveredByFixedRule(description: string): boolean {
  * Runs automatic liquidation for mapped PJ banking movements matching pending PJ fixed expenses.
  * Updates both PocketBase database records and returns the updated in-memory transaction list.
  */
+let isAutoLiquidating = false
+
+/**
+ * Trava de reentrância para garantir que execuções de conciliação simultâneas
+ * não colidam nem disparem loops em cascata.
+ */
+export function isReconciliationInProgress(): boolean {
+  return isAutoLiquidating
+}
+
+/**
+ * Runs automatic liquidation for mapped PJ banking movements matching pending PJ fixed expenses.
+ * Updates both PocketBase database records and returns the updated in-memory transaction list.
+ */
 export async function autoLiquidateMatchingExpenses(
   transactions: Transaction[],
 ): Promise<{ transactions: Transaction[]; liquidatedCount: number }> {
@@ -267,141 +281,153 @@ export async function autoLiquidateMatchingExpenses(
     return { transactions: [], liquidatedCount: 0 }
   }
 
-  // 1. Identify all mapped PJ banking movements
-  const pjBankingMovements = transactions.filter(
-    (t) =>
-      t.is_active !== false &&
-      t.category_group === 'banking' &&
-      (t.account_type === 'pj' || !t.account_type) &&
-      t.type === 'saida',
-  )
-
-  // 2. Identify all pending fixed expenses in PJ
-  const pendingFixedExpenses = transactions.filter(
-    (t) =>
-      t.is_active !== false &&
-      t.category_group === 'fixed_expense' &&
-      (t.account_type === 'pj' || !t.account_type) &&
-      !t.paid_date,
-  )
-
-  if (pjBankingMovements.length === 0 || pendingFixedExpenses.length === 0) {
+  if (isAutoLiquidating) {
+    console.warn(
+      '[autoLiquidateMatchingExpenses] Conciliação já em andamento. Ignorando chamada concorrente.',
+    )
     return { transactions, liquidatedCount: 0 }
   }
 
-  let liquidatedCount = 0
-  const updatedFixedMap = new Map<string, string>() // fixedExpenseId -> paidDate
-  // fixedExpenseId -> { category, description } used to enrich the matched
-  // banking movement so the user can audit fuzzy matches in the UI.
-  const fuzzyCategoryMap = new Map<string, { category?: string; description: string }>()
+  isAutoLiquidating = true
+  try {
+    // 1. Identify all mapped PJ banking movements
+    const pjBankingMovements = transactions.filter(
+      (t) =>
+        t.is_active !== false &&
+        t.category_group === 'banking' &&
+        (t.account_type === 'pj' || !t.account_type) &&
+        t.type === 'saida',
+    )
 
-  for (const bTx of pjBankingMovements) {
-    const bYearMonth = toYearMonth(bTx.date)
-    const bDate = toISODate(bTx.date)
+    // 2. Identify all pending fixed expenses in PJ — NUNCA reprocessar quem já tem paid_date
+    const pendingFixedExpenses = transactions.filter(
+      (t) =>
+        t.is_active !== false &&
+        t.category_group === 'fixed_expense' &&
+        (t.account_type === 'pj' || !t.account_type) &&
+        !t.paid_date,
+    )
 
-    // --- 1. Fixed (priority) rules: SANESUL, ENERGISA, VERI ---
-    const ruleKey = getRuleKey(bTx.description)
-
-    let matchingFixed: Transaction | undefined
-    let matchedByFuzzy = false
-
-    if (ruleKey) {
-      matchingFixed = pendingFixedExpenses.find((fTx) => {
-        if (updatedFixedMap.has(fTx.id)) return false // already liquidated in this run
-        const fYearMonth = toYearMonth(fTx.date)
-        if (fYearMonth !== bYearMonth) return false
-        return getRuleKey(fTx.description) === ruleKey
-      })
+    if (pjBankingMovements.length === 0 || pendingFixedExpenses.length === 0) {
+      return { transactions, liquidatedCount: 0 }
     }
 
-    // --- 2. Fuzzy fallback: only when no fixed rule captured the movement ---
-    // (Movements caught by the fixed rules keep priority; the description here
-    // is still the original raw bank text because applySmartMappingToTransactions
-    // only rewrites SANESUL/ENERGISA/VERI descriptions.)
-    if (!matchingFixed) {
-      const rawBankDesc = bTx.description
-      if (rawBankDesc && rawBankDesc.trim().length >= 3) {
-        let bestScore = 0
-        let bestFixed: Transaction | undefined
+    let liquidatedCount = 0
+    const updatedFixedMap = new Map<string, string>() // fixedExpenseId -> paidDate
+    // fixedExpenseId -> { category, description } used to enrich the matched
+    // banking movement so the user can audit fuzzy matches in the UI.
+    const fuzzyCategoryMap = new Map<string, { category?: string; description: string }>()
 
-        for (const fTx of pendingFixedExpenses) {
-          if (updatedFixedMap.has(fTx.id)) continue
-          if (toYearMonth(fTx.date) !== bYearMonth) continue
-          // Skip fixed expenses that are themselves covered by a fixed rule —
-          // those belong to the priority path and shouldn't be matched fuzzily
-          // (otherwise a "SANESUL" movement could match a generic "Água" fixed
-          // expense through the fuzzy path and double-count).
-          if (isCoveredByFixedRule(fTx.description)) continue
+    for (const bTx of pjBankingMovements) {
+      const bYearMonth = toYearMonth(bTx.date)
+      const bDate = toISODate(bTx.date)
 
-          const score = fuzzySimilarity(rawBankDesc, fTx.description)
-          if (score > bestScore) {
-            bestScore = score
-            bestFixed = fTx
+      // --- 1. Fixed (priority) rules: SANESUL, ENERGISA, VERI ---
+      const ruleKey = getRuleKey(bTx.description)
+
+      let matchingFixed: Transaction | undefined
+      let matchedByFuzzy = false
+
+      if (ruleKey) {
+        matchingFixed = pendingFixedExpenses.find((fTx) => {
+          if (updatedFixedMap.has(fTx.id)) return false // already liquidated in this run
+          const fYearMonth = toYearMonth(fTx.date)
+          if (fYearMonth !== bYearMonth) return false
+          return getRuleKey(fTx.description) === ruleKey
+        })
+      }
+
+      // --- 2. Fuzzy fallback: only when no fixed rule captured the movement ---
+      // (Movements caught by the fixed rules keep priority; the description here
+      // is still the original raw bank text because applySmartMappingToTransactions
+      // only rewrites SANESUL/ENERGISA/VERI descriptions.)
+      if (!matchingFixed) {
+        const rawBankDesc = bTx.description
+        if (rawBankDesc && rawBankDesc.trim().length >= 3) {
+          let bestScore = 0
+          let bestFixed: Transaction | undefined
+
+          for (const fTx of pendingFixedExpenses) {
+            if (updatedFixedMap.has(fTx.id)) continue
+            if (toYearMonth(fTx.date) !== bYearMonth) continue
+            // Skip fixed expenses that are themselves covered by a fixed rule —
+            // those belong to the priority path and shouldn't be matched fuzzily
+            // (otherwise a "SANESUL" movement could match a generic "Água" fixed
+            // expense through the fuzzy path and double-count).
+            if (isCoveredByFixedRule(fTx.description)) continue
+
+            const score = fuzzySimilarity(rawBankDesc, fTx.description)
+            if (score > bestScore) {
+              bestScore = score
+              bestFixed = fTx
+            }
+          }
+
+          if (bestFixed && bestScore >= FUZZY_MATCH_THRESHOLD) {
+            matchingFixed = bestFixed
+            matchedByFuzzy = true
+            fuzzyCategoryMap.set(bTx.id, {
+              category: bestFixed.category || undefined,
+              description: bestFixed.description,
+            })
           }
         }
-
-        if (bestFixed && bestScore >= FUZZY_MATCH_THRESHOLD) {
-          matchingFixed = bestFixed
-          matchedByFuzzy = true
-          fuzzyCategoryMap.set(bTx.id, {
-            category: bestFixed.category || undefined,
-            description: bestFixed.description,
-          })
-        }
-      }
-    }
-
-    if (matchingFixed) {
-      updatedFixedMap.set(matchingFixed.id, bDate)
-      liquidatedCount++
-
-      // Update PocketBase DB
-      try {
-        await markTransactionAsPaid(matchingFixed.id, bDate)
-      } catch (err) {
-        console.error(`Failed to auto-liquidate fixed expense ${matchingFixed.id}:`, err)
       }
 
-      // Transparency: when the match was fuzzy, annotate the banking movement
-      // with the matched fixed-expense's category so the user can audit it.
-      if (matchedByFuzzy && fuzzyCategoryMap.has(bTx.id)) {
-        const meta = fuzzyCategoryMap.get(bTx.id)!
+      if (matchingFixed) {
+        updatedFixedMap.set(matchingFixed.id, bDate)
+        liquidatedCount++
+
+        // Update PocketBase DB
         try {
-          await updateTransaction(bTx.id, {
-            category: meta.category || bTx.category || 'Custo',
-          })
+          await markTransactionAsPaid(matchingFixed.id, bDate)
         } catch (err) {
-          // Non-fatal: the liquidation already succeeded; the category update
-          // is only for transparency/auditing in the UI.
-          console.error(`Failed to annotate fuzzy-matched movement ${bTx.id}:`, err)
+          console.error(`Failed to auto-liquidate fixed expense ${matchingFixed.id}:`, err)
+        }
+
+        // Transparency: when the match was fuzzy, annotate the banking movement
+        // with the matched fixed-expense's category so the user can audit it.
+        if (matchedByFuzzy && fuzzyCategoryMap.has(bTx.id)) {
+          const meta = fuzzyCategoryMap.get(bTx.id)!
+          try {
+            await updateTransaction(bTx.id, {
+              category: meta.category || bTx.category || 'Custo',
+            })
+          } catch (err) {
+            // Non-fatal: the liquidation already succeeded; the category update
+            // is only for transparency/auditing in the UI.
+            console.error(`Failed to annotate fuzzy-matched movement ${bTx.id}:`, err)
+          }
         }
       }
     }
-  }
 
-  if (liquidatedCount === 0) {
-    return { transactions, liquidatedCount: 0 }
-  }
-
-  // Return transactions with updated paid_date in memory
-  const updatedTransactions = transactions.map((t) => {
-    if (updatedFixedMap.has(t.id)) {
-      return {
-        ...t,
-        paid_date: updatedFixedMap.get(t.id),
-      }
+    if (liquidatedCount === 0) {
+      return { transactions, liquidatedCount: 0 }
     }
-    // Reflect the fuzzy-matched category annotation in memory too, so the UI
-    // shows it immediately without waiting for a refetch.
-    if (fuzzyCategoryMap.has(t.id)) {
-      const meta = fuzzyCategoryMap.get(t.id)!
-      return {
-        ...t,
-        category: meta.category || t.category || 'Custo',
-      }
-    }
-    return t
-  })
 
-  return { transactions: updatedTransactions, liquidatedCount }
+    // Return transactions with updated paid_date in memory
+    const updatedTransactions = transactions.map((t) => {
+      if (updatedFixedMap.has(t.id)) {
+        return {
+          ...t,
+          paid_date: updatedFixedMap.get(t.id),
+        }
+      }
+      // Reflect the fuzzy-matched category annotation in memory too, so the UI
+      // shows it immediately without waiting for a refetch.
+      if (fuzzyCategoryMap.has(t.id)) {
+        const meta = fuzzyCategoryMap.get(t.id)!
+        return {
+          ...t,
+          category: meta.category || t.category || 'Custo',
+        }
+      }
+      return t
+    })
+
+    return { transactions: updatedTransactions, liquidatedCount }
+  } finally {
+    isAutoLiquidating = false
+  }
 }

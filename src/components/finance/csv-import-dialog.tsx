@@ -18,7 +18,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { upsertTransaction } from '@/services/transactions'
+import { upsertTransaction, getTransactions } from '@/services/transactions'
+import {
+  autoLiquidateMatchingExpenses,
+  applySmartMappingToTransactions,
+} from '@/services/finance-mapping'
 import { parseTransactionsCSV, type ParsedCSVResult } from '@/lib/csv-parser'
 import { toast } from 'sonner'
 import { Upload, FileSpreadsheet, CheckCircle2, XCircle, Building2 } from 'lucide-react'
@@ -76,6 +80,22 @@ export function CsvImportDialog({ open, onOpenChange, userId, onImported }: Prop
       const success = results.filter((r) => r.status === 'fulfilled').length
       const failed = results.filter((r) => r.status === 'rejected').length
       toast.success(`${success} transações importadas${failed > 0 ? `, ${failed} falharam` : ''}`)
+
+      // Conciliação automática pontual pós-importação de extrato
+      if (success > 0 && accountType === 'pj') {
+        try {
+          const fresh = await getTransactions()
+          const mapped = applySmartMappingToTransactions(fresh || [])
+          const { liquidatedCount } = await autoLiquidateMatchingExpenses(mapped)
+          if (liquidatedCount > 0) {
+            toast.success(
+              `Conciliação automática: ${liquidatedCount} despesa(s) fixa(s) liquidada(s) com o extrato.`,
+            )
+          }
+        } catch (err) {
+          console.warn('Erro ao conciliar despesas fixas pós-importação:', err)
+        }
+      }
     } catch {
       toast.error('Erro ao importar transações')
     }

@@ -75,6 +75,7 @@ import {
   type VilaReportData,
 } from '@/lib/vila-report'
 import { MarkdownRenderer } from '@/components/markdown-renderer'
+import { formatBRDate } from '@/lib/date-utils'
 
 const SUGGESTIONS = [
   {
@@ -229,7 +230,9 @@ export default function AssistenteVila() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const isManager = ['admin', 'contador', 'employee', 'staff'].includes(user?.role || '')
+  const isManager = ['admin', 'contador', 'assistente', 'employee', 'staff'].includes(
+    user?.role || '',
+  )
 
   const scrollToBottom = useCallback(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -981,7 +984,7 @@ export default function AssistenteVila() {
                         <div className="truncate">{title}</div>
                         {conv.updated && (
                           <span className="text-[10px] text-slate-400 block mt-0.5">
-                            {new Date(conv.updated).toLocaleDateString('pt-BR')}
+                            {formatBRDate(conv.updated)}
                           </span>
                         )}
                       </div>
@@ -1191,6 +1194,8 @@ export default function AssistenteVila() {
                   ) : (
                     messages.map((msg, index) => {
                       const isUser = msg.role === 'user'
+                      const hasContent = Boolean(msg?.content && msg.content.trim().length > 0)
+
                       return (
                         <div
                           key={msg.id || index}
@@ -1213,7 +1218,7 @@ export default function AssistenteVila() {
                                 : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'
                             }`}
                           >
-                            {msg.content ? (
+                            {hasContent ? (
                               <div className="space-y-3">
                                 {isUser ? (
                                   <div className="whitespace-pre-wrap leading-relaxed">
@@ -1226,6 +1231,7 @@ export default function AssistenteVila() {
                                 {/* Bloco de Relatório Imprimível / Download PDF se detectado */}
                                 {!isUser &&
                                   (() => {
+                                    if (!msg?.content) return null
                                     const report = extractVilaReport(msg.content)
                                     if (!report) return null
 
@@ -1817,10 +1823,7 @@ export default function AssistenteVila() {
                           ) : (
                             <span />
                           )}
-                          <span>
-                            Atualizado em:{' '}
-                            {new Date(item.updated || item.created).toLocaleDateString('pt-BR')}
-                          </span>
+                          <span>Atualizado em: {formatBRDate(item.updated || item.created)}</span>
                         </div>
                       </CardContent>
                     </Card>
@@ -2000,7 +2003,7 @@ export default function AssistenteVila() {
                         <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-400">
                           <span>
                             {src.last_sync
-                              ? `Sincronizado: ${new Date(src.last_sync).toLocaleDateString('pt-BR')}`
+                              ? `Sincronizado: ${formatBRDate(src.last_sync)}`
                               : 'Nunca sincronizado'}
                           </span>
                           <Button

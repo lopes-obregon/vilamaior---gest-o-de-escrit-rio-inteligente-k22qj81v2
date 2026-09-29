@@ -87,7 +87,6 @@ class FinanceErrorBoundary extends Component<
 import {
   applySmartMappingToTransactions,
   deduplicateTransactions,
-  autoLiquidateMatchingExpenses,
 } from '@/services/finance-mapping'
 
 type NavSection =
@@ -139,14 +138,12 @@ export default function Financeiro() {
 
   const loadTransactions = useCallback(() => {
     getTransactions()
-      .then(async (raw) => {
+      .then((raw) => {
         try {
-          // 1. Smart description mapping
+          // 1. Smart description mapping (apenas formatação pura em memória)
           const mapped = applySmartMappingToTransactions(raw || [])
-          // 2. Automatic liquidation sync
-          const { transactions: synced } = await autoLiquidateMatchingExpenses(mapped)
-          // 3. Global deduplication
-          const deduped = deduplicateTransactions(synced)
+          // 2. Global deduplication (apenas filtro puro em memória)
+          const deduped = deduplicateTransactions(mapped)
           setTransactions(deduped)
         } catch (err) {
           console.error('Erro ao processar transações no financeiro:', err)
@@ -185,7 +182,7 @@ export default function Financeiro() {
     }
   }, [load])
 
-  useRealtime('transactions', loadTransactions)
+  useRealtime('transactions', loadTransactions, true, 1500)
   useRealtime('users', loadUsers)
   useRealtime('invoices', loadInvoices)
 
