@@ -21,6 +21,7 @@ import { Link } from 'react-router-dom'
 import { useRealtime } from '@/hooks/use-realtime'
 import pb from '@/lib/pocketbase/client'
 import { formatBRDate } from '@/lib/date-utils'
+import { getContractFinalValue } from '@/lib/contract-value'
 
 interface DashboardData {
   // Novos 3 widgets
@@ -144,7 +145,7 @@ export default function Index() {
       // Priority: use contracts collection
       if (contractsRes.items.length > 0) {
         contractsRes.items.forEach((c) => {
-          const val = Number(c.monthly_fee || c.value || 0)
+          const val = getContractFinalValue(c)
           const period = (c.billing_period || 'mensal').toLowerCase()
           activeCount++
           if (period === 'anual') {

@@ -52,6 +52,7 @@ import {
   type ContractDocumentData,
   type ContractorInfo,
 } from '@/lib/contract-document'
+import { getContractFinalValue } from '@/lib/contract-value'
 import { useRealtime } from '@/hooks/use-realtime'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
@@ -96,6 +97,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
   const [genTitle, setGenTitle] = useState('Contrato de Prestação de Serviços Contábeis')
   const [genValue, setGenValue] = useState<number>(0)
   const [genPeriod, setGenPeriod] = useState<BillingPeriod>('mensal')
+  const [genLateFeePercent, setGenLateFeePercent] = useState<number>(10)
   const [genStartDate, setGenStartDate] = useState(new Date().toISOString().slice(0, 10))
   const [genEndDate, setGenEndDate] = useState('')
   const [selectedServiceId, setSelectedServiceId] = useState<string>('')
@@ -120,6 +122,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     billing_period: 'mensal' as BillingPeriod,
     status: 'rascunho',
     clauses: '',
+    late_fee_percent: 10,
   })
   const [editingContractServices, setEditingContractServices] = useState<ContractServiceItem[]>([])
   const [savingEdit, setSavingEdit] = useState(false)
@@ -242,6 +245,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         contract: {
           value: initialVal,
           billing_period: client?.billing_period || defaultTpl?.periodicity || 'mensal',
+          late_fee_percent: 10,
           start_date: new Date().toISOString().slice(0, 10),
           end_date: '',
         },
@@ -288,6 +292,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
           contract: {
             value: genValue || tpl.default_value || 0,
             billing_period: genPeriod || tpl.periodicity || 'mensal',
+            late_fee_percent: genLateFeePercent,
             start_date: genStartDate,
             end_date: genEndDate,
           },
@@ -313,6 +318,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     newPeriod = genPeriod,
     newStart = genStartDate,
     newEnd = genEndDate,
+    newLateFee = genLateFeePercent,
     customVars = customVariableValues,
     currentRep = repForm,
   ) => {
@@ -329,6 +335,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       contract: {
         value: newVal,
         billing_period: newPeriod,
+        late_fee_percent: newLateFee,
         start_date: newStart,
         end_date: newEnd,
       },
@@ -365,6 +372,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         monthly_fee: Number(genValue) || 0,
         billing_period: genPeriod,
         value: Number(genValue) || 0,
+        late_fee_percent: Number(genLateFeePercent) >= 0 ? Number(genLateFeePercent) : 10,
         status: 'ativo',
         start_date: genStartDate,
         end_date: genEndDate || undefined,
@@ -409,10 +417,11 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       title: c.title || 'Contrato de Prestação de Serviços',
       start_date: c.start_date ? c.start_date.slice(0, 10) : '',
       end_date: c.end_date ? c.end_date.slice(0, 10) : '',
-      value: c.monthly_fee ?? c.value ?? 0,
+      value: getContractFinalValue(c),
       billing_period: (c.billing_period as BillingPeriod) || 'mensal',
       status: c.status || 'ativo',
       clauses: c.clauses || '',
+      late_fee_percent: c.late_fee_percent ?? 10,
     })
 
     try {
@@ -447,6 +456,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
         billing_period: form.billing_period,
         status: form.status as any,
         clauses: form.clauses,
+        late_fee_percent: Number(form.late_fee_percent) >= 0 ? Number(form.late_fee_percent) : 10,
       })
       toast.success('Contrato atualizado com sucesso!')
       setMode('list')
@@ -472,7 +482,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       representativeRole: officeSettings?.representative_role,
     }
 
-    const val = c.monthly_fee ?? c.value ?? 0
+    const val = getContractFinalValue(c)
 
     return {
       title: c.title || 'Contrato de Prestação de Serviços',
@@ -589,7 +599,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                         <span>
                           Valor:{' '}
                           <strong className="text-teal-700 font-bold">
-                            {fmt(c.monthly_fee ?? c.value ?? 0)}
+                            {fmt(getContractFinalValue(c))}
                           </strong>{' '}
                           / {c.billing_period || 'mensal'}
                         </span>
@@ -743,9 +753,33 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   onChange={(e) => {
                     const val = Number(e.target.value)
                     setGenValue(val)
-                    recomputeRenderedMinuta(val, genPeriod, genStartDate, genEndDate)
+                    recomputeRenderedMinuta(
+                      val,
+                      genPeriod,
+                      genStartDate,
+                      genEndDate,
+                      genLateFeePercent,
+                    )
                   }}
                   className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Multa por Atraso (%)</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={genLateFeePercent ?? 10}
+                  onChange={(e) => {
+                    const val = Number(e.target.value)
+                    setGenLateFeePercent(val)
+                    recomputeRenderedMinuta(genValue, genPeriod, genStartDate, genEndDate, val)
+                  }}
+                  className="text-xs"
+                  placeholder="10"
                 />
               </div>
 
@@ -755,7 +789,13 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   value={genPeriod}
                   onValueChange={(p: BillingPeriod) => {
                     setGenPeriod(p)
-                    recomputeRenderedMinuta(genValue, p, genStartDate, genEndDate)
+                    recomputeRenderedMinuta(
+                      genValue,
+                      p,
+                      genStartDate,
+                      genEndDate,
+                      genLateFeePercent,
+                    )
                   }}
                 >
                   <SelectTrigger className="text-xs">
@@ -777,7 +817,13 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   value={genStartDate}
                   onChange={(e) => {
                     setGenStartDate(e.target.value)
-                    recomputeRenderedMinuta(genValue, genPeriod, e.target.value, genEndDate)
+                    recomputeRenderedMinuta(
+                      genValue,
+                      genPeriod,
+                      e.target.value,
+                      genEndDate,
+                      genLateFeePercent,
+                    )
                   }}
                   className="text-xs"
                 />
@@ -790,7 +836,13 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   value={genEndDate}
                   onChange={(e) => {
                     setGenEndDate(e.target.value)
-                    recomputeRenderedMinuta(genValue, genPeriod, genStartDate, e.target.value)
+                    recomputeRenderedMinuta(
+                      genValue,
+                      genPeriod,
+                      genStartDate,
+                      e.target.value,
+                      genLateFeePercent,
+                    )
                   }}
                   className="text-xs"
                 />
@@ -839,6 +891,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                         genPeriod,
                         genStartDate,
                         genEndDate,
+                        genLateFeePercent,
                         customVariableValues,
                         updated,
                       )
@@ -866,6 +919,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                         genPeriod,
                         genStartDate,
                         genEndDate,
+                        genLateFeePercent,
                         customVariableValues,
                         updated,
                       )
@@ -892,6 +946,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                         genPeriod,
                         genStartDate,
                         genEndDate,
+                        genLateFeePercent,
                         customVariableValues,
                         updated,
                       )
@@ -919,6 +974,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                       genPeriod,
                       genStartDate,
                       genEndDate,
+                      genLateFeePercent,
                       customVariableValues,
                       updated,
                     )
@@ -957,6 +1013,7 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                               genPeriod,
                               genStartDate,
                               genEndDate,
+                              genLateFeePercent,
                               updated,
                               repForm,
                             )
@@ -1045,6 +1102,19 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                   disabled={!canEditFinancial}
                   value={form.value || ''}
                   onChange={(e) => setForm({ ...form, value: Number(e.target.value) })}
+                  className="text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Multa por Atraso (%)</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="100"
+                  value={form.late_fee_percent ?? 10}
+                  onChange={(e) => setForm({ ...form, late_fee_percent: Number(e.target.value) })}
                   className="text-xs"
                 />
               </div>

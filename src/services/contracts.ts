@@ -23,6 +23,7 @@ export interface Contract {
   contractor_name?: string
   contractor_doc_type?: 'CNPJ' | 'CPF'
   contractor_tax_id?: string
+  late_fee_percent?: number
   created: string
   updated: string
   expand?: {
@@ -53,6 +54,7 @@ export interface ContractFormData {
   contractor_name?: string
   contractor_doc_type?: 'CNPJ' | 'CPF'
   contractor_tax_id?: string
+  late_fee_percent?: number
 }
 
 export const getContracts = () =>

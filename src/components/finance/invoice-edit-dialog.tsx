@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select'
 import { type Invoice, updateInvoice } from '@/services/invoices'
 import { getContracts, type Contract } from '@/services/contracts'
+import { getContractFinalValue } from '@/lib/contract-value'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 
@@ -143,7 +144,7 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
                 {contracts
                   .filter((c) => !invoice?.client_id || c.client_id === invoice.client_id)
                   .map((c) => {
-                    const fee = c.monthly_fee ?? c.value ?? 0
+                    const fee = getContractFinalValue(c)
                     const fmtFee = new Intl.NumberFormat('pt-BR', {
                       style: 'currency',
                       currency: 'BRL',

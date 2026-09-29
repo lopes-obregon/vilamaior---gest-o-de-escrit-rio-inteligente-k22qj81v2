@@ -25,6 +25,7 @@ import { createInvoice, type InvoiceItem } from '@/services/invoices'
 import { getUsers, type GetUsersOptions } from '@/services/users'
 import { getContracts, type Contract } from '@/services/contracts'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { getContractFinalValue } from '@/lib/contract-value'
 
 interface Props {
   open: boolean
@@ -91,7 +92,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
     // 2. Primeiro contrato ativo
     // 3. Primeiro contrato cadastrado do cliente
     let detected = activeForClient.find(
-      (c) => clientUser?.contract_value && (c.monthly_fee ?? c.value) === clientUser.contract_value,
+      (c) => clientUser?.contract_value && getContractFinalValue(c) === clientUser.contract_value,
     )
 
     if (!detected && activeForClient.length > 0) {
@@ -114,7 +115,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
   // Preenche o valor e descrição da fatura baseado no contrato
   const applyContractValues = (c: Contract) => {
     setContractId(c.id)
-    const rawVal = c.monthly_fee ?? c.value ?? 0
+    const rawVal = getContractFinalValue(c)
     const period = c.billing_period || 'mensal'
 
     let finalAmount = rawVal
@@ -248,7 +249,7 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
                   <SelectContent className="max-h-56">
                     <SelectItem value="none">Nenhum contrato (fatura avulsa)</SelectItem>
                     {clientContracts.map((c) => {
-                      const fee = c.monthly_fee ?? c.value ?? 0
+                      const fee = getContractFinalValue(c)
                       const fmtFee = new Intl.NumberFormat('pt-BR', {
                         style: 'currency',
                         currency: 'BRL',

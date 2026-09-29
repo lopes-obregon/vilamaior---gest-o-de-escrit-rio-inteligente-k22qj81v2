@@ -1,6 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
-import { valorPorExtenso } from '@/lib/extenso'
+import { valorPorExtenso, percentualPorExtenso } from '@/lib/extenso'
 import { formatBRDateExtenso } from '@/lib/date-utils'
 
 export interface ContractTemplateItem {
@@ -196,6 +196,11 @@ export const CONTRACT_TEMPLATE_VARIABLES = [
     description: 'Ex: um mil e quinhentos reais',
   },
   {
+    key: '{{multa_atraso}}',
+    label: 'Multa por Atraso (%)',
+    description: 'Ex: 10% (DEZ POR CENTO) definido no contrato',
+  },
+  {
     key: '{{periodicidade}}',
     label: 'Periodicidade (mensal/trimestral/anual)',
     description: 'Frequência de faturamento',
@@ -283,6 +288,7 @@ export function renderContractTemplate(
     contract: {
       value?: number
       billing_period?: string
+      late_fee_percent?: number
       start_date?: string
       end_date?: string
     }
@@ -501,6 +507,8 @@ export function renderContractTemplate(
     '{{representante_endereco_completo}}': hasRep ? repAddressStr : '',
     '{{valor_mensal}}': valorFmt,
     '{{valor_extenso}}': valorExtensoStr,
+    '{{multa_atraso}}': percentualPorExtenso(params.contract.late_fee_percent),
+    '{{multa_atraso_percentual}}': percentualPorExtenso(params.contract.late_fee_percent),
     '{{periodicidade}}': params.contract.billing_period || 'mensal',
     '{{dia_vencimento}}': String(params.client.contract_billing_day || '10'),
     '{{data_inicio}}': fmtDate(params.contract.start_date),

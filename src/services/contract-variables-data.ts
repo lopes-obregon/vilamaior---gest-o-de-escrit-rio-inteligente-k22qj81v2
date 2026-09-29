@@ -155,6 +155,14 @@ export const SYSTEM_CONTRACT_VARIABLES: ContractVariableItem[] = [
     category: 'Financeiro',
   },
   {
+    id: 'sys_multa_atraso',
+    name: 'multa_atraso',
+    label: 'Multa por Atraso (%)',
+    description: 'Percentual de multa por atraso por extenso (Ex: 10% (DEZ POR CENTO))',
+    is_system: true,
+    category: 'Financeiro',
+  },
+  {
     id: 'sys_dia_vencimento',
     name: 'dia_vencimento',
     label: 'Dia de Vencimento',

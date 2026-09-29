@@ -85,6 +85,32 @@ function centenasPorExtenso(n: number): string {
 /**
  * Converte um valor numérico em reais por extenso
  */
+/**
+ * Converte um número inteiro (ou percentual) em palavras em português (0 a 100).
+ */
+export function numeroPorExtenso(num: number): string {
+  const n = Math.round(Math.abs(Number(num) || 0))
+  if (n === 0) return 'zero'
+  if (n <= 999) return centenasPorExtenso(n)
+  return String(n)
+}
+
+/**
+ * Converte um percentual em string formatada: "10% (DEZ POR CENTO)"
+ * Se <= 0 ou nulo, retorna string vazia.
+ */
+export function percentualPorExtenso(pct?: number | null): string {
+  const val = Number(pct)
+  if (isNaN(val) || val <= 0) return ''
+  const formattedNum = Number.isInteger(val)
+    ? String(val)
+    : new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(
+        val,
+      )
+  const extenso = numeroPorExtenso(val).toUpperCase()
+  return `${formattedNum}% (${extenso} POR CENTO)`
+}
+
 export function valorPorExtenso(valor: number): string {
   const num = Math.abs(Number(valor) || 0)
   if (num === 0) return 'zero reais'

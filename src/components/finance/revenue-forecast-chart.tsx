@@ -112,11 +112,12 @@ export function RevenueForecastChart({
 
   const activeContracts = useMemo(
     () =>
-      users.filter(
+      (Array.isArray(users) ? users : []).filter(
         (u) =>
+          u &&
           u.role === 'client' &&
           (u.contract_status === 'ativo' || !u.contract_status) &&
-          (u.contract_value || 0) > 0,
+          (Number(u.contract_value) || 0) > 0,
       ),
     [users],
   )
@@ -126,18 +127,18 @@ export function RevenueForecastChart({
     const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
     const getProjectedForMonthKey = (ym: string) => {
-      const parts = ym.split('-')
-      const monthNum = parseInt(parts[1], 10) || 1
-      return activeContracts.reduce((s, u) => {
-        const val = u.contract_value || 0
-        const period = u.billing_period || 'mensal'
+      const parts = (ym || '').split('-')
+      const monthNum = parseInt(parts[1] || '1', 10) || 1
+      return (activeContracts || []).reduce((s, u) => {
+        const val = Number(u?.contract_value) || 0
+        const period = u?.billing_period || 'mensal'
 
         if (period === 'mensal') {
           return s + val
         }
 
         let startMonth = 1
-        if (u.contract_start_date && u.contract_start_date.length >= 7) {
+        if (u?.contract_start_date && u.contract_start_date.length >= 7) {
           const parsed = parseInt(u.contract_start_date.substring(5, 7), 10)
           if (!isNaN(parsed) && parsed >= 1 && parsed <= 12) {
             startMonth = parsed
@@ -157,38 +158,40 @@ export function RevenueForecastChart({
       }, 0)
     }
 
-    const monthKeys = buildMonthKeys(transactions, invoices, currentYearMonth, 6)
+    const safeTx = Array.isArray(transactions) ? transactions : []
+    const safeInv = Array.isArray(invoices) ? invoices : []
+    const monthKeys = buildMonthKeys(safeTx, safeInv, currentYearMonth, 6)
 
     // Aggregate realized revenue per YYYY-MM
     // 1. From active contract_revenue transactions
     const realizedByMonth = new Map<string, number>()
     const linkedTxIds = new Set<string>()
 
-    for (const t of transactions) {
-      if (t.is_active === false) continue
+    for (const t of safeTx) {
+      if (!t || t.is_active === false) continue
       if (t.type !== 'entrada') continue
       if (t.category_group !== 'contract_revenue') continue
       if (!t.date) continue
-      const ym = t.date.slice(0, 7)
+      const ym = String(t.date).slice(0, 7)
       realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (Number(t.amount) || 0))
     }
 
     // 2. Also track transaction IDs linked to paid invoices to avoid double counting
-    for (const inv of invoices) {
-      if (isInvoicePaid(inv.status) && inv.transaction_id) {
+    for (const inv of safeInv) {
+      if (inv && isInvoicePaid(inv.status) && inv.transaction_id) {
         linkedTxIds.add(inv.transaction_id)
       }
     }
 
     // 3. Include any paid invoices that do NOT have an active linked transaction in `transactions`
-    for (const inv of invoices) {
-      if (!isInvoicePaid(inv.status)) continue
+    for (const inv of safeInv) {
+      if (!inv || !isInvoicePaid(inv.status)) continue
       const hasLinkedTx =
         inv.transaction_id &&
-        transactions.some((t) => t.id === inv.transaction_id && t.is_active !== false)
+        safeTx.some((t) => t && t.id === inv.transaction_id && t.is_active !== false)
       if (!hasLinkedTx) {
         const dt = getInvoicePaymentDate(inv)
-        const ym = dt.slice(0, 7)
+        const ym = (dt || '').slice(0, 7)
         if (ym && ym.length === 7) {
           realizedByMonth.set(ym, (realizedByMonth.get(ym) || 0) + (Number(inv.amount) || 0))
         }

@@ -131,6 +131,7 @@ export default function ContratoDetalhes() {
   const [title, setTitle] = useState('')
   const [clientId, setClientId] = useState('')
   const [monthlyFee, setMonthlyFee] = useState<number>(0)
+  const [lateFeePercent, setLateFeePercent] = useState<number>(10)
   const [billingPeriod, setBillingPeriod] = useState<BillingPeriod>('mensal')
   const [status, setStatus] = useState<ContractStatus>('rascunho')
   const [startDate, setStartDate] = useState('')
@@ -225,6 +226,8 @@ export default function ContratoDetalhes() {
       setClientId(targetClientId)
       const feeVal = contractData.monthly_fee ?? contractData.value ?? 0
       setMonthlyFee(feeVal)
+      const lateFeeVal = contractData.late_fee_percent ?? 10
+      setLateFeePercent(lateFeeVal)
       const periodVal = (contractData.billing_period as BillingPeriod) || 'mensal'
       setBillingPeriod(periodVal)
       setStatus((contractData.status as ContractStatus) || 'rascunho')
@@ -285,6 +288,7 @@ export default function ContratoDetalhes() {
             contract: {
               value: feeVal,
               billing_period: periodVal,
+              late_fee_percent: lateFeeVal,
               start_date: contractData.start_date,
               end_date: contractData.end_date,
             },
@@ -314,6 +318,7 @@ export default function ContratoDetalhes() {
             contract: {
               value: feeVal,
               billing_period: periodVal,
+              late_fee_percent: lateFeeVal,
               start_date: contractData.start_date,
               end_date: contractData.end_date,
             },
@@ -426,6 +431,7 @@ export default function ContratoDetalhes() {
           contract: {
             value: Number(monthlyFee) || 0,
             billing_period: billingPeriod,
+            late_fee_percent: Number(lateFeePercent) >= 0 ? Number(lateFeePercent) : 10,
             start_date: startDate,
             end_date: endDate,
           },
@@ -453,6 +459,7 @@ export default function ContratoDetalhes() {
       availableMasterTemplates,
       title,
       monthlyFee,
+      lateFeePercent,
       billingPeriod,
       startDate,
       endDate,
@@ -622,6 +629,7 @@ export default function ContratoDetalhes() {
         monthly_fee: Number(monthlyFee) || 0,
         billing_period: billingPeriod,
         value: Number(grandTotal) || 0,
+        late_fee_percent: Number(lateFeePercent) >= 0 ? Number(lateFeePercent) : 10,
         status,
         start_date: startDate || undefined,
         end_date: endDate || undefined,
@@ -810,6 +818,7 @@ export default function ContratoDetalhes() {
             contract: {
               value: Number(monthlyFee) || 0,
               billing_period: billingPeriod,
+              late_fee_percent: Number(lateFeePercent) >= 0 ? Number(lateFeePercent) : 10,
               start_date: startDate,
               end_date: endDate,
             },
@@ -1166,6 +1175,32 @@ export default function ContratoDetalhes() {
                   <p className="text-[11px] text-slate-400">
                     Valor do contrato cobrado conforme a periodicidade.
                     {!canEditFinancial && ' (Restrito a Gestor e Contador)'}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="c-late-fee" className="text-xs font-semibold text-slate-700">
+                    Multa por Atraso (%)
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="c-late-fee"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      disabled={!canEditFinancial}
+                      className="font-semibold text-slate-900 pr-8"
+                      value={lateFeePercent ?? 10}
+                      onChange={(e) => setLateFeePercent(Number(e.target.value))}
+                      placeholder="10"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                      %
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Percentual aplicado sobre faturas em atraso. Padrão: 10%
                   </p>
                 </div>
 

@@ -27,6 +27,9 @@ import {
   type Invoice,
   type InvoiceItem,
 } from '@/services/invoices'
+import { calculateInvoiceLateFee } from '@/lib/late-fee'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 import { useRealtime } from '@/hooks/use-realtime'
 import { formatBRDate } from '@/lib/date-utils'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
@@ -77,6 +80,8 @@ export function InvoicesSection({ onReload }: Props) {
   const [contractFilter, setContractFilter] = useState('all')
   const [generateOpen, setGenerateOpen] = useState(false)
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
+  const [payConfirmInv, setPayConfirmInv] = useState<Invoice | null>(null)
+  const [applyLateFeeOnPay, setApplyLateFeeOnPay] = useState<boolean>(true)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
@@ -101,17 +106,37 @@ export function InvoicesSection({ onReload }: Props) {
     onReload()
   }
 
-  const handlePay = async (id: string) => {
-    setPaying(id)
+  const handlePayClick = (inv: Invoice) => {
+    const calc = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
+    if (calc.isOverdue && calc.feeAmount > 0) {
+      setApplyLateFeeOnPay(true)
+      setPayConfirmInv(inv)
+      return
+    }
+    // Se não for vencida com multa, paga direto
+    executePay(inv.id, false)
+  }
+
+  const executePay = async (invId: string, withLateFee: boolean) => {
+    setPaying(invId)
     try {
-      await payInvoice(id)
+      const inv = invoices.find((i) => i.id === invId)
+      if (withLateFee && inv) {
+        const calc = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
+        if (calc.feeAmount > 0) {
+          await updateInvoice(inv.id, { amount: calc.totalWithFee })
+        }
+      }
+      await payInvoice(invId)
       toast.success('Fatura paga! Receita liquidada e registrada em movimentações.')
+      setPayConfirmInv(null)
       load()
       onReload()
     } catch {
       toast.error('Erro ao processar pagamento')
+    } finally {
+      setPaying(null)
     }
-    setPaying(null)
   }
 
   const handleCancel = async (id: string) => {
@@ -408,6 +433,7 @@ export function InvoicesSection({ onReload }: Props) {
               const obs = getObservationText(inv)
               const formattedDueDate = formatBRDate(inv.due_date)
               const formattedPaidDate = formatBRDate(inv.paid_date)
+              const lateFee = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
 
               return (
                 <TableRow key={inv.id} className="hover:bg-slate-50/50 transition-colors">
@@ -429,11 +455,34 @@ export function InvoicesSection({ onReload }: Props) {
                       <span className="text-[11px] text-slate-400 italic">Avulso</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-slate-600 font-medium">{formattedDueDate}</TableCell>
+                  <TableCell className="text-slate-600 font-medium">
+                    <div>{formattedDueDate}</div>
+                    {lateFee.isOverdue && (
+                      <div className="mt-1">
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] bg-rose-50 text-rose-700 border-rose-200"
+                        >
+                          Em atraso há {lateFee.daysOverdue}{' '}
+                          {lateFee.daysOverdue === 1 ? 'dia' : 'dias'}
+                        </Badge>
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="text-slate-600">{formattedPaidDate}</TableCell>
                   <TableCell className="text-slate-500 text-xs max-w-xs truncate">{obs}</TableCell>
-                  <TableCell className="text-right font-bold text-slate-800">
-                    {fmt(inv.amount)}
+                  <TableCell className="text-right">
+                    <div className="font-bold text-slate-800">{fmt(inv.amount)}</div>
+                    {lateFee.isOverdue && lateFee.feeAmount > 0 && (
+                      <div className="text-[11px] space-y-0.5 mt-0.5 text-right">
+                        <span className="text-amber-700 block font-medium">
+                          Multa ({lateFee.percent}%): {fmt(lateFee.feeAmount)}
+                        </span>
+                        <span className="text-rose-700 block font-bold">
+                          Total com multa: {fmt(lateFee.totalWithFee)}
+                        </span>
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Select value={inv.status} onValueChange={(v) => handleStatusChange(inv.id, v)}>
@@ -472,14 +521,14 @@ export function InvoicesSection({ onReload }: Props) {
                       >
                         <Pencil className="w-3.5 h-3.5 text-slate-500" />
                       </Button>
-                      {inv.status === 'pendente' && (
+                      {(inv.status === 'pendente' || inv.status === 'em_atraso') && (
                         <>
                           <Button
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 text-emerald-600 hover:bg-emerald-50"
                             title="Confirmar Pagamento"
-                            onClick={() => handlePay(inv.id)}
+                            onClick={() => handlePayClick(inv)}
                             disabled={paying === inv.id}
                           >
                             {paying === inv.id ? (
@@ -629,6 +678,117 @@ export function InvoicesSection({ onReload }: Props) {
           onReload()
         }}
       />
+
+      {/* Modal de confirmação de pagamento com multa por atraso */}
+      <Dialog open={!!payConfirmInv} onOpenChange={(v) => !v && setPayConfirmInv(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-800">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              Confirmar Recebimento de Fatura
+            </DialogTitle>
+          </DialogHeader>
+          {payConfirmInv &&
+            (() => {
+              const calc = calculateInvoiceLateFee(payConfirmInv, payConfirmInv.expand?.contract_id)
+              const finalReceiving = applyLateFeeOnPay ? calc.totalWithFee : calc.originalAmount
+
+              return (
+                <div className="space-y-4 py-1">
+                  <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 text-xs space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Fatura:</span>
+                      <span className="font-mono font-bold text-slate-800">
+                        {payConfirmInv.invoice_number || `#${payConfirmInv.id.slice(0, 8)}`}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Cliente:</span>
+                      <span className="font-semibold text-slate-800">
+                        {payConfirmInv.expand?.client_id?.name || 'Cliente Geral'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Vencimento Original:</span>
+                      <span className="font-medium text-slate-700">
+                        {formatBRDate(payConfirmInv.due_date)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">Valor Original:</span>
+                      <span className="font-semibold text-slate-800">
+                        {fmt(calc.originalAmount)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {calc.isOverdue && calc.feeAmount > 0 && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs text-amber-800 font-semibold">
+                        <span>
+                          ⚠️ Fatura em atraso há {calc.daysOverdue}{' '}
+                          {calc.daysOverdue === 1 ? 'dia' : 'dias'}.
+                        </span>
+                      </div>
+
+                      <div className="flex items-start gap-2 pt-1">
+                        <Checkbox
+                          id="apply-late-fee"
+                          checked={applyLateFeeOnPay}
+                          onCheckedChange={(checked) => setApplyLateFeeOnPay(Boolean(checked))}
+                          className="mt-0.5"
+                        />
+                        <Label
+                          htmlFor="apply-late-fee"
+                          className="text-xs text-slate-800 leading-snug cursor-pointer select-none"
+                        >
+                          Incluir multa por atraso de <strong>{calc.percent}%</strong> (
+                          {fmt(calc.feeAmount)}) — Total a receber:{' '}
+                          <strong>{fmt(calc.totalWithFee)}</strong>
+                        </Label>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-center border-t border-slate-200 pt-3">
+                    <span className="font-bold text-sm text-slate-800">Total a liquidar:</span>
+                    <span className="font-bold text-xl text-emerald-700">
+                      {fmt(finalReceiving)}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPayConfirmInv(null)}
+                      disabled={paying === payConfirmInv.id}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      onClick={() => executePay(payConfirmInv.id, applyLateFeeOnPay)}
+                      disabled={paying === payConfirmInv.id}
+                    >
+                      {paying === payConfirmInv.id ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                          Processando...
+                        </>
+                      ) : (
+                        'Confirmar Pagamento'
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })()}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

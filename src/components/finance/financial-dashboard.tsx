@@ -87,18 +87,20 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
     const saidas = monthTx
       .filter((t) => t.type === 'saida')
       .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+    const safeUsers = Array.isArray(users) ? users : []
     const activeContracts =
       context === 'pj'
-        ? users.filter(
+        ? safeUsers.filter(
             (u) =>
+              u &&
               u.role === 'client' &&
               (u.contract_status === 'ativo' || !u.contract_status) &&
-              u.contract_value > 0,
+              (Number(u.contract_value) || 0) > 0,
           )
         : []
     const receitaPrevista = activeContracts.reduce((s, u) => {
-      const val = u.contract_value || 0
-      const period = u.billing_period || 'mensal'
+      const val = Number(u?.contract_value) || 0
+      const period = u?.billing_period || 'mensal'
       if (period === 'anual') return s + val / 12
       if (period === 'trimestral') return s + val / 3
       return s + val
@@ -172,19 +174,20 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   const activeContractsList = useMemo(
     () =>
       context === 'pj'
-        ? users
+        ? (Array.isArray(users) ? users : [])
             .filter(
               (u) =>
+                u &&
                 u.role === 'client' &&
                 (u.contract_status === 'ativo' || !u.contract_status) &&
-                u.contract_value > 0,
+                (Number(u.contract_value) || 0) > 0,
             )
-            .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+            .sort((a, b) => (a?.name || '').localeCompare(b?.name || ''))
             .map((u) => ({
               id: u.id,
-              name: u.name,
-              contract_value: u.contract_value || 0,
-              contract_billing_day: u.contract_billing_day || 5,
+              name: u.name || 'Sem nome',
+              contract_value: Number(u.contract_value) || 0,
+              contract_billing_day: Number(u.contract_billing_day) || 5,
               billing_period: u.billing_period || 'mensal',
             }))
         : [],
@@ -449,16 +452,19 @@ function CardDetailDialog({
   // invoice's status; everything else has no invoice status ("—").
   const todayStr = new Date().toISOString().slice(0, 10)
   const invoiceByTxId = new Map<string, Invoice>()
-  for (const inv of invoices) {
-    if (inv.transaction_id) invoiceByTxId.set(inv.transaction_id, inv)
+  const safeInvoices = Array.isArray(invoices) ? invoices : []
+  for (const inv of safeInvoices) {
+    if (inv?.transaction_id) invoiceByTxId.set(inv.transaction_id, inv)
   }
   const txStatus = (t: Transaction): 'pago' | 'pendente' | 'atrasado' | null => {
+    if (!t?.id) return null
     const inv = invoiceByTxId.get(t.id)
     if (!inv) return null
-    if (inv.status === 'pago') return 'pago'
-    if (inv.status === 'cancelado') return null
+    const status = (inv.status || '').toLowerCase()
+    if (status === 'pago' || status === 'paga') return 'pago'
+    if (status === 'cancelado' || status === 'cancelada') return null
     const due = toISODate(inv.due_date)
-    if (inv.status === 'em_atraso' || (inv.status === 'pendente' && due && due < todayStr)) {
+    if (status === 'em_atraso' || (status === 'pendente' && due && due < todayStr)) {
       return 'atrasado'
     }
     return 'pendente'
@@ -487,17 +493,20 @@ function CardDetailDialog({
   )
 
   const total = isForecast
-    ? contracts.reduce((s, c) => {
-        const val = c.contract_value || 0
-        const period = c.billing_period || 'mensal'
+    ? (Array.isArray(contracts) ? contracts : []).reduce((s, c) => {
+        const val = Number(c?.contract_value) || 0
+        const period = c?.billing_period || 'mensal'
         if (period === 'anual') return s + val / 12
         if (period === 'trimestral') return s + val / 3
         return s + val
       }, 0)
     : isSaldo
-      ? entradasTx.reduce((s, t) => s + (Number(t.amount) || 0), 0) -
-        saidasTx.reduce((s, t) => s + (Number(t.amount) || 0), 0)
-      : rows.reduce((s, t) => s + (Number(t.amount) || 0), 0)
+      ? (Array.isArray(entradasTx) ? entradasTx : []).reduce(
+          (s, t) => s + (Number(t?.amount) || 0),
+          0,
+        ) -
+        (Array.isArray(saidasTx) ? saidasTx : []).reduce((s, t) => s + (Number(t?.amount) || 0), 0)
+      : (Array.isArray(rows) ? rows : []).reduce((s, t) => s + (Number(t?.amount) || 0), 0)
 
   const isEmpty = isForecast ? contracts.length === 0 : filteredRows.length === 0
 

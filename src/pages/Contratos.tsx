@@ -66,6 +66,7 @@ import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
+import { getContractFinalValue } from '@/lib/contract-value'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ContractTemplatesManager } from '@/components/contract-templates-manager'
 import { ContractVariablesManager } from '@/components/contract-variables-manager'
@@ -152,7 +153,7 @@ export default function Contratos() {
     const monthlyTotal = contracts
       .filter((c) => c.status === 'ativo')
       .reduce((sum, c) => {
-        const val = c.monthly_fee ?? c.value ?? 0
+        const val = getContractFinalValue(c)
         const period = c.billing_period || 'mensal'
         if (period === 'anual') return sum + val / 12
         if (period === 'trimestral') return sum + val / 3
@@ -263,7 +264,7 @@ export default function Contratos() {
       header: 'Valor',
       format: (c) =>
         new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-          c.monthly_fee ?? c.value ?? 0,
+          getContractFinalValue(c),
         ),
     },
     { header: 'Periodicidade', format: (c) => c.billing_period || 'mensal' },
@@ -280,7 +281,7 @@ export default function Contratos() {
   }
 
   const handleExportPrint = () => {
-    const totalVal = filteredContracts.reduce((sum, c) => sum + (c.monthly_fee ?? c.value ?? 0), 0)
+    const totalVal = filteredContracts.reduce((sum, c) => sum + getContractFinalValue(c), 0)
     const summary = `<span>Total de contratos listados: ${filteredContracts.length}</span><span>Soma dos Valores: ${formatCurrency(totalVal)}</span>`
     exportToPrint(
       'Relatório de Contratos de Clientes',
@@ -573,7 +574,7 @@ export default function Contratos() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredContracts.map((contract) => {
                 const client = contract.expand?.client_id
-                const monthlyValue = contract.monthly_fee ?? contract.value ?? 0
+                const monthlyValue = getContractFinalValue(contract)
                 const startDateFormatted = contract.start_date
                   ? new Date(contract.start_date).toLocaleDateString('pt-BR')
                   : contract.created
@@ -659,7 +660,7 @@ export default function Contratos() {
                           variant="ghost"
                           size="sm"
                           onClick={() => {
-                            const monthly = contract.monthly_fee ?? contract.value ?? 0
+                            const monthly = getContractFinalValue(contract)
                             let contractor: ContractorInfo
                             if (contract.contractor_type === 'user') {
                               contractor = {

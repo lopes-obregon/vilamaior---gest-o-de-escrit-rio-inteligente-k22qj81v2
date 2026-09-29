@@ -23,6 +23,7 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { Link } from 'react-router-dom'
 import { formatBRDate } from '@/lib/date-utils'
+import { getContractFinalValue } from '@/lib/contract-value'
 
 interface AppointmentContextDialogProps {
   open: boolean
@@ -235,7 +236,7 @@ export function AppointmentContextDialog({
                       </div>
                       <div className="text-right shrink-0">
                         <p className="font-bold text-slate-900">
-                          {formatCurrency(c.monthly_fee || c.value)}
+                          {formatCurrency(getContractFinalValue(c))}
                         </p>
                         <Badge
                           variant="outline"

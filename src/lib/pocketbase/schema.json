@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-29T12:30:50.475Z",
+  "generatedAt": "2026-09-29T14:07:51.607Z",
   "collections": [
     {
       "name": "users",
@@ -1408,6 +1408,12 @@
           "required": false,
           "system": false,
           "collectionRef": "users"
+        },
+        {
+          "name": "late_fee_percent",
+          "type": "number",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
