@@ -58,6 +58,10 @@ import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 
 interface Props {
   onReload: () => void
+  invoices?: Invoice[]
+  error?: string | null
+  loading?: boolean
+  onRetryInvoices?: () => void
 }
 
 // Status styling strictly following reference image specifications:
@@ -81,8 +85,16 @@ const statusConfig: Record<string, { label: string; className: string }> = {
   },
 }
 
-export function InvoicesSection({ onReload }: Props) {
-  const [invoices, setInvoices] = useState<Invoice[]>([])
+export function InvoicesSection({
+  onReload,
+  invoices: parentInvoices,
+  error: parentError,
+  loading: parentLoading,
+  onRetryInvoices,
+}: Props) {
+  const [internalInvoices, setInternalInvoices] = useState<Invoice[]>([])
+  const [internalLoading, setInternalLoading] = useState(false)
+  const [internalError, setInternalError] = useState<string | null>(null)
   const [paying, setPaying] = useState<string | null>(null)
   const [detailInv, setDetailInv] = useState<Invoice | null>(null)
   const [editInv, setEditInv] = useState<Invoice | null>(null)
@@ -99,22 +111,57 @@ export function InvoicesSection({ onReload }: Props) {
   const [asaasModalOpen, setAsaasModalOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
+  // Use props if provided from parent, otherwise fall back to internal state
+  const isControlled = parentInvoices !== undefined || parentError !== undefined
+  const invoices = isControlled ? parentInvoices || [] : internalInvoices
+  const loading = isControlled ? Boolean(parentLoading) : internalLoading
+  const error = isControlled ? parentError || null : internalError
+
+  const fetchInvoices = useCallback(() => {
+    if (onRetryInvoices) {
+      onRetryInvoices()
+      return
+    }
+    setInternalLoading(true)
+    getInvoices()
+      .then((res) => {
+        setInternalInvoices(Array.isArray(res) ? res : [])
+        setInternalError(null)
+      })
+      .catch((err) => {
+        console.error('Erro ao carregar faturas no InvoicesSection:', err)
+        setInternalError(
+          'Não foi possível carregar as faturas. Verifique sua conexão e tente novamente.',
+        )
+      })
+      .finally(() => {
+        setInternalLoading(false)
+      })
+  }, [onRetryInvoices])
+
   const load = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => {
-      getInvoices()
-        .then(setInvoices)
-        .catch(() => toast.error('Erro ao carregar faturas'))
+      fetchInvoices()
     }, 300)
-  }, [])
+  }, [fetchInvoices])
 
   useEffect(() => {
-    load()
+    if (!isControlled) {
+      load()
+    }
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [load])
-  useRealtime('invoices', load)
+  }, [isControlled, load])
+
+  useRealtime('invoices', () => {
+    if (onRetryInvoices) {
+      onRetryInvoices()
+    } else {
+      load()
+    }
+  })
 
   const handleGenerateGenerated = () => {
     load()
@@ -196,19 +243,30 @@ export function InvoicesSection({ onReload }: Props) {
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
 
   // Lista de contratos únicos para o filtro
+  const safeInvoicesList = useMemo(() => {
+    if (!Array.isArray(invoices)) return []
+    return invoices.filter(Boolean)
+  }, [invoices])
+
+  // Lista de contratos únicos para o filtro (defensiva contra expand quebrado ou campos faltantes)
   const availableContracts = useMemo(() => {
     const map = new Map<string, string>()
-    ;(invoices || []).forEach((inv) => {
-      if (inv?.contract_id) {
-        const title = inv.expand?.contract_id?.title || `Contrato #${inv.contract_id.slice(0, 7)}`
+    safeInvoicesList.forEach((inv) => {
+      if (inv && inv.contract_id) {
+        const title =
+          inv.expand?.contract_id?.title ||
+          (typeof inv.contract_id === 'string' && inv.contract_id.length > 7
+            ? `Contrato #${inv.contract_id.slice(0, 7)}`
+            : `Contrato #${inv.contract_id}`)
         map.set(inv.contract_id, title)
       }
     })
     return Array.from(map.entries()).map(([id, title]) => ({ id, title }))
-  }, [invoices])
+  }, [safeInvoicesList])
 
   const filteredInvoices = useMemo(() => {
-    return invoices.filter((inv) => {
+    return safeInvoicesList.filter((inv) => {
+      if (!inv) return false
       if (statusFilter !== 'all' && inv.status !== statusFilter) return false
       if (contractFilter === 'with_contract' && !inv.contract_id) return false
       if (contractFilter === 'without_contract' && inv.contract_id) return false
@@ -221,26 +279,30 @@ export function InvoicesSection({ onReload }: Props) {
         return false
       }
       if (!search) return true
-      const q = search.toLowerCase()
-      const invNum = (inv.invoice_number || '').toLowerCase()
-      const clientName = (inv.expand?.client_id?.name || '').toLowerCase()
-      const groupName = (inv.expand?.group_id?.name || '').toLowerCase()
-      const contractTitle = (inv.expand?.contract_id?.title || '').toLowerCase()
-      let itemsText = ''
       try {
-        itemsText = JSON.stringify(inv.items || '').toLowerCase()
+        const q = search.toLowerCase()
+        const invNum = String(inv.invoice_number || '').toLowerCase()
+        const clientName = String(inv.expand?.client_id?.name || '').toLowerCase()
+        const groupName = String(inv.expand?.group_id?.name || '').toLowerCase()
+        const contractTitle = String(inv.expand?.contract_id?.title || '').toLowerCase()
+        let itemsText = ''
+        try {
+          itemsText = JSON.stringify(inv.items || '').toLowerCase()
+        } catch {
+          itemsText = ''
+        }
+        return (
+          invNum.includes(q) ||
+          clientName.includes(q) ||
+          groupName.includes(q) ||
+          contractTitle.includes(q) ||
+          itemsText.includes(q)
+        )
       } catch {
-        itemsText = ''
+        return false
       }
-      return (
-        invNum.includes(q) ||
-        clientName.includes(q) ||
-        groupName.includes(q) ||
-        contractTitle.includes(q) ||
-        itemsText.includes(q)
-      )
     })
-  }, [invoices, statusFilter, contractFilter, search])
+  }, [safeInvoicesList, statusFilter, contractFilter, search])
 
   const getObservationText = (inv: Invoice): string => {
     if (!inv) return 'Boleto bancário'
@@ -438,6 +500,41 @@ export function InvoicesSection({ onReload }: Props) {
         </div>
       </div>
 
+      {/* Estado de erro amigável quando a requisição falhar (incluindo falha de rede) */}
+      {error && (
+        <div className="p-6 bg-rose-50 border border-rose-200 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4 animate-fade-in">
+          <div className="flex items-center gap-3 text-rose-900">
+            <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+              <Ban className="w-5 h-5 text-rose-600" />
+            </div>
+            <div>
+              <p className="font-semibold text-sm text-rose-950">
+                Não foi possível carregar as faturas.
+              </p>
+              <p className="text-xs text-rose-700">
+                Verifique sua conexão e tente novamente. Seus dados e cobranças continuam seguros.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchInvoices}
+            disabled={loading}
+            className="border-rose-300 text-rose-800 hover:bg-rose-100 bg-white shrink-0"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Tentando...
+              </>
+            ) : (
+              'Tentar novamente'
+            )}
+          </Button>
+        </div>
+      )}
+
       {/* Table matching SIEG Reference Image layout */}
       <StickyTableContainer className="bg-white rounded-xl shadow-sm border border-slate-200">
         <Table>
@@ -455,158 +552,180 @@ export function InvoicesSection({ onReload }: Props) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredInvoices.map((inv) => {
-              const obs = getObservationText(inv)
-              const formattedDueDate = formatBRDate(inv.due_date)
-              const formattedPaidDate = formatBRDate(inv.paid_date)
-              const lateFee = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
-
-              return (
-                <TableRow key={inv.id} className="hover:bg-slate-50/50 transition-colors">
-                  <TableCell className="font-mono text-xs font-semibold text-slate-800">
-                    {inv.invoice_number || (inv.id ? `#${inv.id.slice(0, 8)}` : '—')}
-                  </TableCell>
-                  <TableCell className="font-medium text-slate-800">
-                    {inv.expand?.client_id?.name || inv.expand?.group_id?.name || 'Cliente Geral'}
-                  </TableCell>
-                  <TableCell>
-                    {inv.expand?.contract_id ? (
-                      <span
-                        className="inline-flex items-center text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 max-w-[150px] truncate"
-                        title={inv.expand?.contract_id?.title || 'Contrato'}
-                      >
-                        📄 {inv.expand?.contract_id?.title || 'Contrato'}
-                      </span>
-                    ) : inv.contract_id ? (
-                      <span className="text-[11px] text-slate-400 italic">
-                        Contrato #{inv.contract_id.slice(0, 7)}
-                      </span>
-                    ) : (
-                      <span className="text-[11px] text-slate-400 italic">Avulso</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-slate-600 font-medium">
-                    <div>{formattedDueDate}</div>
-                    {lateFee.isOverdue && (
-                      <div className="mt-1">
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] bg-rose-50 text-rose-700 border-rose-200"
-                        >
-                          Em atraso há {lateFee.daysOverdue}{' '}
-                          {lateFee.daysOverdue === 1 ? 'dia' : 'dias'}
-                        </Badge>
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-slate-600">{formattedPaidDate}</TableCell>
-                  <TableCell className="text-slate-500 text-xs max-w-xs truncate">{obs}</TableCell>
-                  <TableCell className="text-right">
-                    <div className="font-bold text-slate-800">{fmt(inv.amount)}</div>
-                    {lateFee.isOverdue && lateFee.feeAmount > 0 && (
-                      <div className="text-[11px] space-y-0.5 mt-0.5 text-right">
-                        <span className="text-amber-700 block font-medium">
-                          Multa ({lateFee.percent}%): {fmt(lateFee.feeAmount)}
-                        </span>
-                        <span className="text-rose-700 block font-bold">
-                          Total com multa: {fmt(lateFee.totalWithFee)}
-                        </span>
-                      </div>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Select value={inv.status} onValueChange={(v) => handleStatusChange(inv.id, v)}>
-                      <SelectTrigger className="h-7 border-0 p-0 shadow-none focus:ring-0 w-auto">
-                        <Badge
-                          variant="outline"
-                          className={statusConfig[inv.status]?.className || ''}
-                        >
-                          {statusConfig[inv.status]?.label || inv.status}
-                        </Badge>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pendente">Pendente</SelectItem>
-                        <SelectItem value="pago">Pago</SelectItem>
-                        <SelectItem value="em_atraso">Em Atraso</SelectItem>
-                        <SelectItem value="cancelado">Cancelado</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </TableCell>
-                  <TableCell className="text-center">
-                    <div className="flex justify-center items-center gap-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-7 text-xs px-2 border-slate-300 text-slate-700 hover:bg-slate-100"
-                        onClick={() => setDetailInv(inv)}
-                      >
-                        <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" /> Ver Fatura
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className={`h-7 text-xs px-2 transition-colors ${
-                          inv.asaas_payment_id
-                            ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
-                            : 'border-slate-300 text-slate-700 hover:bg-slate-100'
-                        }`}
-                        title={
-                          inv.asaas_payment_id
-                            ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
-                            : 'Gerar Cobrança no Asaas (Boleto/Pix)'
-                        }
-                        onClick={() => handleOpenAsaas(inv)}
-                      >
-                        <DollarSign className="w-3.5 h-3.5 mr-1 text-teal-600" />
-                        {inv.asaas_payment_id ? 'Asaas' : 'Cobrar Asaas'}
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-7 w-7"
-                        title="Editar Fatura"
-                        onClick={() => handleEdit(inv)}
-                      >
-                        <Pencil className="w-3.5 h-3.5 text-slate-500" />
-                      </Button>
-                      {(inv.status === 'pendente' || inv.status === 'em_atraso') && (
-                        <>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-emerald-600 hover:bg-emerald-50"
-                            title="Confirmar Pagamento"
-                            onClick={() => handlePayClick(inv)}
-                            disabled={paying === inv.id}
-                          >
-                            {paying === inv.id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            )}
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-7 w-7 text-red-500 hover:bg-red-50"
-                            title="Cancelar Fatura"
-                            onClick={() => handleCancel(inv.id)}
-                          >
-                            <Ban className="w-3.5 h-3.5" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-            {filteredInvoices.length === 0 && (
+            {loading && filteredInvoices.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center text-slate-400 py-12">
-                  Nenhuma fatura encontrada. Clique em "Gerar Faturamento" para emitir as cobranças.
+                <TableCell colSpan={9} className="text-center text-slate-400 py-12">
+                  <div className="flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
+                    <span>Carregando faturas...</span>
+                  </div>
                 </TableCell>
               </TableRow>
+            ) : (
+              <>
+                {filteredInvoices.map((inv) => {
+                  const obs = getObservationText(inv)
+                  const formattedDueDate = formatBRDate(inv.due_date)
+                  const formattedPaidDate = formatBRDate(inv.paid_date)
+                  const lateFee = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
+
+                  return (
+                    <TableRow key={inv.id} className="hover:bg-slate-50/50 transition-colors">
+                      <TableCell className="font-mono text-xs font-semibold text-slate-800">
+                        {inv.invoice_number || (inv.id ? `#${inv.id.slice(0, 8)}` : '—')}
+                      </TableCell>
+                      <TableCell className="font-medium text-slate-800">
+                        {inv.expand?.client_id?.name ||
+                          inv.expand?.group_id?.name ||
+                          'Cliente Geral'}
+                      </TableCell>
+                      <TableCell>
+                        {inv.expand?.contract_id ? (
+                          <span
+                            className="inline-flex items-center text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 max-w-[150px] truncate"
+                            title={inv.expand?.contract_id?.title || 'Contrato'}
+                          >
+                            📄 {inv.expand?.contract_id?.title || 'Contrato'}
+                          </span>
+                        ) : inv.contract_id ? (
+                          <span className="text-[11px] text-slate-400 italic">
+                            Contrato #{inv.contract_id.slice(0, 7)}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">Avulso</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-slate-600 font-medium">
+                        <div>{formattedDueDate}</div>
+                        {lateFee.isOverdue && (
+                          <div className="mt-1">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] bg-rose-50 text-rose-700 border-rose-200"
+                            >
+                              Em atraso há {lateFee.daysOverdue}{' '}
+                              {lateFee.daysOverdue === 1 ? 'dia' : 'dias'}
+                            </Badge>
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-slate-600">{formattedPaidDate}</TableCell>
+                      <TableCell className="text-slate-500 text-xs max-w-xs truncate">
+                        {obs}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="font-bold text-slate-800">{fmt(inv.amount)}</div>
+                        {lateFee.isOverdue && lateFee.feeAmount > 0 && (
+                          <div className="text-[11px] space-y-0.5 mt-0.5 text-right">
+                            <span className="text-amber-700 block font-medium">
+                              Multa ({lateFee.percent}%): {fmt(lateFee.feeAmount)}
+                            </span>
+                            <span className="text-rose-700 block font-bold">
+                              Total com multa: {fmt(lateFee.totalWithFee)}
+                            </span>
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Select
+                          value={inv.status || 'pendente'}
+                          onValueChange={(v) => handleStatusChange(inv.id, v)}
+                        >
+                          <SelectTrigger className="h-7 border-0 p-0 shadow-none focus:ring-0 w-auto">
+                            <Badge
+                              variant="outline"
+                              className={statusConfig[inv.status]?.className || ''}
+                            >
+                              {statusConfig[inv.status]?.label || inv.status}
+                            </Badge>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pendente">Pendente</SelectItem>
+                            <SelectItem value="pago">Pago</SelectItem>
+                            <SelectItem value="em_atraso">Em Atraso</SelectItem>
+                            <SelectItem value="cancelado">Cancelado</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <div className="flex justify-center items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs px-2 border-slate-300 text-slate-700 hover:bg-slate-100"
+                            onClick={() => setDetailInv(inv)}
+                          >
+                            <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" /> Ver Fatura
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className={`h-7 text-xs px-2 transition-colors ${
+                              inv.asaas_payment_id
+                                ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
+                                : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                            }`}
+                            title={
+                              inv.asaas_payment_id
+                                ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
+                                : 'Gerar Cobrança no Asaas (Boleto/Pix)'
+                            }
+                            onClick={() => handleOpenAsaas(inv)}
+                          >
+                            <DollarSign className="w-3.5 h-3.5 mr-1 text-teal-600" />
+                            {inv.asaas_payment_id ? 'Asaas' : 'Cobrar Asaas'}
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            title="Editar Fatura"
+                            onClick={() => handleEdit(inv)}
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                          </Button>
+                          {(inv.status === 'pendente' || inv.status === 'em_atraso') && (
+                            <>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-emerald-600 hover:bg-emerald-50"
+                                title="Confirmar Pagamento"
+                                onClick={() => handlePayClick(inv)}
+                                disabled={paying === inv.id}
+                              >
+                                {paying === inv.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                )}
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 text-red-500 hover:bg-red-50"
+                                title="Cancelar Fatura"
+                                onClick={() => handleCancel(inv.id)}
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+                {filteredInvoices.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={9} className="text-center text-slate-400 py-12">
+                      {error
+                        ? 'Não foi possível carregar as faturas no momento.'
+                        : 'Nenhuma fatura encontrada. Clique em "Gerar Faturamento" para emitir as cobranças.'}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </>
             )}
           </TableBody>
         </Table>

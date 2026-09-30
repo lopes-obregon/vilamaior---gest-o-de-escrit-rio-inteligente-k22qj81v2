@@ -51,23 +51,54 @@ export interface Invoice {
 
 export const getInvoices = () =>
   dedupeRequest('invoices:fullList', () =>
-    withRetry(() =>
-      pb.collection('invoices').getFullList<Invoice>({
-        sort: '-created',
-        expand: 'client_id,group_id,contract_id,transaction_id',
-      }),
-    ),
+    withRetry(async () => {
+      try {
+        return await pb.collection('invoices').getFullList<Invoice>({
+          sort: '-created',
+          expand: 'client_id,group_id,contract_id,transaction_id',
+        })
+      } catch (err) {
+        // Se a expansão conjunta de 4 relações falhar ou estourar a resposta,
+        // tenta um fallback sem expand de transaction_id ou expand mais leve
+        if (typeof err === 'object' && err !== null) {
+          try {
+            return await pb.collection('invoices').getFullList<Invoice>({
+              sort: '-created',
+              expand: 'client_id,group_id,contract_id',
+            })
+          } catch {
+            // Continua propagando o erro para acionar retry/estado de erro defensivo
+          }
+        }
+        throw err
+      }
+    }),
   )
 
 export const getInvoicesByContract = (contractId: string) =>
   dedupeRequest(`invoices:contract:${contractId}`, () =>
-    withRetry(() =>
-      pb.collection('invoices').getFullList<Invoice>({
-        filter: `contract_id = "${contractId}"`,
-        sort: '-due_date',
-        expand: 'client_id,group_id,contract_id,transaction_id',
-      }),
-    ),
+    withRetry(async () => {
+      try {
+        return await pb.collection('invoices').getFullList<Invoice>({
+          filter: `contract_id = "${contractId}"`,
+          sort: '-due_date',
+          expand: 'client_id,group_id,contract_id,transaction_id',
+        })
+      } catch (err) {
+        if (typeof err === 'object' && err !== null) {
+          try {
+            return await pb.collection('invoices').getFullList<Invoice>({
+              filter: `contract_id = "${contractId}"`,
+              sort: '-due_date',
+              expand: 'client_id,group_id,contract_id',
+            })
+          } catch {
+            // Continua propagando
+          }
+        }
+        throw err
+      }
+    }),
   )
 
 export const linkInvoiceToContract = async (

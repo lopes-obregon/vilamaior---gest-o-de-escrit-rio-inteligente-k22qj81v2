@@ -136,6 +136,9 @@ export default function Financeiro() {
     saveVisibility(next)
   }
 
+  const [invoicesError, setInvoicesError] = useState<string | null>(null)
+  const [invoicesLoading, setInvoicesLoading] = useState(false)
+
   const loadTransactions = useCallback(() => {
     getTransactions()
       .then((raw) => {
@@ -150,20 +153,36 @@ export default function Financeiro() {
           setTransactions(Array.isArray(raw) ? raw : [])
         }
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.warn('Falha não fatal ao carregar transações:', err)
+      })
   }, [])
 
   const loadUsers = useCallback(() => {
     api
       .getUsers()
       .then(setUsers)
-      .catch(() => {})
+      .catch((err) => {
+        console.warn('Falha não fatal ao carregar usuários:', err)
+      })
   }, [])
 
   const loadInvoices = useCallback(() => {
+    setInvoicesLoading(true)
     getInvoices()
-      .then(setInvoices)
-      .catch(() => {})
+      .then((res) => {
+        setInvoices(Array.isArray(res) ? res : [])
+        setInvoicesError(null)
+      })
+      .catch((err) => {
+        console.error('Falha ao carregar faturas no financeiro:', err)
+        setInvoicesError(
+          'Não foi possível carregar as faturas. Verifique sua conexão e tente novamente.',
+        )
+      })
+      .finally(() => {
+        setInvoicesLoading(false)
+      })
   }, [])
 
   const load = useCallback(() => {
@@ -289,7 +308,13 @@ export default function Financeiro() {
 
             {activeSection === 'faturas' && (
               <FinanceErrorBoundary>
-                <InvoicesSection onReload={load} />
+                <InvoicesSection
+                  onReload={load}
+                  invoices={invoices}
+                  error={invoicesError}
+                  loading={invoicesLoading}
+                  onRetryInvoices={loadInvoices}
+                />
               </FinanceErrorBoundary>
             )}
 
