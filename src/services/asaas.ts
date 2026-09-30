@@ -80,10 +80,20 @@ export const asaasService = {
   syncCustomers: async (): Promise<{
     success: boolean
     message: string
-    result: AsaasSyncSummary
+    result?: AsaasSyncSummary
   }> => {
-    return pb.send('/backend/v1/asaas/sync-customers', {
-      method: 'POST',
-    })
+    try {
+      return await pb.send('/backend/v1/asaas/sync-customers', {
+        method: 'POST',
+      })
+    } catch (err: any) {
+      // Tentar extrair mensagem de erro amigável retornada pelo servidor
+      const responseData = err?.data || err?.response?.data || {}
+      const msg =
+        responseData?.message ||
+        err?.message ||
+        'Não foi possível concluir a sincronização com o Asaas.'
+      throw new Error(msg)
+    }
   },
 }

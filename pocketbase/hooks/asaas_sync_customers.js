@@ -34,9 +34,11 @@ routerAdd(
     if (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1)
 
     if (!baseUrl || !apiKey) {
-      return e.badRequestError(
-        'Integração com Asaas não configurada. Informe a Base URL e a Chave de API antes de sincronizar.',
-      )
+      return e.json(400, {
+        success: false,
+        message:
+          'Integração com Asaas não configurada. Configure a URL base e a chave de API do Asaas antes de sincronizar.',
+      })
     }
 
     // Buscar clientes ativos no sistema (coleção users com role = 'client')
@@ -50,7 +52,26 @@ routerAdd(
         0,
       )
     } catch (err) {
-      return e.badRequestError('Erro ao consultar clientes no sistema: ' + err)
+      return e.json(500, {
+        success: false,
+        message: 'Erro ao consultar clientes no sistema: ' + (err?.message || err),
+      })
+    }
+
+    if (!clients || clients.length === 0) {
+      return e.json(200, {
+        success: true,
+        message: 'Nenhum cliente ativo encontrado para sincronização.',
+        result: {
+          total: 0,
+          created: 0,
+          updated: 0,
+          ignored: 0,
+          errors: 0,
+          timestamp: new Date().toISOString(),
+          details: [],
+        },
+      })
     }
 
     let createdCount = 0
@@ -82,7 +103,7 @@ routerAdd(
 
     for (let i = 0; i < clients.length; i++) {
       const client = clients[i]
-      const clientId = client.getId()
+      const clientId = client.id || client.getString('id') || `client_${i}`
       const clientName = client.getString('name') || 'Cliente Sem Nome'
       const rawTaxId = client.getString('tax_id') || ''
       const cpfCnpj = cleanDigits(rawTaxId)

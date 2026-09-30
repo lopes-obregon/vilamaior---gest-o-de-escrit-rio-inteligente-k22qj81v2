@@ -182,6 +182,7 @@ export function Integracoes() {
   const [asaasTesting, setAsaasTesting] = useState(false)
   const [asaasTestResult, setAsaasTestResult] = useState<AsaasTestResult | null>(null)
   const [asaasSyncing, setAsaasSyncing] = useState(false)
+  const [asaasSyncError, setAsaasSyncError] = useState<string | null>(null)
   const [asaasLastSyncResult, setAsaasLastSyncResult] = useState<AsaasSyncSummary | null>(null)
   const [asaasConfirmSyncOpen, setAsaasConfirmSyncOpen] = useState(false)
 
@@ -595,11 +596,12 @@ export function Integracoes() {
 
   const handleSyncAsaasCustomers = async () => {
     setAsaasSyncing(true)
+    setAsaasSyncError(null)
     try {
       const res = await asaasService.syncCustomers()
       const summary = res.result
-      setAsaasLastSyncResult(summary)
       if (summary) {
+        setAsaasLastSyncResult(summary)
         setAsaasConfig((prev) =>
           prev
             ? {
@@ -609,14 +611,19 @@ export function Integracoes() {
               }
             : null,
         )
+        toast.success(
+          `Sincronização concluída! Criados: ${summary.created ?? 0}, Atualizados: ${summary.updated ?? 0}, Ignorados: ${summary.ignored ?? 0}, Erros: ${summary.errors ?? 0}`,
+        )
+      } else {
+        toast.success(res.message || 'Sincronização de clientes finalizada!')
       }
-      toast.success(
-        `Sincronização concluída! Criados: ${summary.created}, Atualizados: ${summary.updated}, Ignorados: ${summary.ignored}, Erros: ${summary.errors}`,
-      )
       loadAsaasData()
       loadData()
     } catch (err: any) {
-      toast.error(err?.message || 'Erro ao sincronizar clientes com o Asaas.')
+      const errorMsg =
+        err?.message || 'Erro ao sincronizar clientes com o Asaas. Verifique os dados de conexão.'
+      setAsaasSyncError(errorMsg)
+      toast.error(errorMsg)
     } finally {
       setAsaasSyncing(false)
       setAsaasConfirmSyncOpen(false)
@@ -819,6 +826,32 @@ export function Integracoes() {
                   </CardHeader>
 
                   <CardContent className="pt-5 space-y-5 text-xs">
+                    {/* Alerta de erro recente na Sincronização */}
+                    {asaasSyncError && (
+                      <div className="p-3.5 rounded-lg border border-rose-300 bg-rose-50 text-rose-900 text-xs flex items-start justify-between gap-2.5">
+                        <div className="flex items-start gap-2.5">
+                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="font-semibold text-rose-950">
+                              Não foi possível sincronizar os clientes
+                            </p>
+                            <p className="text-[11px] text-rose-800 leading-relaxed">
+                              {asaasSyncError}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setAsaasSyncError(null)}
+                          className="h-6 px-1.5 text-rose-700 hover:bg-rose-100 hover:text-rose-900 text-[10px]"
+                        >
+                          Fechar
+                        </Button>
+                      </div>
+                    )}
+
                     {/* Feedback do Teste de Conexão */}
                     {asaasTestResult && (
                       <div
