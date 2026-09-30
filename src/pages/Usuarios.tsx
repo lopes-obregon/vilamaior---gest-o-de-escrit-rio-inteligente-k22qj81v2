@@ -63,7 +63,7 @@ import { getTeams, getTeamMembersForAll } from '@/services/teams'
 import { ExportDropdown } from '@/components/export-dropdown'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
-import { formatBRDate } from '@/lib/date-utils'
+import { formatBRDate, formatBRDateTime } from '@/lib/date-utils'
 
 const roleLabel: Record<string, string> = {
   admin: 'Gestor (Admin)',
@@ -935,6 +935,41 @@ export default function Usuarios() {
                       <span>{selectedClientDetail.expand?.grupo_id?.name || 'Sem grupo'}</span>
                     </div>
                   </div>
+                </div>
+
+                {/* Integração Asaas (Pagamentos) */}
+                <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider text-slate-500">
+                      Asaas (Pagamentos)
+                    </h4>
+                    {selectedClientDetail.asaas_customer_id ? (
+                      <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px]">
+                        ✓ Sincronizado
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="border-slate-300 bg-white text-slate-600 text-[10px]"
+                      >
+                        Não sincronizado
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between text-slate-700">
+                    <span className="text-slate-400 text-[11px]">Identificador Asaas:</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {selectedClientDetail.asaas_customer_id
+                        ? `Asaas: ${selectedClientDetail.asaas_customer_id}`
+                        : '—'}
+                    </span>
+                  </div>
+                  {selectedClientDetail.asaas_synced_at && (
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/60">
+                      <span>Última sincronização:</span>
+                      <span>{formatBRDateTime(selectedClientDetail.asaas_synced_at)}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Observações / Descrição */}

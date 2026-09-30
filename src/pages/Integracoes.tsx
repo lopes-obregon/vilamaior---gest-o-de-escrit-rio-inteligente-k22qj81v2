@@ -71,16 +71,23 @@ import {
 } from '@/services/google-calendar'
 import { api } from '@/services/api'
 import { getUsers } from '@/services/users'
-import { formatBRDate } from '@/lib/date-utils'
+import { formatBRDate, formatBRDateTime, formatBRTime } from '@/lib/date-utils'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
+import { ErrorBoundary } from '@/components/error-boundary'
+import {
+  asaasService,
+  type AsaasConfig,
+  type AsaasSyncSummary,
+  type AsaasTestResult,
+} from '@/services/asaas'
 
 export function Integracoes() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const validTabs = ['google', 'services', 'whatsapp', 'fiscal', 'webhook']
-  const initialTab = tabParam && validTabs.includes(tabParam) ? tabParam : 'services'
+  const validTabs = ['asaas', 'google', 'services', 'whatsapp', 'fiscal', 'webhook']
+  const initialTab = tabParam && validTabs.includes(tabParam) ? tabParam : 'asaas'
   const [activeTab, setActiveTab] = useState(initialTab)
 
   useEffect(() => {
@@ -165,6 +172,34 @@ export function Integracoes() {
   })
   const [emitting, setEmitting] = useState(false)
 
+  // Asaas (Pagamentos) State
+  const [asaasConfig, setAsaasConfig] = useState<AsaasConfig | null>(null)
+  const [asaasBaseUrl, setAsaasBaseUrl] = useState('')
+  const [asaasApiKeyInput, setAsaasApiKeyInput] = useState('')
+  const [asaasEnvironment, setAsaasEnvironment] = useState<'sandbox' | 'production'>('production')
+  const [asaasLoading, setAsaasLoading] = useState(false)
+  const [asaasSaving, setAsaasSaving] = useState(false)
+  const [asaasTesting, setAsaasTesting] = useState(false)
+  const [asaasTestResult, setAsaasTestResult] = useState<AsaasTestResult | null>(null)
+  const [asaasSyncing, setAsaasSyncing] = useState(false)
+  const [asaasLastSyncResult, setAsaasLastSyncResult] = useState<AsaasSyncSummary | null>(null)
+  const [asaasConfirmSyncOpen, setAsaasConfirmSyncOpen] = useState(false)
+
+  const loadAsaasData = useCallback(async () => {
+    try {
+      setAsaasLoading(true)
+      const cfg = await asaasService.getConfig()
+      setAsaasConfig(cfg)
+      setAsaasBaseUrl(cfg.base_url || '')
+      setAsaasEnvironment((cfg.environment as any) || 'production')
+      setAsaasLastSyncResult(cfg.last_sync_result || null)
+    } catch (err: any) {
+      console.warn('Não foi possível carregar configurações Asaas:', err?.message)
+    } finally {
+      setAsaasLoading(false)
+    }
+  }, [])
+
   const loadData = useCallback(async () => {
     try {
       setLoading(true)
@@ -229,7 +264,8 @@ export function Integracoes() {
 
   useEffect(() => {
     loadData()
-  }, [loadData])
+    loadAsaasData()
+  }, [loadData, loadAsaasData])
 
   const loadGoogleStatus = useCallback(async () => {
     try {
@@ -489,6 +525,106 @@ export function Integracoes() {
     }
   }
 
+  // Handlers Asaas
+  const handleSaveAsaasConfig = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!asaasBaseUrl.trim()) {
+      toast.warning('Informe a URL base da API do Asaas.')
+      return
+    }
+    setAsaasSaving(true)
+    try {
+      const payload: {
+        base_url?: string
+        environment?: string
+        api_key?: string
+      } = {
+        base_url: asaasBaseUrl.trim(),
+        environment: asaasEnvironment,
+      }
+      if (asaasApiKeyInput.trim()) {
+        payload.api_key = asaasApiKeyInput.trim()
+      }
+      const updated = await asaasService.saveConfig(payload)
+      setAsaasConfig({
+        base_url: updated.base_url,
+        masked_api_key: updated.masked_api_key,
+        has_api_key: updated.has_api_key,
+        environment: updated.environment,
+        configured: updated.configured,
+        last_sync: asaasConfig?.last_sync || '',
+        last_sync_result: asaasConfig?.last_sync_result || null,
+      })
+      setAsaasBaseUrl(updated.base_url || '')
+      setAsaasEnvironment((updated.environment as any) || 'production')
+      setAsaasApiKeyInput('')
+      toast.success('Configurações do Asaas salvas com sucesso!')
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao salvar configuração do Asaas.')
+    } finally {
+      setAsaasSaving(false)
+    }
+  }
+
+  const handleTestAsaasConnection = async () => {
+    setAsaasTesting(true)
+    setAsaasTestResult(null)
+    try {
+      const res = await asaasService.testConnection()
+      setAsaasTestResult(res)
+      if (res.success) {
+        toast.success(res.message || 'Conexão com Asaas realizada com sucesso!')
+      } else if (res.status_code === 401) {
+        toast.error('Chave de API inválida ou não autorizada no Asaas (401).')
+      } else if (res.status_code === 403) {
+        toast.error('Acesso negado no Asaas (403). Verifique as permissões da chave.')
+      } else {
+        toast.error(res.message || 'Falha ao testar conexão com o Asaas.')
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Falha de rede ao conectar ao servidor do Asaas.'
+      setAsaasTestResult({
+        success: false,
+        message: msg,
+      })
+      toast.error(msg)
+    } finally {
+      setAsaasTesting(false)
+    }
+  }
+
+  const handleSyncAsaasCustomers = async () => {
+    setAsaasSyncing(true)
+    try {
+      const res = await asaasService.syncCustomers()
+      const summary = res.result
+      setAsaasLastSyncResult(summary)
+      if (summary) {
+        setAsaasConfig((prev) =>
+          prev
+            ? {
+                ...prev,
+                last_sync: summary.timestamp,
+                last_sync_result: summary,
+              }
+            : null,
+        )
+      }
+      toast.success(
+        `Sincronização concluída! Criados: ${summary.created}, Atualizados: ${summary.updated}, Ignorados: ${summary.ignored}, Erros: ${summary.errors}`,
+      )
+      loadAsaasData()
+      loadData()
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao sincronizar clientes com o Asaas.')
+    } finally {
+      setAsaasSyncing(false)
+      setAsaasConfirmSyncOpen(false)
+    }
+  }
+
+  const hasAsaasConfigured = Boolean(asaasConfig?.has_api_key && asaasConfig?.base_url)
+
   if (!isAdmin) {
     return (
       <div className="p-8 max-w-4xl mx-auto text-center">
@@ -546,6 +682,20 @@ export function Integracoes() {
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="bg-slate-100 p-1 border border-slate-200 flex flex-wrap h-auto gap-1">
+          <TabsTrigger value="asaas" className="text-xs font-semibold gap-1.5">
+            <Building className="w-3.5 h-3.5 text-emerald-600" />
+            Asaas (Pagamentos)
+            <Badge
+              variant="outline"
+              className={`text-[10px] ml-1 ${
+                hasAsaasConfigured
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              {hasAsaasConfigured ? 'Configurado' : 'Pendente'}
+            </Badge>
+          </TabsTrigger>
           <TabsTrigger value="google" className="text-xs font-semibold gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-blue-600" />
             Google Calendar
@@ -592,1213 +742,1644 @@ export function Integracoes() {
           </TabsTrigger>
         </TabsList>
 
-        {/* TAB GOOGLE CALENDAR */}
-        <TabsContent value="google" className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Coluna 1 & 2: Status da Conexão & Credenciais OAuth */}
-            <div className="lg:col-span-2 space-y-6">
-              <Card className="border-slate-200 shadow-xs bg-white">
-                <CardHeader className="pb-3 border-b border-slate-100">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          variant="outline"
-                          className={
-                            googleStatus?.status === 'conectado'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold'
-                              : googleStatus?.status === 'expirado'
-                                ? 'bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold'
-                                : 'bg-slate-100 text-slate-700 border-slate-200 text-[10px] font-bold'
-                          }
-                        >
-                          {googleStatus?.status === 'conectado'
-                            ? '● Conectado & Sincronizando'
-                            : googleStatus?.status === 'expirado'
-                              ? '⚠ Sessão Expirada'
-                              : '○ Desconectado'}
-                        </Badge>
-                        <Badge
-                          variant="outline"
-                          className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold"
-                        >
-                          Google Calendar API v3
-                        </Badge>
-                      </div>
-                      <CardTitle className="text-lg font-bold text-slate-900 mt-1">
-                        Vínculo Direto com Google Calendar
-                      </CardTitle>
-                      <CardDescription className="text-xs text-slate-500">
-                        Sincronização bidirecional em tempo real entre a aba Agenda do sistema e o
-                        Google Agenda.
-                      </CardDescription>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleSyncGoogleNow}
-                        disabled={googleSyncing || googleStatus?.status !== 'conectado'}
-                        className="text-xs font-semibold"
-                      >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 mr-1.5 ${googleSyncing ? 'animate-spin' : ''}`}
-                        />
-                        {googleSyncing ? 'Sincronizando...' : 'Sincronizar Agora'}
-                      </Button>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="pt-5 space-y-5 text-xs">
-                  {/* Card de Estado Conectado / Ação Principal */}
-                  {googleStatus?.status === 'conectado' ? (
-                    <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
-                            <Calendar className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold text-emerald-950">
-                              Conta Google Conectada
-                            </p>
-                            <p className="text-xs text-emerald-800 font-mono mt-0.5">
-                              {googleStatus.connected_email || 'Conta Principal (primary)'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={handleDisconnectGoogle}
-                          disabled={googleDisconnecting}
-                          className="text-xs text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
-                        >
-                          <Unlink className="w-3.5 h-3.5 mr-1" />
-                          {googleDisconnecting ? 'Desconectando...' : 'Desconectar'}
-                        </Button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-emerald-200/60 text-[11px] text-emerald-900">
-                        <div>
-                          <span className="text-emerald-700/80 block">Última Sincronização:</span>
-                          <span className="font-semibold">
-                            {googleStatus.last_sync
-                              ? new Date(googleStatus.last_sync).toLocaleString('pt-BR')
-                              : 'Pendente'}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-emerald-700/80 block">Eventos Sincronizados:</span>
-                          <span className="font-semibold">
-                            {googleStatus.synced_appointments_count} compromisso(s)
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-emerald-700/80 block">
-                            Sincronização Automática:
-                          </span>
-                          <span className="font-semibold">
-                            Ativa (a cada 20 min + em tempo real)
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : googleStatus?.status === 'expirado' ? (
-                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <AlertCircle className="w-8 h-8 text-amber-600 shrink-0" />
-                          <div>
-                            <p className="text-sm font-bold text-amber-950">
-                              Sessão do Google Calendar Expirada
-                            </p>
-                            <p className="text-xs text-amber-800 mt-0.5">
-                              {googleStatus.last_error ||
-                                'A autorização do Google expirou ou foi revogada. É necessário reconectar para retomar a sincronização.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <Button
-                          size="sm"
-                          onClick={handleConnectGoogle}
-                          disabled={googleLoading}
-                          className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5 mr-1" />
-                          Reconectar Conta
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-bold text-slate-900">
-                            Nenhuma conta Google conectada no momento
-                          </p>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            {googleStatus?.configured
-                              ? 'As credenciais OAuth estão configuradas. Clique no botão ao lado para autorizar o acesso.'
-                              : 'Para conectar, informe as credenciais OAuth abaixo ou configure via variáveis de ambiente.'}
-                          </p>
-                        </div>
-
-                        {googleStatus?.configured && (
-                          <Button
-                            onClick={handleConnectGoogle}
-                            disabled={googleLoading}
-                            className="bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold gap-1.5 shrink-0"
-                          >
-                            <Link2 className="w-3.5 h-3.5" />
-                            {googleLoading ? 'Abrindo Google...' : 'Conectar com Google'}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* URI de Redirecionamento (Callback) para copiar */}
-                  <div className="space-y-1.5 bg-blue-50/60 p-3.5 rounded-lg border border-blue-200/60">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
-                        <Plug className="w-4 h-4 text-blue-700" />
-                        URI de Redirecionamento Autorizada (OAuth Callback)
-                      </Label>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => copyGoogleCallback(googleStatus?.callback_url || '')}
-                        className="h-7 text-[11px] text-blue-700 hover:text-blue-900 hover:bg-blue-100"
-                      >
-                        {copiedGoogleCallback ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 mr-1 text-emerald-600" /> Copiado!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5 mr-1" /> Copiar URI
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                    <div className="p-2 bg-slate-900 text-slate-100 rounded-md font-mono text-[11px] break-all select-all">
-                      {googleStatus?.callback_url || 'Carregando URL de callback...'}
-                    </div>
-                    <p className="text-[10px] text-slate-500">
-                      Cadastre exatamente este endereço no campo{' '}
-                      <strong>"URIs de redirecionamento autorizados"</strong> no console do Google
-                      Cloud (APIs &amp; Serviços &gt; Credenciais).
-                    </p>
-                  </div>
-
-                  {/* Formulário de Credenciais OAuth (caso não use secrets do ambiente) */}
-                  <div className="space-y-3 pt-2 border-t border-slate-100">
-                    <div className="flex items-center justify-between">
+        {/* TAB ASAAS PAGAMENTOS */}
+        <TabsContent value="asaas" className="space-y-6">
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba Asaas (Pagamentos)"
+            fallbackMessage="Ocorreu uma falha ao renderizar as configurações do Asaas. Você pode tentar recarregar esta aba ou verificar os dados de conexão."
+            onReset={loadAsaasData}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Colunas 1 e 2: Formulário e Ações */}
+              <div className="lg:col-span-2 space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                          <Key className="w-4 h-4 text-slate-700" />
-                          Credenciais OAuth 2.0 do Google Cloud
-                        </h4>
-                        <p className="text-[11px] text-slate-500">
-                          {googleStatus?.using_env_credentials
-                            ? '✓ Credenciais carregadas das variáveis de ambiente (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).'
-                            : 'Insira o Client ID e Client Secret do seu projeto do Google Cloud caso não estejam configurados no ambiente.'}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className={
+                              hasAsaasConfigured
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold'
+                                : 'bg-slate-100 text-slate-700 border-slate-200 text-[10px] font-bold'
+                            }
+                          >
+                            {hasAsaasConfigured
+                              ? '● Chave de Acesso Configurada'
+                              : '○ Configuração Pendente'}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold uppercase"
+                          >
+                            {asaasEnvironment === 'sandbox'
+                              ? 'Ambiente Sandbox'
+                              : 'Ambiente Produção'}
+                          </Badge>
+                        </div>
+                        <CardTitle className="text-lg font-bold text-slate-900 mt-1">
+                          Integração com Asaas (Cobranças & Pagamentos)
+                        </CardTitle>
+                        <CardDescription className="text-xs text-slate-500">
+                          Sincronização cadastral de clientes do escritório com o Asaas via
+                          CPF/CNPJ.
+                        </CardDescription>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleTestAsaasConnection}
+                          disabled={asaasTesting || asaasLoading}
+                          className="text-xs font-semibold"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 mr-1.5 ${asaasTesting ? 'animate-spin' : ''}`}
+                          />
+                          {asaasTesting ? 'Testando...' : 'Testar Conexão'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => setAsaasConfirmSyncOpen(true)}
+                          disabled={asaasSyncing || !hasAsaasConfigured}
+                          className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 mr-1.5 ${asaasSyncing ? 'animate-spin' : ''}`}
+                          />
+                          {asaasSyncing ? 'Sincronizando...' : 'Sincronizar Clientes Agora'}
+                        </Button>
                       </div>
                     </div>
+                  </CardHeader>
 
-                    <form onSubmit={handleSaveGoogleCreds} className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold">Google Client ID</Label>
+                  <CardContent className="pt-5 space-y-5 text-xs">
+                    {/* Feedback do Teste de Conexão */}
+                    {asaasTestResult && (
+                      <div
+                        className={`p-3.5 rounded-lg border text-xs flex items-start gap-2.5 ${
+                          asaasTestResult.success
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : asaasTestResult.status_code === 401
+                              ? 'bg-rose-50 border-rose-300 text-rose-900'
+                              : asaasTestResult.status_code === 403
+                                ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                : 'bg-rose-50 border-rose-200 text-rose-900'
+                        }`}
+                      >
+                        {asaasTestResult.success ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        )}
+                        <div className="space-y-0.5">
+                          <p className="font-semibold">
+                            {asaasTestResult.success
+                              ? 'Conexão Estabelecida com Sucesso!'
+                              : asaasTestResult.status_code === 401
+                                ? 'Chave de API Inválida ou Não Autorizada (HTTP 401)'
+                                : asaasTestResult.status_code === 403
+                                  ? 'Acesso Negado (HTTP 403)'
+                                  : 'Falha na Comunicação com o Servidor Asaas'}
+                          </p>
+                          <p className="text-[11px] leading-relaxed">{asaasTestResult.message}</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Formulário de Configuração */}
+                    <form onSubmit={handleSaveAsaasConfig} className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
+                            <span>URL Base da API do Asaas</span>
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              Defina conforme sua conta (Sandbox ou Produção)
+                            </span>
+                          </Label>
                           <Input
-                            value={googleCredsForm.client_id}
-                            onChange={(e) =>
-                              setGoogleCredsForm({ ...googleCredsForm, client_id: e.target.value })
-                            }
-                            placeholder={
-                              googleStatus?.has_client_id
-                                ? '●●●●●●●●●● (configurado)'
-                                : 'Ex: 12345-abc.apps.googleusercontent.com'
-                            }
+                            value={asaasBaseUrl}
+                            onChange={(e) => setAsaasBaseUrl(e.target.value)}
+                            placeholder="https://api.asaas.com"
+                            className="font-mono text-xs"
+                            required
                           />
+                          <p className="text-[10px] text-slate-400">
+                            Exemplos: <code>https://api.asaas.com</code> (Produção) ou{' '}
+                            <code>https://api-sandbox.asaas.com</code> (Ambiente de Testes).
+                          </p>
                         </div>
 
                         <div className="space-y-1">
-                          <Label className="text-xs font-semibold">Google Client Secret</Label>
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Ambiente da Chave
+                          </Label>
+                          <Select
+                            value={asaasEnvironment}
+                            onValueChange={(val: any) => setAsaasEnvironment(val)}
+                          >
+                            <SelectTrigger className="bg-white text-xs">
+                              <SelectValue placeholder="Selecione o ambiente..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="production">Produção (Oficial)</SelectItem>
+                              <SelectItem value="sandbox">Sandbox (Testes)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <p className="text-[10px] text-slate-400">
+                            Seletor informativo para auditoria e controle visual.
+                          </p>
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
+                            <span>Chave de API (access_token)</span>
+                            {asaasConfig?.has_api_key && (
+                              <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                Atual: {asaasConfig.masked_api_key}
+                              </span>
+                            )}
+                          </Label>
                           <Input
                             type="password"
-                            value={googleCredsForm.client_secret}
-                            onChange={(e) =>
-                              setGoogleCredsForm({
-                                ...googleCredsForm,
-                                client_secret: e.target.value,
-                              })
-                            }
+                            value={asaasApiKeyInput}
+                            onChange={(e) => setAsaasApiKeyInput(e.target.value)}
                             placeholder={
-                              googleStatus?.has_client_secret
-                                ? '●●●●●●●●●● (configurado)'
-                                : 'Ex: GOCSPX-xxxxxxxxxxxxx'
+                              asaasConfig?.has_api_key
+                                ? '●●●●●●●●●● (Digite uma nova chave para alterar)'
+                                : '$aact_YTU5YTE0M2M2N2I4MTQ...'
                             }
+                            className="font-mono text-xs"
                           />
+                          <p className="text-[10px] text-slate-400">
+                            Chave gerada no painel Asaas em Configurações da Conta &gt; Integrações.
+                          </p>
                         </div>
                       </div>
 
-                      <div className="flex justify-end gap-2 pt-1">
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <div className="text-[11px] text-slate-500">
+                          {asaasConfig?.last_sync ? (
+                            <span>
+                              Última sincronização:{' '}
+                              <strong>{formatBRDateTime(asaasConfig.last_sync)}</strong>
+                            </span>
+                          ) : (
+                            <span>Nenhuma sincronização de clientes realizada ainda.</span>
+                          )}
+                        </div>
+
                         <Button
                           type="submit"
-                          disabled={savingGoogleCreds}
+                          disabled={asaasSaving}
                           className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
                         >
-                          <Save className="w-3.5 h-3.5" />
-                          {savingGoogleCreds ? 'Salvando...' : 'Salvar Credenciais'}
+                          {asaasSaving ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          {asaasSaving ? 'Salvando...' : 'Salvar Configuração Asaas'}
                         </Button>
                       </div>
                     </form>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
+                  </CardContent>
+                </Card>
 
-            {/* Coluna 3: Guia de Setup Passo a Passo */}
-            <div className="space-y-4">
-              <Card className="border-slate-200 shadow-xs bg-slate-50/50">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-blue-700" />
-                    Como configurar no Google Cloud
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-slate-600">
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 1. Criar Projeto
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Acesse{' '}
-                      <a
-                        href="https://console.cloud.google.com"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-blue-600 hover:underline inline-flex items-center gap-0.5"
-                      >
-                        console.cloud.google.com <ExternalLink className="w-2.5 h-2.5" />
-                      </a>{' '}
-                      e crie um projeto (ex: <em>Vilamaior Contabilidade</em>).
-                    </p>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 2. Ativar Calendar
-                      API
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      No menu <strong>APIs e Serviços &gt; Biblioteca</strong>, busque por{' '}
-                      <strong>"Google Calendar API"</strong> e clique em <strong>Ativar</strong>.
-                    </p>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 3. Criar
-                      Credenciais OAuth
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Vá em{' '}
-                      <strong>Credenciais &gt; Criar credenciais &gt; ID do cliente OAuth</strong>.
-                      Tipo de aplicativo: <strong>Aplicativo da Web</strong>.
-                    </p>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-blue-600"></span> 4. Adicionar URI de
-                      Callback
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Cole a <strong>URI de Redirecionamento Autorizada</strong> (botão copiar
-                      acima) exatamente no campo do Google Cloud.
-                    </p>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-600"></span> 5. Conectar
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Cole o <strong>Client ID</strong> e <strong>Client Secret</strong> no
-                      formulário acima e clique em <strong>Conectar com Google</strong>.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          {/* Histórico e Auditoria de Sincronizações */}
-          <Card className="border-slate-200 shadow-xs bg-white">
-            <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-blue-600" />
-                  Histórico de Sincronizações do Google Calendar
-                </CardTitle>
-                <CardDescription className="text-xs text-slate-500">
-                  Auditoria de eventos enviados para o Google e importados da agenda externa.
-                </CardDescription>
-              </div>
-              <Badge variant="outline" className="text-xs font-semibold">
-                {googleLogs.length} registro(s)
-              </Badge>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {googleLogs.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 text-xs">
-                  <Calendar className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                  Nenhuma sincronização registrada ainda.
-                  <p className="text-slate-500 mt-1">
-                    Conecte sua conta do Google Calendar para ativar a sincronização bidirecional.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
-                      <tr>
-                        <th className="p-2.5">Status</th>
-                        <th className="p-2.5">Direção</th>
-                        <th className="p-2.5">Enviados (Push)</th>
-                        <th className="p-2.5">Recebidos (Pull)</th>
-                        <th className="p-2.5">Detalhes</th>
-                        <th className="p-2.5">Data/Hora</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                      {googleLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-slate-50/70">
-                          <td className="p-2.5">
-                            <Badge
-                              className={
-                                log.status === 'sucesso'
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                  : log.status === 'aviso'
-                                    ? 'bg-amber-100 text-amber-800 border-amber-200'
-                                    : 'bg-rose-100 text-rose-800 border-rose-200'
-                              }
-                            >
-                              {log.status === 'sucesso'
-                                ? '✓ Sucesso'
-                                : log.status === 'aviso'
-                                  ? '⚠ Aviso'
-                                  : '✕ Erro'}
-                            </Badge>
-                          </td>
-                          <td className="p-2.5 font-medium">
-                            {log.direction === 'inbound'
-                              ? 'Google → Sistema'
-                              : log.direction === 'outbound'
-                                ? 'Sistema → Google'
-                                : 'Bidirecional'}
-                          </td>
-                          <td className="p-2.5 font-mono">{log.events_pushed ?? 0}</td>
-                          <td className="p-2.5 font-mono">{log.events_pulled ?? 0}</td>
-                          <td
-                            className="p-2.5 max-w-md truncate"
-                            title={log.details || log.error_message}
-                          >
-                            {log.error_message ? (
-                              <span className="text-rose-600 font-medium">{log.error_message}</span>
-                            ) : (
-                              log.details || '-'
-                            )}
-                          </td>
-                          <td className="p-2.5 text-slate-500">
-                            {log.created ? new Date(log.created).toLocaleString('pt-BR') : '-'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* TAB WHATSAPP & Ô VILA */}
-        <TabsContent value="whatsapp" className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Coluna 1 e 2: Formulário de Configuração & Modo de Operação */}
-            <div className="lg:col-span-2 space-y-6">
-              <Card className="border-slate-200 shadow-xs bg-white">
-                <CardHeader className="pb-3 border-b border-slate-100">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          variant="outline"
-                          className="bg-green-50 text-green-700 border-green-200 text-[10px] font-bold"
-                        >
-                          Triagem + Escalonamento
-                        </Badge>
-                        <Badge
-                          variant="outline"
-                          className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold"
-                        >
-                          Agente Ô Vila!
-                        </Badge>
+                {/* Card-Resumo do Resultado da Última Sincronização */}
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                          <FileCheck className="w-4 h-4 text-blue-700" />
+                          Resultado da Última Sincronização de Clientes
+                        </CardTitle>
+                        <CardDescription className="text-xs text-slate-500">
+                          Métricas e relatório de auditoria do último processamento em lote.
+                        </CardDescription>
                       </div>
-                      <CardTitle className="text-lg font-bold text-slate-900 mt-1">
-                        Conexão do WhatsApp & Agente Secretário
-                      </CardTitle>
-                      <CardDescription className="text-xs text-slate-500">
-                        Estrutura preparada para conexão futura. Conecte quando desejar sem
-                        retrabalho.
-                      </CardDescription>
+                      {asaasLastSyncResult?.timestamp && (
+                        <Badge variant="outline" className="text-[10px] font-mono">
+                          {formatBRDateTime(asaasLastSyncResult.timestamp)}
+                        </Badge>
+                      )}
                     </div>
+                  </CardHeader>
 
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={handleTestWhatsApp}
-                        disabled={waTesting}
-                        className="text-xs font-semibold"
-                      >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 mr-1.5 ${waTesting ? 'animate-spin' : ''}`}
-                        />
-                        Testar Conexão
-                      </Button>
-                    </div>
-                  </div>
-                </CardHeader>
+                  <CardContent className="pt-4 space-y-4 text-xs">
+                    {asaasLastSyncResult ? (
+                      <>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg text-center">
+                            <span className="text-[11px] text-emerald-800 font-semibold block">
+                              Criados no Asaas
+                            </span>
+                            <span className="text-xl font-bold text-emerald-950 font-mono">
+                              {asaasLastSyncResult.created ?? 0}
+                            </span>
+                          </div>
+                          <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-lg text-center">
+                            <span className="text-[11px] text-blue-800 font-semibold block">
+                              Atualizados / Vinculados
+                            </span>
+                            <span className="text-xl font-bold text-blue-950 font-mono">
+                              {asaasLastSyncResult.updated ?? 0}
+                            </span>
+                          </div>
+                          <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg text-center">
+                            <span className="text-[11px] text-amber-800 font-semibold block">
+                              Ignorados (sem CPF/CNPJ)
+                            </span>
+                            <span className="text-xl font-bold text-amber-950 font-mono">
+                              {asaasLastSyncResult.ignored ?? 0}
+                            </span>
+                          </div>
+                          <div className="p-3 bg-rose-50/70 border border-rose-200 rounded-lg text-center">
+                            <span className="text-[11px] text-rose-800 font-semibold block">
+                              Erros
+                            </span>
+                            <span className="text-xl font-bold text-rose-950 font-mono">
+                              {asaasLastSyncResult.errors ?? 0}
+                            </span>
+                          </div>
+                        </div>
 
-                <CardContent className="pt-5">
-                  <form onSubmit={handleSaveWhatsAppConfig} className="space-y-5 text-xs">
-                    {/* Seleção do Modo de Conexão */}
-                    <div className="space-y-2 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
-                      <Label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                        <Radio className="w-4 h-4 text-green-600" />
-                        Modo de Conexão com o WhatsApp
-                      </Label>
-                      <Select
-                        value={waForm.provider}
-                        onValueChange={(val: any) => setWaForm({ ...waForm, provider: val })}
-                      >
-                        <SelectTrigger className="bg-white">
-                          <SelectValue placeholder="Selecione o provedor..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">
-                            Não conectado (apenas estrutura pronta — recomendado agora)
-                          </SelectItem>
-                          <SelectItem value="meta_cloud">
-                            Meta WhatsApp Cloud API (Oficial / API do Facebook)
-                          </SelectItem>
-                          <SelectItem value="gateway">
-                            Gateway próprio (Evolution API / Z-API / Baileys)
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                        {/* Listagem de Detalhes de Erro e Atenção com description da documentação */}
+                        {asaasLastSyncResult.details &&
+                          asaasLastSyncResult.details.filter(
+                            (d) => d.status === 'error' || d.error || d.reason,
+                          ).length > 0 && (
+                            <div className="space-y-2 pt-2 border-t border-slate-100">
+                              <p className="font-bold text-rose-900 text-xs flex items-center gap-1.5">
+                                <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                                Detalhamento de Ocorrências &amp; Erros da API:
+                              </p>
+                              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                                {asaasLastSyncResult.details
+                                  .filter((d) => d.status === 'error' || d.error || d.reason)
+                                  .map((item, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="p-2.5 bg-rose-50/80 rounded-md border border-rose-200 text-[11px] text-rose-950"
+                                    >
+                                      <div className="flex items-center justify-between font-semibold">
+                                        <span>{item.name || 'Cliente sem nome'}</span>
+                                        {item.cpfCnpj && (
+                                          <span className="font-mono text-[10px] text-rose-800">
+                                            {item.cpfCnpj}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="mt-0.5 text-rose-800 text-[11px] leading-relaxed">
+                                        {item.error ||
+                                          item.reason ||
+                                          item.note ||
+                                          'Ocorrência registrada durante a sincronização'}
+                                      </p>
+                                    </div>
+                                  ))}
+                              </div>
+                            </div>
+                          )}
+                      </>
+                    ) : (
+                      <div className="text-center py-6 text-slate-400">
+                        <Building className="w-8 h-8 mx-auto text-slate-300 mb-1.5" />
+                        <p>Nenhum resumo de sincronização gravado até o momento.</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Após configurar a URL e Chave, clique em "Sincronizar Clientes Agora".
+                        </p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Coluna 3: Guia de Integração em 3 Passos */}
+              <div className="space-y-4">
+                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                      Guia de Configuração em 3 Passos
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      Siga as etapas para habilitar a comunicação segura com o Asaas.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs text-slate-600">
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 1. URL Base
+                        da API
+                      </p>
                       <p className="text-[11px] text-slate-500 leading-relaxed">
-                        {waForm.provider === 'none'
-                          ? '✅ Modo seguro ativo: O sistema e o Ô Vila realizam triagem, categorizam leads e clientes e escalonam casos críticos internamente sem depender de gateway ou custos extras.'
-                          : waForm.provider === 'meta_cloud'
-                            ? '🔗 Conexão direta com a Meta: mensagens de resposta automática são despachadas via Graph API oficial do WhatsApp Business.'
-                            : '⚡ Conexão via Gateway alternativo: comunicação com a instância HTTP (ex: Evolution API) configurada no escritório.'}
+                        Informe o endereço do endpoint da sua conta. Em produção utilize{' '}
+                        <code>https://api.asaas.com</code> ou sandbox{' '}
+                        <code>https://api-sandbox.asaas.com</code> para testes.
                       </p>
                     </div>
 
-                    {/* URL do Webhook Pública */}
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 2. Chave de
+                        API (access_token)
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        No painel Asaas, acesse{' '}
+                        <strong>Configurações da conta &gt; Integrações &gt; Chaves de API</strong>{' '}
+                        e gere uma chave. Cole no campo correspondente e salve. A chave fica
+                        mascarada por segurança.
+                      </p>
+                    </div>
+
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> 3. Testar
+                        &amp; Sincronizar
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Clique em <strong>Testar Conexão</strong> para validar a autenticação.
+                        Depois clique em <strong>Sincronizar Clientes Agora</strong> para criar ou
+                        vincular clientes existentes pelo CPF/CNPJ.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-200/60 text-[11px] text-blue-900 space-y-1">
+                      <p className="font-bold flex items-center gap-1">
+                        <Info className="w-3.5 h-3.5 text-blue-700" /> Regra anti-duplicidade:
+                      </p>
+                      <p className="text-slate-600 text-[10px] leading-relaxed">
+                        Antes de criar um cliente no Asaas, o sistema busca na API se o CPF/CNPJ já
+                        existe (<code>GET /v3/customers?cpfCnpj=...</code>). Se já existir, vincula
+                        o <code>asaas_customer_id</code> sem criar duplicidade.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </ErrorBoundary>
+        </TabsContent>
+
+        {/* TAB GOOGLE CALENDAR */}
+        <TabsContent value="google" className="space-y-6">
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba Google Calendar"
+            fallbackMessage="Ocorreu um problema ao carregar os dados do Google Calendar. As demais abas do sistema continuam operando normalmente."
+            onReset={loadGoogleStatus}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Coluna 1 & 2: Status da Conexão & Credenciais OAuth */}
+              <div className="lg:col-span-2 space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className={
+                              googleStatus?.status === 'conectado'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold'
+                                : googleStatus?.status === 'expirado'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200 text-[10px] font-bold'
+                            }
+                          >
+                            {googleStatus?.status === 'conectado'
+                              ? '● Conectado & Sincronizando'
+                              : googleStatus?.status === 'expirado'
+                                ? '⚠ Sessão Expirada'
+                                : '○ Desconectado'}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold"
+                          >
+                            Google Calendar API v3
+                          </Badge>
+                        </div>
+                        <CardTitle className="text-lg font-bold text-slate-900 mt-1">
+                          Vínculo Direto com Google Calendar
+                        </CardTitle>
+                        <CardDescription className="text-xs text-slate-500">
+                          Sincronização bidirecional em tempo real entre a aba Agenda do sistema e o
+                          Google Agenda.
+                        </CardDescription>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleSyncGoogleNow}
+                          disabled={googleSyncing || googleStatus?.status !== 'conectado'}
+                          className="text-xs font-semibold"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 mr-1.5 ${googleSyncing ? 'animate-spin' : ''}`}
+                          />
+                          {googleSyncing ? 'Sincronizando...' : 'Sincronizar Agora'}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="pt-5 space-y-5 text-xs">
+                    {/* Card de Estado Conectado / Ação Principal */}
+                    {googleStatus?.status === 'conectado' ? (
+                      <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                              <Calendar className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-bold text-emerald-950">
+                                Conta Google Conectada
+                              </p>
+                              <p className="text-xs text-emerald-800 font-mono mt-0.5">
+                                {googleStatus.connected_email || 'Conta Principal (primary)'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleDisconnectGoogle}
+                            disabled={googleDisconnecting}
+                            className="text-xs text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
+                          >
+                            <Unlink className="w-3.5 h-3.5 mr-1" />
+                            {googleDisconnecting ? 'Desconectando...' : 'Desconectar'}
+                          </Button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-emerald-200/60 text-[11px] text-emerald-900">
+                          <div>
+                            <span className="text-emerald-700/80 block">Última Sincronização:</span>
+                            <span className="font-semibold">
+                              {formatBRDateTime(googleStatus.last_sync, { fallback: 'Pendente' })}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-emerald-700/80 block">
+                              Eventos Sincronizados:
+                            </span>
+                            <span className="font-semibold">
+                              {googleStatus.synced_appointments_count} compromisso(s)
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-emerald-700/80 block">
+                              Sincronização Automática:
+                            </span>
+                            <span className="font-semibold">
+                              Ativa (a cada 20 min + em tempo real)
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ) : googleStatus?.status === 'expirado' ? (
+                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <AlertCircle className="w-8 h-8 text-amber-600 shrink-0" />
+                            <div>
+                              <p className="text-sm font-bold text-amber-950">
+                                Sessão do Google Calendar Expirada
+                              </p>
+                              <p className="text-xs text-amber-800 mt-0.5">
+                                {googleStatus.last_error ||
+                                  'A autorização do Google expirou ou foi revogada. É necessário reconectar para retomar a sincronização.'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <Button
+                            size="sm"
+                            onClick={handleConnectGoogle}
+                            disabled={googleLoading}
+                            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                            Reconectar Conta
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-bold text-slate-900">
+                              Nenhuma conta Google conectada no momento
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {googleStatus?.configured
+                                ? 'As credenciais OAuth estão configuradas. Clique no botão ao lado para autorizar o acesso.'
+                                : 'Para conectar, informe as credenciais OAuth abaixo ou configure via variáveis de ambiente.'}
+                            </p>
+                          </div>
+
+                          {googleStatus?.configured && (
+                            <Button
+                              onClick={handleConnectGoogle}
+                              disabled={googleLoading}
+                              className="bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold gap-1.5 shrink-0"
+                            >
+                              <Link2 className="w-3.5 h-3.5" />
+                              {googleLoading ? 'Abrindo Google...' : 'Conectar com Google'}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* URI de Redirecionamento (Callback) para copiar */}
                     <div className="space-y-1.5 bg-blue-50/60 p-3.5 rounded-lg border border-blue-200/60">
                       <div className="flex items-center justify-between">
                         <Label className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
                           <Plug className="w-4 h-4 text-blue-700" />
-                          URL do Webhook Backend (Para cadastrar no painel da Meta / Gateway)
+                          URI de Redirecionamento Autorizada (OAuth Callback)
                         </Label>
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => copyToClipboard(webhookUrl)}
+                          onClick={() => copyGoogleCallback(googleStatus?.callback_url || '')}
                           className="h-7 text-[11px] text-blue-700 hover:text-blue-900 hover:bg-blue-100"
                         >
-                          {copiedWebhook ? (
+                          {copiedGoogleCallback ? (
                             <>
                               <Check className="w-3.5 h-3.5 mr-1 text-emerald-600" /> Copiado!
                             </>
                           ) : (
                             <>
-                              <Copy className="w-3.5 h-3.5 mr-1" /> Copiar URL
+                              <Copy className="w-3.5 h-3.5 mr-1" /> Copiar URI
                             </>
                           )}
                         </Button>
                       </div>
                       <div className="p-2 bg-slate-900 text-slate-100 rounded-md font-mono text-[11px] break-all select-all">
-                        {webhookUrl}
+                        {googleStatus?.callback_url || 'Carregando URL de callback...'}
                       </div>
                       <p className="text-[10px] text-slate-500">
-                        Responde automaticamente ao desafio <code>hub.challenge</code> (Meta) e
-                        recebe eventos de mensagens.
+                        Cadastre exatamente este endereço no campo{' '}
+                        <strong>"URIs de redirecionamento autorizados"</strong> no console do Google
+                        Cloud (APIs &amp; Serviços &gt; Credenciais).
                       </p>
                     </div>
 
-                    {/* Campos dinâmicos conforme provedor */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-1">
-                        <Label className="text-xs font-semibold">
-                          Número do WhatsApp do Escritório
-                        </Label>
-                        <Input
-                          value={waForm.sender_number || ''}
-                          onChange={(e) => setWaForm({ ...waForm, sender_number: e.target.value })}
-                          placeholder="+55 67 99999-9999"
-                        />
+                    {/* Formulário de Credenciais OAuth (caso não use secrets do ambiente) */}
+                    <div className="space-y-3 pt-2 border-t border-slate-100">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                            <Key className="w-4 h-4 text-slate-700" />
+                            Credenciais OAuth 2.0 do Google Cloud
+                          </h4>
+                          <p className="text-[11px] text-slate-500">
+                            {googleStatus?.using_env_credentials
+                              ? '✓ Credenciais carregadas das variáveis de ambiente (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).'
+                              : 'Insira o Client ID e Client Secret do seu projeto do Google Cloud caso não estejam configurados no ambiente.'}
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="space-y-1">
-                        <Label className="text-xs font-semibold">
-                          Webhook Secret / Verify Token
-                        </Label>
-                        <Input
-                          type="password"
-                          value={waForm.webhook_secret || ''}
-                          onChange={(e) => setWaForm({ ...waForm, webhook_secret: e.target.value })}
-                          placeholder="Token para validação do webhook"
-                        />
-                      </div>
+                      <form onSubmit={handleSaveGoogleCreds} className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <Label className="text-xs font-semibold">Google Client ID</Label>
+                            <Input
+                              value={googleCredsForm.client_id}
+                              onChange={(e) =>
+                                setGoogleCredsForm({
+                                  ...googleCredsForm,
+                                  client_id: e.target.value,
+                                })
+                              }
+                              placeholder={
+                                googleStatus?.has_client_id
+                                  ? '●●●●●●●●●● (configurado)'
+                                  : 'Ex: 12345-abc.apps.googleusercontent.com'
+                              }
+                            />
+                          </div>
+
+                          <div className="space-y-1">
+                            <Label className="text-xs font-semibold">Google Client Secret</Label>
+                            <Input
+                              type="password"
+                              value={googleCredsForm.client_secret}
+                              onChange={(e) =>
+                                setGoogleCredsForm({
+                                  ...googleCredsForm,
+                                  client_secret: e.target.value,
+                                })
+                              }
+                              placeholder={
+                                googleStatus?.has_client_secret
+                                  ? '●●●●●●●●●● (configurado)'
+                                  : 'Ex: GOCSPX-xxxxxxxxxxxxx'
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-1">
+                          <Button
+                            type="submit"
+                            disabled={savingGoogleCreds}
+                            className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            {savingGoogleCreds ? 'Salvando...' : 'Salvar Credenciais'}
+                          </Button>
+                        </div>
+                      </form>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Coluna 3: Guia de Setup Passo a Passo */}
+              <div className="space-y-4">
+                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-blue-700" />
+                      Como configurar no Google Cloud
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs text-slate-600">
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 1. Criar Projeto
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Acesse{' '}
+                        <a
+                          href="https://console.cloud.google.com"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-blue-600 hover:underline inline-flex items-center gap-0.5"
+                        >
+                          console.cloud.google.com <ExternalLink className="w-2.5 h-2.5" />
+                        </a>{' '}
+                        e crie um projeto (ex: <em>Vilamaior Contabilidade</em>).
+                      </p>
                     </div>
 
-                    {waForm.provider === 'meta_cloud' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 2. Ativar
+                        Calendar API
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        No menu <strong>APIs e Serviços &gt; Biblioteca</strong>, busque por{' '}
+                        <strong>"Google Calendar API"</strong> e clique em <strong>Ativar</strong>.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 3. Criar
+                        Credenciais OAuth
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Vá em{' '}
+                        <strong>Credenciais &gt; Criar credenciais &gt; ID do cliente OAuth</strong>
+                        . Tipo de aplicativo: <strong>Aplicativo da Web</strong>.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 4. Adicionar URI
+                        de Callback
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Cole a <strong>URI de Redirecionamento Autorizada</strong> (botão copiar
+                        acima) exatamente no campo do Google Cloud.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-emerald-600"></span> 5. Conectar
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Cole o <strong>Client ID</strong> e <strong>Client Secret</strong> no
+                        formulário acima e clique em <strong>Conectar com Google</strong>.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+
+            {/* Histórico e Auditoria de Sincronizações */}
+            <Card className="border-slate-200 shadow-xs bg-white">
+              <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
+                <div>
+                  <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-blue-600" />
+                    Histórico de Sincronizações do Google Calendar
+                  </CardTitle>
+                  <CardDescription className="text-xs text-slate-500">
+                    Auditoria de eventos enviados para o Google e importados da agenda externa.
+                  </CardDescription>
+                </div>
+                <Badge variant="outline" className="text-xs font-semibold">
+                  {googleLogs.length} registro(s)
+                </Badge>
+              </CardHeader>
+              <CardContent className="pt-4">
+                {googleLogs.length === 0 ? (
+                  <div className="text-center py-8 text-slate-400 text-xs">
+                    <Calendar className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+                    Nenhuma sincronização registrada ainda.
+                    <p className="text-slate-500 mt-1">
+                      Conecte sua conta do Google Calendar para ativar a sincronização bidirecional.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5">Status</th>
+                          <th className="p-2.5">Direção</th>
+                          <th className="p-2.5">Enviados (Push)</th>
+                          <th className="p-2.5">Recebidos (Pull)</th>
+                          <th className="p-2.5">Detalhes</th>
+                          <th className="p-2.5">Data/Hora</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {googleLogs.map((log) => (
+                          <tr key={log.id} className="hover:bg-slate-50/70">
+                            <td className="p-2.5">
+                              <Badge
+                                className={
+                                  log.status === 'sucesso'
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                    : log.status === 'aviso'
+                                      ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                      : 'bg-rose-100 text-rose-800 border-rose-200'
+                                }
+                              >
+                                {log.status === 'sucesso'
+                                  ? '✓ Sucesso'
+                                  : log.status === 'aviso'
+                                    ? '⚠ Aviso'
+                                    : '✕ Erro'}
+                              </Badge>
+                            </td>
+                            <td className="p-2.5 font-medium">
+                              {log.direction === 'inbound'
+                                ? 'Google → Sistema'
+                                : log.direction === 'outbound'
+                                  ? 'Sistema → Google'
+                                  : 'Bidirecional'}
+                            </td>
+                            <td className="p-2.5 font-mono">{log.events_pushed ?? 0}</td>
+                            <td className="p-2.5 font-mono">{log.events_pulled ?? 0}</td>
+                            <td
+                              className="p-2.5 max-w-md truncate"
+                              title={log.details || log.error_message}
+                            >
+                              {log.error_message ? (
+                                <span className="text-rose-600 font-medium">
+                                  {log.error_message}
+                                </span>
+                              ) : (
+                                log.details || '-'
+                              )}
+                            </td>
+                            <td className="p-2.5 text-slate-500">
+                              {formatBRDateTime(log.created, { fallback: '-' })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </ErrorBoundary>
+        </TabsContent>
+
+        {/* TAB WHATSAPP & Ô VILA */}
+        <TabsContent value="whatsapp" className="space-y-6">
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba WhatsApp & Ô Vila"
+            fallbackMessage="Ocorreu um problema ao carregar o módulo do WhatsApp. Suas conversas e dados continuam íntegros."
+            onReset={loadData}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Coluna 1 e 2: Formulário de Configuração & Modo de Operação */}
+              <div className="lg:col-span-2 space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className="bg-green-50 text-green-700 border-green-200 text-[10px] font-bold"
+                          >
+                            Triagem + Escalonamento
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold"
+                          >
+                            Agente Ô Vila!
+                          </Badge>
+                        </div>
+                        <CardTitle className="text-lg font-bold text-slate-900 mt-1">
+                          Conexão do WhatsApp & Agente Secretário
+                        </CardTitle>
+                        <CardDescription className="text-xs text-slate-500">
+                          Estrutura preparada para conexão futura. Conecte quando desejar sem
+                          retrabalho.
+                        </CardDescription>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleTestWhatsApp}
+                          disabled={waTesting}
+                          className="text-xs font-semibold"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 mr-1.5 ${waTesting ? 'animate-spin' : ''}`}
+                          />
+                          Testar Conexão
+                        </Button>
+                      </div>
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="pt-5">
+                    <form onSubmit={handleSaveWhatsAppConfig} className="space-y-5 text-xs">
+                      {/* Seleção do Modo de Conexão */}
+                      <div className="space-y-2 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                        <Label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                          <Radio className="w-4 h-4 text-green-600" />
+                          Modo de Conexão com o WhatsApp
+                        </Label>
+                        <Select
+                          value={waForm.provider}
+                          onValueChange={(val: any) => setWaForm({ ...waForm, provider: val })}
+                        >
+                          <SelectTrigger className="bg-white">
+                            <SelectValue placeholder="Selecione o provedor..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">
+                              Não conectado (apenas estrutura pronta — recomendado agora)
+                            </SelectItem>
+                            <SelectItem value="meta_cloud">
+                              Meta WhatsApp Cloud API (Oficial / API do Facebook)
+                            </SelectItem>
+                            <SelectItem value="gateway">
+                              Gateway próprio (Evolution API / Z-API / Baileys)
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                          {waForm.provider === 'none'
+                            ? '✅ Modo seguro ativo: O sistema e o Ô Vila realizam triagem, categorizam leads e clientes e escalonam casos críticos internamente sem depender de gateway ou custos extras.'
+                            : waForm.provider === 'meta_cloud'
+                              ? '🔗 Conexão direta com a Meta: mensagens de resposta automática são despachadas via Graph API oficial do WhatsApp Business.'
+                              : '⚡ Conexão via Gateway alternativo: comunicação com a instância HTTP (ex: Evolution API) configurada no escritório.'}
+                        </p>
+                      </div>
+
+                      {/* URL do Webhook Pública */}
+                      <div className="space-y-1.5 bg-blue-50/60 p-3.5 rounded-lg border border-blue-200/60">
+                        <div className="flex items-center justify-between">
+                          <Label className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
+                            <Plug className="w-4 h-4 text-blue-700" />
+                            URL do Webhook Backend (Para cadastrar no painel da Meta / Gateway)
+                          </Label>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => copyToClipboard(webhookUrl)}
+                            className="h-7 text-[11px] text-blue-700 hover:text-blue-900 hover:bg-blue-100"
+                          >
+                            {copiedWebhook ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 mr-1 text-emerald-600" /> Copiado!
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5 mr-1" /> Copiar URL
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                        <div className="p-2 bg-slate-900 text-slate-100 rounded-md font-mono text-[11px] break-all select-all">
+                          {webhookUrl}
+                        </div>
+                        <p className="text-[10px] text-slate-500">
+                          Responde automaticamente ao desafio <code>hub.challenge</code> (Meta) e
+                          recebe eventos de mensagens.
+                        </p>
+                      </div>
+
+                      {/* Campos dinâmicos conforme provedor */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="space-y-1">
                           <Label className="text-xs font-semibold">
-                            Phone Number ID (Meta Graph)
+                            Número do WhatsApp do Escritório
                           </Label>
                           <Input
-                            value={waForm.phone_number_id || ''}
+                            value={waForm.sender_number || ''}
                             onChange={(e) =>
-                              setWaForm({ ...waForm, phone_number_id: e.target.value })
+                              setWaForm({ ...waForm, sender_number: e.target.value })
                             }
-                            placeholder="Ex: 104592039401928"
+                            placeholder="+55 67 99999-9999"
                           />
                         </div>
+
                         <div className="space-y-1">
                           <Label className="text-xs font-semibold">
-                            Token de Acesso Permanente (Meta)
+                            Webhook Secret / Verify Token
                           </Label>
                           <Input
                             type="password"
-                            value={waForm.api_token || ''}
-                            onChange={(e) => setWaForm({ ...waForm, api_token: e.target.value })}
-                            placeholder="EAAGm..."
+                            value={waForm.webhook_secret || ''}
+                            onChange={(e) =>
+                              setWaForm({ ...waForm, webhook_secret: e.target.value })
+                            }
+                            placeholder="Token para validação do webhook"
                           />
                         </div>
                       </div>
-                    )}
 
-                    {waForm.provider === 'gateway' && (
-                      <div className="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold">URL da API do Gateway</Label>
-                          <Input
-                            value={waForm.api_url || ''}
-                            onChange={(e) => setWaForm({ ...waForm, api_url: e.target.value })}
-                            placeholder="https://meu-gateway.com.br"
-                          />
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {waForm.provider === 'meta_cloud' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
                           <div className="space-y-1">
-                            <Label className="text-xs font-semibold">Nome da Instância</Label>
+                            <Label className="text-xs font-semibold">
+                              Phone Number ID (Meta Graph)
+                            </Label>
                             <Input
-                              value={waForm.instance_name || ''}
+                              value={waForm.phone_number_id || ''}
                               onChange={(e) =>
-                                setWaForm({ ...waForm, instance_name: e.target.value })
+                                setWaForm({ ...waForm, phone_number_id: e.target.value })
                               }
-                              placeholder="vilamaior-whatsapp"
+                              placeholder="Ex: 104592039401928"
                             />
                           </div>
                           <div className="space-y-1">
                             <Label className="text-xs font-semibold">
-                              API Key / Token do Gateway
+                              Token de Acesso Permanente (Meta)
                             </Label>
                             <Input
                               type="password"
                               value={waForm.api_token || ''}
                               onChange={(e) => setWaForm({ ...waForm, api_token: e.target.value })}
-                              placeholder="Sua chave de acesso ao gateway"
+                              placeholder="EAAGm..."
                             />
                           </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {/* Configurações do Agente Ô Vila para WhatsApp */}
-                    <div className="space-y-3 pt-2 border-t border-slate-100">
-                      <div className="flex items-center gap-2">
-                        <Bot className="w-4 h-4 text-blue-800" />
-                        <h4 className="font-bold text-slate-800 text-xs">
-                          Comportamento do Agente Ô Vila! no WhatsApp
-                        </h4>
-                      </div>
+                      {waForm.provider === 'gateway' && (
+                        <div className="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                          <div className="space-y-1">
+                            <Label className="text-xs font-semibold">URL da API do Gateway</Label>
+                            <Input
+                              value={waForm.api_url || ''}
+                              onChange={(e) => setWaForm({ ...waForm, api_url: e.target.value })}
+                              placeholder="https://meu-gateway.com.br"
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                              <Label className="text-xs font-semibold">Nome da Instância</Label>
+                              <Input
+                                value={waForm.instance_name || ''}
+                                onChange={(e) =>
+                                  setWaForm({ ...waForm, instance_name: e.target.value })
+                                }
+                                placeholder="vilamaior-whatsapp"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs font-semibold">
+                                API Key / Token do Gateway
+                              </Label>
+                              <Input
+                                type="password"
+                                value={waForm.api_token || ''}
+                                onChange={(e) =>
+                                  setWaForm({ ...waForm, api_token: e.target.value })
+                                }
+                                placeholder="Sua chave de acesso ao gateway"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
-                      <div className="space-y-1">
-                        <Label className="text-xs font-semibold">
-                          Saudação / Mensagem de Triagem Padrão
-                        </Label>
-                        <Textarea
-                          rows={2}
-                          value={waForm.default_greeting || ''}
-                          onChange={(e) =>
-                            setWaForm({ ...waForm, default_greeting: e.target.value })
-                          }
-                          placeholder="Olá! Agradecemos o contato com a Vilamaior Contabilidade..."
-                          className="resize-none text-xs"
-                        />
-                        <p className="text-[10px] text-slate-400">
-                          Utilizada caso o agente gere resposta sintética ou como fallback seguro de
-                          primeiro contato.
-                        </p>
-                      </div>
+                      {/* Configurações do Agente Ô Vila para WhatsApp */}
+                      <div className="space-y-3 pt-2 border-t border-slate-100">
+                        <div className="flex items-center gap-2">
+                          <Bot className="w-4 h-4 text-blue-800" />
+                          <h4 className="font-bold text-slate-800 text-xs">
+                            Comportamento do Agente Ô Vila! no WhatsApp
+                          </h4>
+                        </div>
 
-                      <div className="space-y-1">
-                        <Label className="text-xs font-semibold">
-                          Palavras-chave de Escalonamento Imediato
-                        </Label>
-                        <Input
-                          value={waForm.escalation_keywords || ''}
-                          onChange={(e) =>
-                            setWaForm({ ...waForm, escalation_keywords: e.target.value })
-                          }
-                          placeholder="urgente, multa, fiscal, autuação, prazo, rescisão"
-                        />
-                        <p className="text-[10px] text-slate-400">
-                          Mensagens com estes termos são marcadas como prioridade alta e nunca
-                          recebem resposta robótica sem intervenção do gestor.
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2">
-                        <div>
-                          <Label className="font-semibold text-xs text-slate-800">
-                            Módulo Ativo
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold">
+                            Saudação / Mensagem de Triagem Padrão
                           </Label>
+                          <Textarea
+                            rows={2}
+                            value={waForm.default_greeting || ''}
+                            onChange={(e) =>
+                              setWaForm({ ...waForm, default_greeting: e.target.value })
+                            }
+                            placeholder="Olá! Agradecemos o contato com a Vilamaior Contabilidade..."
+                            className="resize-none text-xs"
+                          />
                           <p className="text-[10px] text-slate-400">
-                            Ativa o processamento pelo webhook
+                            Utilizada caso o agente gere resposta sintética ou como fallback seguro
+                            de primeiro contato.
                           </p>
                         </div>
-                        <Switch
-                          checked={waForm.is_active}
-                          onCheckedChange={(val) => setWaForm({ ...waForm, is_active: val })}
-                        />
-                      </div>
-                    </div>
 
-                    {waTestResult && (
-                      <div
-                        className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 ${
-                          waTestResult.success
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                            : 'bg-rose-50 border-rose-200 text-rose-900'
-                        }`}
-                      >
-                        {waTestResult.success ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        ) : (
-                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        )}
-                        <div>
-                          <p className="font-semibold">
-                            {waTestResult.connected
-                              ? 'Comunicação Operacional'
-                              : 'Estrutura Pronta (Aguardando Conexão)'}
-                          </p>
-                          <p className="text-[11px] mt-0.5 leading-relaxed">
-                            {waTestResult.message}
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold">
+                            Palavras-chave de Escalonamento Imediato
+                          </Label>
+                          <Input
+                            value={waForm.escalation_keywords || ''}
+                            onChange={(e) =>
+                              setWaForm({ ...waForm, escalation_keywords: e.target.value })
+                            }
+                            placeholder="urgente, multa, fiscal, autuação, prazo, rescisão"
+                          />
+                          <p className="text-[10px] text-slate-400">
+                            Mensagens com estes termos são marcadas como prioridade alta e nunca
+                            recebem resposta robótica sem intervenção do gestor.
                           </p>
                         </div>
+
+                        <div className="flex items-center justify-between pt-2">
+                          <div>
+                            <Label className="font-semibold text-xs text-slate-800">
+                              Módulo Ativo
+                            </Label>
+                            <p className="text-[10px] text-slate-400">
+                              Ativa o processamento pelo webhook
+                            </p>
+                          </div>
+                          <Switch
+                            checked={waForm.is_active}
+                            onCheckedChange={(val) => setWaForm({ ...waForm, is_active: val })}
+                          />
+                        </div>
                       </div>
-                    )}
 
-                    <div className="flex justify-end pt-3 border-t border-slate-100">
-                      <Button
-                        type="submit"
-                        disabled={waSaving}
-                        className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
-                      >
-                        {waSaving ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Save className="w-3.5 h-3.5" />
-                        )}
-                        {waSaving ? 'Salvando...' : 'Salvar Configuração do WhatsApp'}
-                      </Button>
-                    </div>
-                  </form>
-                </CardContent>
-              </Card>
-            </div>
+                      {waTestResult && (
+                        <div
+                          className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 ${
+                            waTestResult.success
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                              : 'bg-rose-50 border-rose-200 text-rose-900'
+                          }`}
+                        >
+                          {waTestResult.success ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <p className="font-semibold">
+                              {waTestResult.connected
+                                ? 'Comunicação Operacional'
+                                : 'Estrutura Pronta (Aguardando Conexão)'}
+                            </p>
+                            <p className="text-[11px] mt-0.5 leading-relaxed">
+                              {waTestResult.message}
+                            </p>
+                          </div>
+                        </div>
+                      )}
 
-            {/* Coluna 3: Card de Informações e Fluxo de Triagem */}
-            <div className="space-y-4">
-              <Card className="border-slate-200 shadow-xs bg-slate-50/50">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-blue-700" />
-                    Fluxo: Triagem + Escalonamento
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-slate-600">
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span> 1. Identificação
-                      pelo Telefone
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      O sistema compara o número do remetente com a coleção <code>users</code> e
-                      categoriza como:
-                      <br />• <strong>Cliente Atual</strong>
-                      <br />• <strong>Lead Qualificado</strong>
-                      <br />• <strong>Lead Inativo</strong>
-                    </p>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-blue-500"></span> 2. Avaliação de
-                      Urgência
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      O agente nativo Ô Vila avalia a gravidade. Prazos fiscais, autos ou pedidos de
-                      parecer técnico são classificados como <strong>Prioridade Alta</strong>.
-                    </p>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-amber-500"></span> 3. Escalonamento
-                      Seguro
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Em casos de alta prioridade, nenhuma resposta robótica automática é disparada.
-                      O caso fica com status <strong>"Encaminhada"</strong> e aciona o sino do
-                      gestor.
-                    </p>
-                  </div>
-
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                    <p className="font-bold text-slate-900 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-purple-500"></span> 4. Conexão Futura
-                      Simples
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Quando o escritório registrar a conta oficial Meta ou gateway, basta preencher
-                      os tokens acima e salvar. O fluxo inteiro continuará funcionando sem qualquer
-                      alteração de código.
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          {/* Histórico de Mensagens do WhatsApp */}
-          <Card className="border-slate-200 shadow-xs bg-white">
-            <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-green-600" />
-                  Histórico de Mensagens & Triagem do WhatsApp
-                </CardTitle>
-                <CardDescription className="text-xs text-slate-500">
-                  Mensagens recebidas via webhook ou enviadas internamente, com classificação e
-                  status de escalonamento.
-                </CardDescription>
+                      <div className="flex justify-end pt-3 border-t border-slate-100">
+                        <Button
+                          type="submit"
+                          disabled={waSaving}
+                          className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
+                        >
+                          {waSaving ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          {waSaving ? 'Salvando...' : 'Salvar Configuração do WhatsApp'}
+                        </Button>
+                      </div>
+                    </form>
+                  </CardContent>
+                </Card>
               </div>
-              <Badge variant="outline" className="text-xs font-semibold">
-                {waMessages.length} registro(s)
-              </Badge>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {waMessages.length === 0 ? (
-                <div className="text-center py-10 text-slate-400 text-xs">
-                  <Bot className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                  Nenhuma mensagem registrada na fila do WhatsApp ainda.
-                  <p className="text-slate-500 mt-1">
-                    As mensagens recebidas via webhook ou enviadas no sistema aparecerão aqui com
-                    status de triagem.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
-                      <tr>
-                        <th className="p-2.5">Direção</th>
-                        <th className="p-2.5">Contato / Cliente</th>
-                        <th className="p-2.5">Telefone</th>
-                        <th className="p-2.5">Conteúdo</th>
-                        <th className="p-2.5">Classificação</th>
-                        <th className="p-2.5">Prioridade</th>
-                        <th className="p-2.5">Status</th>
-                        <th className="p-2.5">Data/Hora</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                      {waMessages.map((m) => {
-                        const isInbound = m.direction === 'inbound'
-                        const isHigh = m.priority === 'alta'
-                        const isEscalated = m.status === 'encaminhada'
 
-                        return (
-                          <tr key={m.id} className="hover:bg-slate-50/70">
-                            <td className="p-2.5">
-                              {isInbound ? (
-                                <Badge
-                                  variant="outline"
-                                  className="border-blue-200 bg-blue-50 text-blue-700 text-[10px] gap-1"
-                                >
-                                  <ArrowDownLeft className="w-3 h-3 text-blue-600" /> Entrada
-                                </Badge>
-                              ) : (
-                                <Badge
-                                  variant="outline"
-                                  className="border-purple-200 bg-purple-50 text-purple-700 text-[10px] gap-1"
-                                >
-                                  <ArrowUpRight className="w-3 h-3 text-purple-600" /> Saída
-                                </Badge>
-                              )}
-                            </td>
-                            <td className="p-2.5 font-medium text-slate-900">
-                              {m.expand?.client_id?.name || m.contact_name || 'Desconhecido'}
-                              {m.expand?.client_id?.tax_id && (
-                                <span className="block text-[10px] text-slate-400 font-mono">
-                                  {m.expand.client_id.tax_id}
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-2.5 font-mono text-slate-600">{m.phone || '-'}</td>
-                            <td className="p-2.5 max-w-xs truncate" title={m.content}>
-                              {m.content}
-                            </td>
-                            <td className="p-2.5">
-                              <Badge
-                                variant="outline"
-                                className={
-                                  m.classification === 'cliente_atual'
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                    : m.classification === 'lead_qualificado'
-                                      ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                      : m.classification === 'lead_inativo'
-                                        ? 'border-slate-200 bg-slate-50 text-slate-700'
-                                        : 'border-slate-200 text-slate-500'
-                                }
-                              >
-                                {m.classification === 'cliente_atual'
-                                  ? 'Cliente Atual'
-                                  : m.classification === 'lead_qualificado'
-                                    ? 'Lead Qualificado'
-                                    : m.classification === 'lead_inativo'
-                                      ? 'Lead Inativo'
-                                      : 'Desconhecido'}
-                              </Badge>
-                            </td>
-                            <td className="p-2.5">
-                              <Badge
-                                className={
-                                  isHigh
-                                    ? 'bg-rose-100 text-rose-800 border-rose-200'
-                                    : m.priority === 'media'
-                                      ? 'bg-amber-100 text-amber-800 border-amber-200'
-                                      : 'bg-slate-100 text-slate-700 border-slate-200'
-                                }
-                              >
-                                {isHigh && (
-                                  <Flame className="w-3 h-3 mr-0.5 inline text-rose-600" />
-                                )}
-                                {m.priority?.toUpperCase() || 'BAIXA'}
-                              </Badge>
-                            </td>
-                            <td className="p-2.5">
-                              <Badge
-                                variant="outline"
-                                className={
-                                  isEscalated
-                                    ? 'border-rose-300 bg-rose-50 text-rose-800 font-bold'
-                                    : m.status === 'triada' || m.status === 'respondida'
-                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                      : m.status === 'recebida'
-                                        ? 'border-blue-200 bg-blue-50 text-blue-800'
-                                        : 'border-slate-200 bg-slate-50 text-slate-600'
-                                }
-                              >
-                                {m.status === 'encaminhada'
-                                  ? '⚠️ Escalonada'
-                                  : m.status === 'triada'
-                                    ? '✓ Triada'
-                                    : m.status === 'respondida'
-                                      ? '✓ Respondida'
-                                      : m.status === 'recebida'
-                                        ? 'Recebida'
-                                        : m.status}
-                              </Badge>
-                            </td>
-                            <td className="p-2.5 text-slate-500">
-                              {m.created ? formatBRDate(m.created) : '-'}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
+              {/* Coluna 3: Card de Informações e Fluxo de Triagem */}
+              <div className="space-y-4">
+                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-blue-700" />
+                      Fluxo: Triagem + Escalonamento
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs text-slate-600">
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span> 1.
+                        Identificação pelo Telefone
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        O sistema compara o número do remetente com a coleção <code>
+                          users
+                        </code> e
+                        categoriza como:
+                        <br />• <strong>Cliente Atual</strong>
+                        <br />• <strong>Lead Qualificado</strong>
+                        <br />• <strong>Lead Inativo</strong>
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-blue-500"></span> 2. Avaliação de
+                        Urgência
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        O agente nativo Ô Vila avalia a gravidade. Prazos fiscais, autos ou pedidos
+                        de parecer técnico são classificados como <strong>Prioridade Alta</strong>.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-amber-500"></span> 3. Escalonamento
+                        Seguro
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Em casos de alta prioridade, nenhuma resposta robótica automática é
+                        disparada. O caso fica com status <strong>"Encaminhada"</strong> e aciona o
+                        sino do gestor.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-purple-500"></span> 4. Conexão
+                        Futura Simples
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Quando o escritório registrar a conta oficial Meta ou gateway, basta
+                        preencher os tokens acima e salvar. O fluxo inteiro continuará funcionando
+                        sem qualquer alteração de código.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+
+            {/* Histórico de Mensagens do WhatsApp */}
+            <Card className="border-slate-200 shadow-xs bg-white">
+              <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
+                <div>
+                  <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-green-600" />
+                    Histórico de Mensagens & Triagem do WhatsApp
+                  </CardTitle>
+                  <CardDescription className="text-xs text-slate-500">
+                    Mensagens recebidas via webhook ou enviadas internamente, com classificação e
+                    status de escalonamento.
+                  </CardDescription>
                 </div>
-              )}
-            </CardContent>
-          </Card>
+                <Badge variant="outline" className="text-xs font-semibold">
+                  {waMessages.length} registro(s)
+                </Badge>
+              </CardHeader>
+              <CardContent className="pt-4">
+                {waMessages.length === 0 ? (
+                  <div className="text-center py-10 text-slate-400 text-xs">
+                    <Bot className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                    Nenhuma mensagem registrada na fila do WhatsApp ainda.
+                    <p className="text-slate-500 mt-1">
+                      As mensagens recebidas via webhook ou enviadas no sistema aparecerão aqui com
+                      status de triagem.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5">Direção</th>
+                          <th className="p-2.5">Contato / Cliente</th>
+                          <th className="p-2.5">Telefone</th>
+                          <th className="p-2.5">Conteúdo</th>
+                          <th className="p-2.5">Classificação</th>
+                          <th className="p-2.5">Prioridade</th>
+                          <th className="p-2.5">Status</th>
+                          <th className="p-2.5">Data/Hora</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {waMessages.map((m) => {
+                          const isInbound = m.direction === 'inbound'
+                          const isHigh = m.priority === 'alta'
+                          const isEscalated = m.status === 'encaminhada'
+
+                          return (
+                            <tr key={m.id} className="hover:bg-slate-50/70">
+                              <td className="p-2.5">
+                                {isInbound ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-blue-200 bg-blue-50 text-blue-700 text-[10px] gap-1"
+                                  >
+                                    <ArrowDownLeft className="w-3 h-3 text-blue-600" /> Entrada
+                                  </Badge>
+                                ) : (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-purple-200 bg-purple-50 text-purple-700 text-[10px] gap-1"
+                                  >
+                                    <ArrowUpRight className="w-3 h-3 text-purple-600" /> Saída
+                                  </Badge>
+                                )}
+                              </td>
+                              <td className="p-2.5 font-medium text-slate-900">
+                                {m.expand?.client_id?.name || m.contact_name || 'Desconhecido'}
+                                {m.expand?.client_id?.tax_id && (
+                                  <span className="block text-[10px] text-slate-400 font-mono">
+                                    {m.expand.client_id.tax_id}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-2.5 font-mono text-slate-600">{m.phone || '-'}</td>
+                              <td className="p-2.5 max-w-xs truncate" title={m.content}>
+                                {m.content}
+                              </td>
+                              <td className="p-2.5">
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    m.classification === 'cliente_atual'
+                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                      : m.classification === 'lead_qualificado'
+                                        ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                        : m.classification === 'lead_inativo'
+                                          ? 'border-slate-200 bg-slate-50 text-slate-700'
+                                          : 'border-slate-200 text-slate-500'
+                                  }
+                                >
+                                  {m.classification === 'cliente_atual'
+                                    ? 'Cliente Atual'
+                                    : m.classification === 'lead_qualificado'
+                                      ? 'Lead Qualificado'
+                                      : m.classification === 'lead_inativo'
+                                        ? 'Lead Inativo'
+                                        : 'Desconhecido'}
+                                </Badge>
+                              </td>
+                              <td className="p-2.5">
+                                <Badge
+                                  className={
+                                    isHigh
+                                      ? 'bg-rose-100 text-rose-800 border-rose-200'
+                                      : m.priority === 'media'
+                                        ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                                  }
+                                >
+                                  {isHigh && (
+                                    <Flame className="w-3 h-3 mr-0.5 inline text-rose-600" />
+                                  )}
+                                  {m.priority?.toUpperCase() || 'BAIXA'}
+                                </Badge>
+                              </td>
+                              <td className="p-2.5">
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    isEscalated
+                                      ? 'border-rose-300 bg-rose-50 text-rose-800 font-bold'
+                                      : m.status === 'triada' || m.status === 'respondida'
+                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                        : m.status === 'recebida'
+                                          ? 'border-blue-200 bg-blue-50 text-blue-800'
+                                          : 'border-slate-200 bg-slate-50 text-slate-600'
+                                  }
+                                >
+                                  {m.status === 'encaminhada'
+                                    ? '⚠️ Escalonada'
+                                    : m.status === 'triada'
+                                      ? '✓ Triada'
+                                      : m.status === 'respondida'
+                                        ? '✓ Respondida'
+                                        : m.status === 'recebida'
+                                          ? 'Recebida'
+                                          : m.status}
+                                </Badge>
+                              </td>
+                              <td className="p-2.5 text-slate-500">
+                                {m.created ? formatBRDate(m.created) : '-'}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </ErrorBoundary>
         </TabsContent>
 
         {/* TAB 1: 6 SERVIÇOS EXTERNOS */}
         <TabsContent value="services" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {TARGET_SERVICES.map((s) => {
-              const saved = integrations.find((i) => i.service === s.service)
-              const isConnected = saved?.status === 'conectado' && saved?.enabled
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba Serviços Fiscais"
+            fallbackMessage="Ocorreu um problema ao carregar a listagem de serviços fiscais conectados."
+            onReset={loadData}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {TARGET_SERVICES.map((s) => {
+                const saved = integrations.find((i) => i.service === s.service)
+                const isConnected = saved?.status === 'conectado' && saved?.enabled
 
-              return (
-                <Card
-                  key={s.service}
-                  className="border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between bg-white"
-                >
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <Badge
+                return (
+                  <Card
+                    key={s.service}
+                    className="border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between bg-white"
+                  >
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] uppercase font-bold text-blue-900 border-blue-200 bg-blue-50/50 mb-1.5"
+                          >
+                            {s.tag}
+                          </Badge>
+                          <CardTitle className="text-base font-bold text-slate-900">
+                            {s.name}
+                          </CardTitle>
+                        </div>
+                        <div>
+                          {isConnected ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Conectado
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                              <XCircle className="w-3 h-3 text-slate-400" /> Desconectado
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <CardDescription className="text-xs text-slate-600 leading-relaxed mt-2 min-h-[44px]">
+                        {s.description}
+                      </CardDescription>
+                    </CardHeader>
+
+                    <CardContent className="pt-0 space-y-3">
+                      <div className="text-[11px] bg-slate-50 p-2 rounded-md border border-slate-100 space-y-1 font-mono text-slate-600 break-all">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400 font-sans uppercase font-bold">
+                          <span>Endpoint Base</span>
+                          {saved?.enabled && (
+                            <span className="text-emerald-700 font-semibold lowercase">ativo</span>
+                          )}
+                        </div>
+                        <p className="truncate">{saved?.base_url || s.suggestedUrl}</p>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400">
+                          {saved?.last_sync
+                            ? `Sync: ${formatBRTime(saved.last_sync)}`
+                            : 'Sem sincronização recente'}
+                        </span>
+                        <Button
                           variant="outline"
-                          className="text-[10px] uppercase font-bold text-blue-900 border-blue-200 bg-blue-50/50 mb-1.5"
+                          size="sm"
+                          onClick={() => openConfigModal(s)}
+                          className="text-xs font-semibold h-8 border-slate-300 hover:bg-blue-50 hover:text-blue-900"
                         >
-                          {s.tag}
-                        </Badge>
-                        <CardTitle className="text-base font-bold text-slate-900">
-                          {s.name}
-                        </CardTitle>
+                          Configurar
+                        </Button>
                       </div>
-                      <div>
-                        {isConnected ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Conectado
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                            <XCircle className="w-3 h-3 text-slate-400" /> Desconectado
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <CardDescription className="text-xs text-slate-600 leading-relaxed mt-2 min-h-[44px]">
-                      {s.description}
-                    </CardDescription>
-                  </CardHeader>
-
-                  <CardContent className="pt-0 space-y-3">
-                    <div className="text-[11px] bg-slate-50 p-2 rounded-md border border-slate-100 space-y-1 font-mono text-slate-600 break-all">
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 font-sans uppercase font-bold">
-                        <span>Endpoint Base</span>
-                        {saved?.enabled && (
-                          <span className="text-emerald-700 font-semibold lowercase">ativo</span>
-                        )}
-                      </div>
-                      <p className="truncate">{saved?.base_url || s.suggestedUrl}</p>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-slate-400">
-                        {saved?.last_sync
-                          ? `Sync: ${new Date(saved.last_sync).toLocaleTimeString('pt-BR', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}`
-                          : 'Sem sincronização recente'}
-                      </span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openConfigModal(s)}
-                        className="text-xs font-semibold h-8 border-slate-300 hover:bg-blue-50 hover:text-blue-900"
-                      >
-                        Configurar
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              )
-            })}
-          </div>
+                    </CardContent>
+                  </Card>
+                )
+              })}
+            </div>
+          </ErrorBoundary>
         </TabsContent>
 
         {/* TAB 2: DOCUMENTOS FISCAIS */}
         <TabsContent value="fiscal" className="space-y-4">
-          <Card className="border-slate-200 shadow-xs bg-white">
-            <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
-              <div>
-                <CardTitle className="text-base font-bold text-slate-900">
-                  Documentos & Notas Fiscais
-                </CardTitle>
-                <CardDescription className="text-xs text-slate-500">
-                  Histórico de NF-e e NFS-e emitidas ou recebidas via integrações.
-                </CardDescription>
-              </div>
-              <Button
-                size="sm"
-                onClick={() => setOpenEmitDialog(true)}
-                className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                Nova Nota Fiscal
-              </Button>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {fiscalDocs.length === 0 ? (
-                <div className="text-center py-12 text-slate-400 text-xs">
-                  <FileCheck className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                  Nenhum documento fiscal registrado ainda.
-                  <div className="mt-3">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setOpenEmitDialog(true)}
-                      className="text-xs"
-                    >
-                      Cadastrar ou emitir primeira nota
-                    </Button>
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba Documentos Fiscais"
+            fallbackMessage="Ocorreu uma instabilidade ao listar as notas fiscais."
+            onReset={loadData}
+          >
+            <Card className="border-slate-200 shadow-xs bg-white">
+              <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
+                <div>
+                  <CardTitle className="text-base font-bold text-slate-900">
+                    Documentos & Notas Fiscais
+                  </CardTitle>
+                  <CardDescription className="text-xs text-slate-500">
+                    Histórico de NF-e e NFS-e emitidas ou recebidas via integrações.
+                  </CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => setOpenEmitDialog(true)}
+                  className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  Nova Nota Fiscal
+                </Button>
+              </CardHeader>
+              <CardContent className="pt-4">
+                {fiscalDocs.length === 0 ? (
+                  <div className="text-center py-12 text-slate-400 text-xs">
+                    <FileCheck className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+                    Nenhum documento fiscal registrado ainda.
+                    <div className="mt-3">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setOpenEmitDialog(true)}
+                        className="text-xs"
+                      >
+                        Cadastrar ou emitir primeira nota
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
-                      <tr>
-                        <th className="p-2.5">Tipo</th>
-                        <th className="p-2.5">Número</th>
-                        <th className="p-2.5">Cliente / Tomador</th>
-                        <th className="p-2.5">Data Emissão</th>
-                        <th className="p-2.5">Valor (R$)</th>
-                        <th className="p-2.5">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                      {fiscalDocs.map((doc) => (
-                        <tr key={doc.id} className="hover:bg-slate-50/70">
-                          <td className="p-2.5">
-                            <Badge
-                              variant="outline"
-                              className={
-                                doc.type === 'NF-e'
-                                  ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
-                                  : 'border-cyan-200 bg-cyan-50 text-cyan-800'
-                              }
-                            >
-                              {doc.type}
-                            </Badge>
-                          </td>
-                          <td className="p-2.5 font-mono font-semibold text-slate-900">
-                            {doc.number || '-'}
-                          </td>
-                          <td className="p-2.5 font-medium text-slate-900">
-                            {doc.expand?.client_id?.name || 'Cliente'}
-                            {doc.expand?.client_id?.tax_id && (
-                              <span className="block text-[11px] text-slate-400 font-mono">
-                                {doc.expand.client_id.tax_id}
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-2.5 text-slate-500">
-                            {doc.issue_date ? formatBRDate(doc.issue_date) : '-'}
-                          </td>
-                          <td className="p-2.5 font-bold text-slate-900">
-                            {new Intl.NumberFormat('pt-BR', {
-                              style: 'currency',
-                              currency: 'BRL',
-                            }).format(doc.value || 0)}
-                          </td>
-                          <td className="p-2.5">
-                            <Badge
-                              className={
-                                doc.status === 'autorizada'
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                  : doc.status === 'pendente_envio'
-                                    ? 'bg-amber-100 text-amber-800 border-amber-200'
-                                    : 'bg-slate-100 text-slate-700 border-slate-200'
-                              }
-                            >
-                              {doc.status === 'pendente_envio' ? 'Pendente de Envio' : doc.status}
-                            </Badge>
-                          </td>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5">Tipo</th>
+                          <th className="p-2.5">Número</th>
+                          <th className="p-2.5">Cliente / Tomador</th>
+                          <th className="p-2.5">Data Emissão</th>
+                          <th className="p-2.5">Valor (R$)</th>
+                          <th className="p-2.5">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {fiscalDocs.map((doc) => (
+                          <tr key={doc.id} className="hover:bg-slate-50/70">
+                            <td className="p-2.5">
+                              <Badge
+                                variant="outline"
+                                className={
+                                  doc.type === 'NF-e'
+                                    ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                                    : 'border-cyan-200 bg-cyan-50 text-cyan-800'
+                                }
+                              >
+                                {doc.type}
+                              </Badge>
+                            </td>
+                            <td className="p-2.5 font-mono font-semibold text-slate-900">
+                              {doc.number || '-'}
+                            </td>
+                            <td className="p-2.5 font-medium text-slate-900">
+                              {doc.expand?.client_id?.name || 'Cliente'}
+                              {doc.expand?.client_id?.tax_id && (
+                                <span className="block text-[11px] text-slate-400 font-mono">
+                                  {doc.expand.client_id.tax_id}
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-2.5 text-slate-500">
+                              {doc.issue_date ? formatBRDate(doc.issue_date) : '-'}
+                            </td>
+                            <td className="p-2.5 font-bold text-slate-900">
+                              {new Intl.NumberFormat('pt-BR', {
+                                style: 'currency',
+                                currency: 'BRL',
+                              }).format(doc.value || 0)}
+                            </td>
+                            <td className="p-2.5">
+                              <Badge
+                                className={
+                                  doc.status === 'autorizada'
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                    : doc.status === 'pendente_envio'
+                                      ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                                }
+                              >
+                                {doc.status === 'pendente_envio' ? 'Pendente de Envio' : doc.status}
+                              </Badge>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </ErrorBoundary>
         </TabsContent>
 
         {/* TAB 3: WEBHOOK DE ENTRADA */}
         <TabsContent value="webhook" className="space-y-4">
-          <Card className="border-slate-200 shadow-xs bg-white">
-            <CardHeader>
-              <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Plug className="w-5 h-5 text-blue-900" />
-                Endpoint de Webhook para Recepção Automática
-              </CardTitle>
-              <CardDescription className="text-xs text-slate-600 leading-relaxed">
-                Configure este endpoint nas plataformas externas (SIEG HUB, SEFAZ, e-Social ou
-                integradores de XML) para receber notas fiscais e dados trabalhistas automaticamente
-                no sistema da Vilamaior.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4 text-xs">
-              <div className="p-3 bg-slate-900 text-slate-100 rounded-lg font-mono text-[11px] space-y-1">
-                <span className="text-emerald-400 font-bold">POST</span>{' '}
-                <span>{window.location.origin}/backend/v1/integrations/webhook/fiscal</span>
-              </div>
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba Webhook Fiscal"
+            fallbackMessage="Ocorreu um erro ao carregar as informações do Webhook Fiscal."
+          >
+            <Card className="border-slate-200 shadow-xs bg-white">
+              <CardHeader>
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Plug className="w-5 h-5 text-blue-900" />
+                  Endpoint de Webhook para Recepção Automática
+                </CardTitle>
+                <CardDescription className="text-xs text-slate-600 leading-relaxed">
+                  Configure este endpoint nas plataformas externas (SIEG HUB, SEFAZ, e-Social ou
+                  integradores de XML) para receber notas fiscais e dados trabalhistas
+                  automaticamente no sistema da Vilamaior.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-xs">
+                <div className="p-3 bg-slate-900 text-slate-100 rounded-lg font-mono text-[11px] space-y-1">
+                  <span className="text-emerald-400 font-bold">POST</span>{' '}
+                  <span>{window.location.origin}/backend/v1/integrations/webhook/fiscal</span>
+                </div>
 
-              <div className="p-3.5 bg-blue-50/70 border border-blue-100 rounded-lg text-slate-700 space-y-2">
-                <p className="font-bold text-blue-950 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-blue-700" /> Como funciona a recepção
-                  automática:
-                </p>
-                <ul className="list-disc pl-4 space-y-1 text-slate-600">
-                  <li>
-                    O serviço externo envia o JSON com o CNPJ do cliente e dados da NF-e / NFS-e.
-                  </li>
-                  <li>
-                    O webhook valida a carga e localiza o cliente no sistema Vilamaior pelo CNPJ
-                    informado.
-                  </li>
-                  <li>
-                    Cria automaticamente o documento na pasta do cliente (coleção Documentos).
-                  </li>
-                  <li>
-                    Gera o registro financeiro na coleção Transações quando houver valor cobrado.
-                  </li>
-                  <li>
-                    Grava o registro de auditoria da importação com data e identificador do serviço.
-                  </li>
-                </ul>
-              </div>
-            </CardContent>
-          </Card>
+                <div className="p-3.5 bg-blue-50/70 border border-blue-100 rounded-lg text-slate-700 space-y-2">
+                  <p className="font-bold text-blue-950 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-blue-700" /> Como funciona a recepção
+                    automática:
+                  </p>
+                  <ul className="list-disc pl-4 space-y-1 text-slate-600">
+                    <li>
+                      O serviço externo envia o JSON com o CNPJ do cliente e dados da NF-e / NFS-e.
+                    </li>
+                    <li>
+                      O webhook valida a carga e localiza o cliente no sistema Vilamaior pelo CNPJ
+                      informado.
+                    </li>
+                    <li>
+                      Cria automaticamente o documento na pasta do cliente (coleção Documentos).
+                    </li>
+                    <li>
+                      Gera o registro financeiro na coleção Transações quando houver valor cobrado.
+                    </li>
+                    <li>
+                      Grava o registro de auditoria da importação com data e identificador do
+                      serviço.
+                    </li>
+                  </ul>
+                </div>
+              </CardContent>
+            </Card>
+          </ErrorBoundary>
         </TabsContent>
       </Tabs>
 
@@ -1927,6 +2508,74 @@ export function Integracoes() {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* MODAL CONFIRMAÇÃO DE SINCRONIZAÇÃO ASAAS */}
+      <Dialog open={asaasConfirmSyncOpen} onOpenChange={setAsaasConfirmSyncOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-emerald-600" />
+              Sincronizar Clientes com Asaas
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Esta ação enviará todos os clientes cadastrados para o Asaas.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 text-xs text-slate-600">
+            <p>
+              O sistema irá varrer a coleção de clientes (<code>users</code> com papel de cliente):
+            </p>
+            <ul className="list-disc pl-4 space-y-1 text-slate-700">
+              <li>
+                <strong>Verificação de duplicidade:</strong> clientes com CPF/CNPJ existente no
+                Asaas serão vinculados sem recriação.
+              </li>
+              <li>
+                <strong>Clientes sem identificador:</strong> serão criados automaticamente no Asaas.
+              </li>
+              <li>
+                <strong>Clientes sem CPF/CNPJ:</strong> serão ignorados com segurança e listados no
+                resumo.
+              </li>
+            </ul>
+
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 text-[11px]">
+              <strong>Endpoint configurado:</strong>{' '}
+              <span className="font-mono">
+                {asaasBaseUrl || asaasConfig?.base_url || 'https://api.asaas.com'}
+              </span>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={asaasSyncing}
+              onClick={() => setAsaasConfirmSyncOpen(false)}
+              className="text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={asaasSyncing}
+              onClick={handleSyncAsaasCustomers}
+              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs gap-1.5"
+            >
+              {asaasSyncing ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              )}
+              {asaasSyncing ? 'Sincronizando clientes...' : 'Confirmar e Sincronizar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* MODAL EMITIR NOTA FISCAL */}
       <Dialog open={openEmitDialog} onOpenChange={setOpenEmitDialog}>

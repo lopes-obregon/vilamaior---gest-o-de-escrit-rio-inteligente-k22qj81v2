@@ -150,4 +150,53 @@ export function shortMonthLabel(yearMonth: string): string {
   return `${MONTH_NAMES[m]}/${String(year).slice(2)}`
 }
 
+/**
+ * Formata data e hora de forma segura para pt-BR ("DD/MM/AAAA HH:mm:ss" ou "DD/MM/AAAA HH:mm").
+ * Nunca lança exceção com valores nulos, strings vazias ou datas inválidas.
+ */
+export function formatBRDateTime(
+  dateInput?: string | Date | null,
+  options?: { includeSeconds?: boolean; fallback?: string },
+): string {
+  const fallback = options?.fallback ?? '-'
+  if (!dateInput) return fallback
+  try {
+    const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+    if (isNaN(d.getTime())) return fallback
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const day = pad(d.getDate())
+    const month = pad(d.getMonth() + 1)
+    const year = d.getFullYear()
+    const hours = pad(d.getHours())
+    const minutes = pad(d.getMinutes())
+    const seconds = pad(d.getSeconds())
+    if (options?.includeSeconds) {
+      return `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`
+    }
+    return `${day}/${month}/${year} ${hours}:${minutes}`
+  } catch {
+    return fallback
+  }
+}
+
+/**
+ * Formata apenas a hora de forma segura para pt-BR ("HH:mm").
+ * Nunca lança exceção com valores nulos ou inválidos.
+ */
+export function formatBRTime(
+  dateInput?: string | Date | null,
+  options?: { fallback?: string },
+): string {
+  const fallback = options?.fallback ?? '-'
+  if (!dateInput) return fallback
+  try {
+    const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
+    if (isNaN(d.getTime())) return fallback
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  } catch {
+    return fallback
+  }
+}
+
 export { MONTH_NAMES }
