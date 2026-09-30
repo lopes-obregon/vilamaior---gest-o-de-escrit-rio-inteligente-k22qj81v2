@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-30T14:24:02.792Z",
+  "generatedAt": "2026-09-30T14:46:28.556Z",
   "collections": [
     {
       "name": "users",
@@ -1283,13 +1283,86 @@
           "required": false,
           "system": false,
           "collectionRef": "contracts"
+        },
+        {
+          "name": "asaas_payment_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_payment_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_payment_status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_billing_type",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_net_value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_late_fee_value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_identification_field",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_bank_slip_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_pix_payload",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_pix_qr_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_created_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_last_checked_at",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
         "CREATE INDEX idx_invoices_client ON invoices (client_id)",
         "CREATE INDEX idx_invoices_status ON invoices (status)",
         "CREATE INDEX idx_invoices_group ON invoices (group_id)",
-        "CREATE INDEX `idx_invoices_contract` ON `invoices` (contract_id)"
+        "CREATE INDEX `idx_invoices_contract` ON `invoices` (contract_id)",
+        "CREATE INDEX `idx_invoices_asaas_payment_id` ON `invoices` (asaas_payment_id)"
       ]
     },
     {

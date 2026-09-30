@@ -20,7 +20,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { useRealtime } from '@/hooks/use-realtime'
 import pb from '@/lib/pocketbase/client'
-import { formatBRDate } from '@/lib/date-utils'
+import { formatBRDate, formatBRDateTime } from '@/lib/date-utils'
 import { getContractFinalValue } from '@/lib/contract-value'
 
 interface DashboardData {
@@ -233,20 +233,29 @@ export default function Index() {
   useRealtime('invoices', loadDashboardData)
 
   const formatCurrency = (val: number) => {
+    const num = typeof val === 'number' && !isNaN(val) ? val : 0
     return new Intl.NumberFormat('pt-BR', {
       style: 'currency',
       currency: 'BRL',
-    }).format(val)
+    }).format(num)
   }
+
+  const safeUserName = (() => {
+    if (!user?.name) return 'Usuário'
+    try {
+      const parts = String(user.name).trim().split(/\s+/)
+      return parts[0] || 'Usuário'
+    } catch {
+      return 'Usuário'
+    }
+  })()
 
   return (
     <div className="space-y-8 animate-fade-in pb-12">
       {/* Welcome header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            Olá, {user?.name?.split(' ')[0] || 'Usuário'}!
-          </h1>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Olá, {safeUserName}!</h1>
           <p className="text-sm text-slate-500 mt-1">
             Painel Executivo — Vilamaior Organização Contábil & Assessoria
           </p>
@@ -295,14 +304,16 @@ export default function Index() {
                     className="flex items-center justify-between text-xs py-1 px-1.5 rounded bg-slate-50 border border-slate-100"
                   >
                     <span className="truncate max-w-[150px] font-medium text-slate-700">
-                      {inv.expand?.client_id?.name || inv.invoice_number || 'Fatura'}
+                      {inv?.expand?.client_id?.name ||
+                        inv?.invoice_number ||
+                        (inv?.id ? `#${inv.id.slice(0, 8)}` : 'Fatura')}
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-slate-500 text-[11px]">
-                        {inv.due_date ? formatBRDate(inv.due_date) : '-'}
+                        {inv?.due_date ? formatBRDate(inv.due_date) : '-'}
                       </span>
                       <span className="font-bold text-rose-700">
-                        {formatCurrency(Number(inv.amount || 0))}
+                        {formatCurrency(Number(inv?.amount || 0))}
                       </span>
                     </div>
                   </div>
@@ -583,18 +594,20 @@ export default function Index() {
                   className="flex items-center justify-between p-3 rounded-lg border border-amber-100 bg-amber-50/40 hover:bg-amber-50 transition-colors"
                 >
                   <div className="min-w-0 pr-3">
-                    <p className="text-sm font-semibold text-slate-800 truncate">{doc.name}</p>
+                    <p className="text-sm font-semibold text-slate-800 truncate">
+                      {doc?.name || 'Documento'}
+                    </p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {doc.expand?.client_id?.name
+                      {doc?.expand?.client_id?.name
                         ? `Cliente: ${doc.expand.client_id.name}`
-                        : doc.type || 'Documento Geral'}
+                        : doc?.type || 'Documento Geral'}
                     </p>
                   </div>
                   <Badge
                     variant="outline"
                     className="border-amber-300 text-amber-800 bg-amber-100/60 text-xs shrink-0 font-medium"
                   >
-                    {formatBRDate(doc.expiry_date)}
+                    {doc?.expiry_date ? formatBRDate(doc.expiry_date) : '-'}
                   </Badge>
                 </div>
               ))
@@ -646,10 +659,10 @@ export default function Index() {
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-slate-800 truncate">
-                          {tx.description}
+                          {tx?.description || 'Sem descrição'}
                         </p>
                         <p className="text-xs text-slate-400">
-                          {formatBRDate(tx.date)} &bull; {tx.category || 'Geral'}
+                          {tx?.date ? formatBRDate(tx.date) : '-'} &bull; {tx?.category || 'Geral'}
                         </p>
                       </div>
                     </div>
@@ -691,11 +704,13 @@ export default function Index() {
                     )}
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-slate-800">{act.title}</p>
-                    <p className="text-xs text-slate-400">
-                      {new Date(act.created).toLocaleString('pt-BR')}
+                    <p className="text-sm font-medium text-slate-800">
+                      {act?.title || 'Atividade'}
                     </p>
-                  </div>
+                    <p className="text-xs text-slate-400">
+                      {act?.created ? formatBRDateTime(act.created) : '-'}
+                    </p>
+                  </div>{' '}
                 </div>
               </div>
             ))

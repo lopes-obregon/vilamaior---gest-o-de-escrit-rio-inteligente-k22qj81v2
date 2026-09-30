@@ -335,7 +335,7 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
 
       const invNumber = inv.getString('invoice_number') || inv.id
       const amount = inv.getInt('amount')
-      const formattedAmount = `R$ ${(amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+      const formattedAmount = `R$ ${Number(amount || 0).toFixed(2)}`
       const taskTitle = `Cobrança Pendente: ${clientName} (${formattedAmount})`
       const taskDueDate = calcDueDate(inv.getString('due_date'))
 

@@ -133,7 +133,7 @@ cronAdd('daily_morning_notifications', '0 7 * * *', () => {
 
       const invNumber = inv.getString('invoice_number') || invId
       const amount = Number(inv.get('amount')) || 0
-      const fmtAmount = `R$ ${amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+      const fmtAmount = `R$ ${amount.toFixed(2)}`
       const dueDate = inv.getString('due_date')
 
       const title = `Fatura Vencida: ${invNumber}`

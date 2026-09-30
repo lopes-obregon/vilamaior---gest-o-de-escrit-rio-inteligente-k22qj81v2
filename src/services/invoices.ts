@@ -23,6 +23,19 @@ export interface Invoice {
   created_by?: string
   created: string
   updated: string
+  // Campos da integração Asaas
+  asaas_payment_id?: string
+  asaas_payment_url?: string
+  asaas_payment_status?: string
+  asaas_billing_type?: string
+  asaas_net_value?: number
+  asaas_late_fee_value?: number
+  asaas_identification_field?: string
+  asaas_bank_slip_url?: string
+  asaas_pix_payload?: string
+  asaas_pix_qr_code?: string
+  asaas_created_at?: string
+  asaas_last_checked_at?: string
   expand?: {
     client_id?: { id: string; name: string; email: string; tax_id?: string }
     group_id?: { id: string; name: string }

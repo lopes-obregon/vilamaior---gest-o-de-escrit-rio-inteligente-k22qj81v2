@@ -96,4 +96,78 @@ export const asaasService = {
       throw new Error(msg)
     }
   },
+
+  createPayment: async (data: {
+    invoice_id: string
+    billing_type?: 'BOLETO' | 'PIX' | 'CREDIT_CARD' | 'UNDEFINED'
+    fine_value?: number | null
+    fine_type?: 'PERCENTAGE' | 'FIXED'
+    interest_value?: number | null
+    description?: string
+  }): Promise<{
+    success: boolean
+    message: string
+    payment: {
+      id: string
+      invoice_id: string
+      invoice_url: string
+      bank_slip_url?: string
+      status: string
+      billing_type: string
+      value: number
+      net_value?: number
+      due_date: string
+      identification_field?: string
+      pix_payload?: string
+      pix_qr_code?: string
+      late_fee_value?: number
+      created_at: string
+    }
+  }> => {
+    try {
+      return await pb.send('/backend/v1/asaas/create-payment', {
+        method: 'POST',
+        body: JSON.stringify(data),
+        headers: { 'Content-Type': 'application/json' },
+      })
+    } catch (err: any) {
+      const responseData = err?.data || err?.response?.data || {}
+      const msg = responseData?.message || err?.message || 'Falha ao gerar cobrança no Asaas.'
+      throw new Error(msg)
+    }
+  },
+
+  checkPaymentStatus: async (data: {
+    invoice_id?: string
+    payment_id?: string
+  }): Promise<{
+    success: boolean
+    message: string
+    payment: {
+      id: string
+      status: string
+      value: number
+      net_value?: number
+      billing_type?: string
+      payment_date?: string
+      due_date?: string
+      invoice_url?: string
+      bank_slip_url?: string
+      auto_paid_locally?: boolean
+      invoice_updated?: boolean
+    }
+  }> => {
+    try {
+      return await pb.send('/backend/v1/asaas/payment-status', {
+        method: 'POST',
+        body: JSON.stringify(data),
+        headers: { 'Content-Type': 'application/json' },
+      })
+    } catch (err: any) {
+      const responseData = err?.data || err?.response?.data || {}
+      const msg =
+        responseData?.message || err?.message || 'Falha ao consultar status da cobrança no Asaas.'
+      throw new Error(msg)
+    }
+  },
 }

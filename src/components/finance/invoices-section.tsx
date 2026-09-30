@@ -36,9 +36,22 @@ import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
 import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
 import { GenerateBillingDialog } from '@/components/finance/generate-billing-dialog'
 import { CreateInvoiceDialog } from '@/components/finance/create-invoice-dialog'
+import { AsaasPaymentDialog } from '@/components/finance/asaas-payment-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { toast } from 'sonner'
-import { Zap, Pencil, Ban, CheckCircle2, Eye, Loader2, Search, FileText, Plus } from 'lucide-react'
+import {
+  Zap,
+  Pencil,
+  Ban,
+  CheckCircle2,
+  Eye,
+  Loader2,
+  Search,
+  FileText,
+  Plus,
+  DollarSign,
+  ExternalLink,
+} from 'lucide-react'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
@@ -82,6 +95,8 @@ export function InvoicesSection({ onReload }: Props) {
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
   const [payConfirmInv, setPayConfirmInv] = useState<Invoice | null>(null)
   const [applyLateFeeOnPay, setApplyLateFeeOnPay] = useState<boolean>(true)
+  const [asaasModalInv, setAsaasModalInv] = useState<Invoice | null>(null)
+  const [asaasModalOpen, setAsaasModalOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
@@ -170,6 +185,11 @@ export function InvoicesSection({ onReload }: Props) {
   const handleEdit = (inv: Invoice) => {
     setEditInv(inv)
     setEditOpen(true)
+  }
+
+  const handleOpenAsaas = (inv: Invoice) => {
+    setAsaasModalInv(inv)
+    setAsaasModalOpen(true)
   }
 
   const fmt = (v: number) =>
@@ -523,6 +543,24 @@ export function InvoicesSection({ onReload }: Props) {
                         <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" /> Ver Fatura
                       </Button>
                       <Button
+                        size="sm"
+                        variant="outline"
+                        className={`h-7 text-xs px-2 transition-colors ${
+                          inv.asaas_payment_id
+                            ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
+                            : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                        }`}
+                        title={
+                          inv.asaas_payment_id
+                            ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
+                            : 'Gerar Cobrança no Asaas (Boleto/Pix)'
+                        }
+                        onClick={() => handleOpenAsaas(inv)}
+                      >
+                        <DollarSign className="w-3.5 h-3.5 mr-1 text-teal-600" />
+                        {inv.asaas_payment_id ? 'Asaas' : 'Cobrar Asaas'}
+                      </Button>
+                      <Button
                         size="icon"
                         variant="ghost"
                         className="h-7 w-7"
@@ -623,6 +661,24 @@ export function InvoicesSection({ onReload }: Props) {
                     {statusConfig[detailInv.status]?.label}
                   </Badge>
                 </div>
+                {detailInv.asaas_payment_id && (
+                  <div className="flex justify-between items-center text-sm bg-teal-50/60 p-2 rounded border border-teal-200">
+                    <div>
+                      <span className="text-teal-900 font-semibold block text-xs">
+                        Integração Asaas:
+                      </span>
+                      <span className="font-mono text-xs text-teal-700">
+                        {detailInv.asaas_payment_id}
+                      </span>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="text-[11px] bg-teal-100 text-teal-800 border-teal-300"
+                    >
+                      {detailInv.asaas_payment_status || 'PENDING'}
+                    </Badge>
+                  </div>
+                )}
                 {detailInv.paid_date && (
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-500">Data do Pagamento:</span>
@@ -657,6 +713,23 @@ export function InvoicesSection({ onReload }: Props) {
                 <span className="font-bold text-base text-slate-800">Valor Total</span>
                 <span className="font-bold text-xl text-teal-700">{fmt(detailInv.amount)}</span>
               </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <Button
+                  size="sm"
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs"
+                  onClick={() => {
+                    const current = detailInv
+                    setDetailInv(null)
+                    handleOpenAsaas(current)
+                  }}
+                >
+                  <DollarSign className="w-3.5 h-3.5 mr-1" />
+                  {detailInv.asaas_payment_id
+                    ? 'Gerenciar Cobrança Asaas'
+                    : 'Gerar Cobrança no Asaas'}
+                </Button>
+              </div>
             </div>
           )}
         </DialogContent>
@@ -684,6 +757,16 @@ export function InvoicesSection({ onReload }: Props) {
         open={createInvoiceOpen}
         onOpenChange={setCreateInvoiceOpen}
         onCreated={() => {
+          load()
+          onReload()
+        }}
+      />
+
+      <AsaasPaymentDialog
+        open={asaasModalOpen}
+        onOpenChange={setAsaasModalOpen}
+        invoice={asaasModalInv}
+        onSuccess={() => {
           load()
           onReload()
         }}
