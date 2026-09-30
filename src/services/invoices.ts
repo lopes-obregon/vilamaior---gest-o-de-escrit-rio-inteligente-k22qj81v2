@@ -36,8 +36,22 @@ export interface Invoice {
   asaas_pix_qr_code?: string
   asaas_created_at?: string
   asaas_last_checked_at?: string
+  asaas_send_history?:
+    | Array<{
+        id: string
+        channel: 'whatsapp' | 'email' | string
+        destination: string
+        status: 'sent' | 'queued' | 'failed' | string
+        sent_at: string
+        sent_by_id?: string
+        sent_by_name?: string
+        error?: string | null
+      }>
+    | string
+  asaas_last_sent_channel?: 'whatsapp' | 'email' | string
+  asaas_last_sent_at?: string
   expand?: {
-    client_id?: { id: string; name: string; email: string; tax_id?: string }
+    client_id?: { id: string; name: string; email: string; phone?: string; tax_id?: string }
     group_id?: { id: string; name: string }
     contract_id?: {
       id: string

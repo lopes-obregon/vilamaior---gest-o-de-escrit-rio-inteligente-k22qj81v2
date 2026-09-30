@@ -41,14 +41,16 @@ export function ClientGroupsSection() {
   const load = async () => {
     try {
       const [g, m, u] = await Promise.all([
-        getClientGroups(),
-        getGroupMembersForAll(),
-        api.getUsers(),
+        getClientGroups().catch(() => []),
+        getGroupMembersForAll().catch(() => []),
+        api.getUsers().catch(() => []),
       ])
-      setGroups(g)
-      setMembers(m)
-      setClients(u.filter((usr: any) => usr.role === 'client'))
-    } catch {
+      setGroups(Array.isArray(g) ? g : [])
+      setMembers(Array.isArray(m) ? m : [])
+      const safeUsers = Array.isArray(u) ? u : []
+      setClients(safeUsers.filter((usr: any) => usr?.role === 'client'))
+    } catch (err) {
+      console.error('Erro ao carregar grupos:', err)
       toast.error('Erro ao carregar grupos')
     }
   }
@@ -125,12 +127,13 @@ export function ClientGroupsSection() {
           <Plus size={18} className="mr-1" /> Novo Grupo
         </Button>
       </div>
-      {groups.length === 0 ? (
+      {!Array.isArray(groups) || groups.length === 0 ? (
         <p className="text-slate-500 text-sm">Nenhum grupo criado ainda.</p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {groups.map((g) => {
-            const gm = members.filter((m) => m.group_id === g.id)
+            if (!g) return null
+            const gm = Array.isArray(members) ? members.filter((m) => m && m.group_id === g.id) : []
             return (
               <Card key={g.id}>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -147,31 +150,34 @@ export function ClientGroupsSection() {
                 <CardContent className="space-y-2">
                   {g.description && <p className="text-sm text-slate-500">{g.description}</p>}
                   <div className="flex flex-wrap gap-1">
-                    {gm.map((m) => (
-                      <span
-                        key={m.id}
-                        className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs ${m.is_responsavel_financeiro ? 'bg-amber-100 text-amber-800 font-semibold' : 'bg-slate-100'}`}
-                      >
-                        {m.expand?.client_id?.name || 'Cliente'}
-                        {m.is_responsavel_financeiro ? (
-                          <Crown size={12} className="text-amber-600" />
-                        ) : (
-                          <button
-                            onClick={() => handleSetResponsible(m.id)}
-                            className="text-slate-400 hover:text-amber-500"
-                            title="Definir como Responsável Financeiro"
-                          >
-                            <Crown size={12} />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => handleRemove(m.id)}
-                          className="text-red-500 hover:text-red-700"
+                    {gm.map((m) => {
+                      if (!m) return null
+                      return (
+                        <span
+                          key={m.id}
+                          className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs ${m.is_responsavel_financeiro ? 'bg-amber-100 text-amber-800 font-semibold' : 'bg-slate-100'}`}
                         >
-                          <UserMinus size={12} />
-                        </button>
-                      </span>
-                    ))}
+                          {m.expand?.client_id?.name || 'Cliente'}
+                          {m.is_responsavel_financeiro ? (
+                            <Crown size={12} className="text-amber-600" />
+                          ) : (
+                            <button
+                              onClick={() => handleSetResponsible(m.id)}
+                              className="text-slate-400 hover:text-amber-500"
+                              title="Definir como Responsável Financeiro"
+                            >
+                              <Crown size={12} />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleRemove(m.id)}
+                            className="text-red-500 hover:text-red-700"
+                          >
+                            <UserMinus size={12} />
+                          </button>
+                        </span>
+                      )
+                    })}
                     {gm.length === 0 && <span className="text-xs text-slate-400">Sem membros</span>}
                   </div>
                   <div className="flex gap-2 pt-2">

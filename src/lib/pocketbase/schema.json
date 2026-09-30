@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-30T14:46:28.556Z",
+  "generatedAt": "2026-09-30T15:21:15.878Z",
   "collections": [
     {
       "name": "users",
@@ -1352,6 +1352,24 @@
         },
         {
           "name": "asaas_last_checked_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_send_history",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_last_sent_channel",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_last_sent_at",
           "type": "text",
           "required": false,
           "system": false

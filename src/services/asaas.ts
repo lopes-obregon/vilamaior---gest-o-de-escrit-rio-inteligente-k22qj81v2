@@ -38,6 +38,48 @@ export interface AsaasTestResult {
   total_customers_in_asaas?: number | null
 }
 
+export interface SendBillingPayload {
+  invoice_id: string
+  channel: 'whatsapp' | 'email'
+  recipient_phone?: string
+  recipient_email?: string
+  custom_message?: string
+}
+
+export interface SendBillingResponse {
+  success: boolean
+  status: 'sent' | 'queued' | 'failed'
+  channel: string
+  destination: string
+  error?: string | null
+  message: string
+}
+
+export interface BulkSendResultItem {
+  invoice_id: string
+  invoice_number?: string
+  client_name?: string
+  channel?: string
+  destination?: string
+  status: 'sent' | 'skipped' | 'failed'
+  reason?: string
+}
+
+export interface SendBulkPayload {
+  invoice_ids: string[]
+  channel: 'auto' | 'whatsapp' | 'email'
+}
+
+export interface SendBulkResponse {
+  success: boolean
+  total_requested: number
+  total_sent: number
+  total_skipped: number
+  total_failed: number
+  results: BulkSendResultItem[]
+  message: string
+}
+
 export const asaasService = {
   getConfig: async (): Promise<AsaasConfig> => {
     return pb.send('/backend/v1/asaas/config', {
@@ -167,6 +209,34 @@ export const asaasService = {
       const responseData = err?.data || err?.response?.data || {}
       const msg =
         responseData?.message || err?.message || 'Falha ao consultar status da cobrança no Asaas.'
+      throw new Error(msg)
+    }
+  },
+
+  sendBilling: async (data: SendBillingPayload): Promise<SendBillingResponse> => {
+    try {
+      return await pb.send('/backend/v1/asaas/send-billing', {
+        method: 'POST',
+        body: JSON.stringify(data),
+        headers: { 'Content-Type': 'application/json' },
+      })
+    } catch (err: any) {
+      const responseData = err?.data || err?.response?.data || {}
+      const msg = responseData?.message || err?.message || 'Falha ao enviar cobrança.'
+      throw new Error(msg)
+    }
+  },
+
+  sendBulk: async (data: SendBulkPayload): Promise<SendBulkResponse> => {
+    try {
+      return await pb.send('/backend/v1/asaas/send-bulk', {
+        method: 'POST',
+        body: JSON.stringify(data),
+        headers: { 'Content-Type': 'application/json' },
+      })
+    } catch (err: any) {
+      const responseData = err?.data || err?.response?.data || {}
+      const msg = responseData?.message || err?.message || 'Falha ao enviar cobranças em lote.'
       throw new Error(msg)
     }
   },

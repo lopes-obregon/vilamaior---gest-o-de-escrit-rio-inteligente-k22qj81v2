@@ -43,12 +43,13 @@ export function TeamsSection({ users }: { users?: any[] }) {
   const load = async () => {
     try {
       const [t, m] = await Promise.all([
-        withRetry(() => getTeams()),
-        withRetry(() => getTeamMembersForAll()),
+        withRetry(() => getTeams()).catch(() => []),
+        withRetry(() => getTeamMembersForAll()).catch(() => []),
       ])
-      setTeams(t)
-      setMembers(m)
-    } catch {
+      setTeams(Array.isArray(t) ? t : [])
+      setMembers(Array.isArray(m) ? m : [])
+    } catch (err) {
+      console.error('Erro ao carregar equipes:', err)
       toast.error('Erro ao carregar equipes')
     }
   }
@@ -115,12 +116,13 @@ export function TeamsSection({ users }: { users?: any[] }) {
           <Plus size={18} className="mr-1" /> Nova Equipe
         </Button>
       </div>
-      {teams.length === 0 ? (
+      {!Array.isArray(teams) || teams.length === 0 ? (
         <p className="text-slate-500 text-sm">Nenhuma equipe criada ainda.</p>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {teams.map((t) => {
-            const tm = members.filter((m) => m.team_id === t.id)
+            if (!t) return null
+            const tm = Array.isArray(members) ? members.filter((m) => m && m.team_id === t.id) : []
             return (
               <Card key={t.id}>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -137,20 +139,23 @@ export function TeamsSection({ users }: { users?: any[] }) {
                 <CardContent className="space-y-2">
                   {t.description && <p className="text-sm text-slate-500">{t.description}</p>}
                   <div className="flex flex-wrap gap-1">
-                    {tm.map((m) => (
-                      <span
-                        key={m.id}
-                        className="inline-flex items-center gap-1 bg-slate-100 rounded px-2 py-1 text-xs"
-                      >
-                        {m.expand?.user_id?.name || 'Membro'}
-                        <button
-                          onClick={() => handleRemove(m.id)}
-                          className="text-red-500 hover:text-red-700"
+                    {tm.map((m) => {
+                      if (!m) return null
+                      return (
+                        <span
+                          key={m.id}
+                          className="inline-flex items-center gap-1 bg-slate-100 rounded px-2 py-1 text-xs"
                         >
-                          <UserMinus size={12} />
-                        </button>
-                      </span>
-                    ))}
+                          {m.expand?.user_id?.name || 'Membro'}
+                          <button
+                            onClick={() => handleRemove(m.id)}
+                            className="text-red-500 hover:text-red-700"
+                          >
+                            <UserMinus size={12} />
+                          </button>
+                        </span>
+                      )
+                    })}
                     {tm.length === 0 && <span className="text-xs text-slate-400">Sem membros</span>}
                   </div>
                   <div className="flex gap-2 pt-2">

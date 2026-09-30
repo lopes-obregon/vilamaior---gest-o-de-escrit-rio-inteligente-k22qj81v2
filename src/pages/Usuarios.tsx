@@ -64,6 +64,7 @@ import { ExportDropdown } from '@/components/export-dropdown'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 import { formatBRDate, formatBRDateTime } from '@/lib/date-utils'
+import { ErrorBoundary } from '@/components/error-boundary'
 
 const roleLabel: Record<string, string> = {
   admin: 'Gestor (Admin)',
@@ -126,22 +127,33 @@ export default function Usuarios() {
   const load = useCallback(() => {
     setLoading(true)
     setError(null)
-    Promise.all([
+    Promise.allSettled([
       getUsers({ expand: 'grupo_id', forceRefresh: true }),
-      getClientGroups().catch(() => []),
-      getGroupMembersForAll().catch(() => []),
-      getTeams().catch(() => []),
-      getTeamMembersForAll().catch(() => []),
+      getClientGroups(),
+      getGroupMembersForAll(),
+      getTeams(),
+      getTeamMembersForAll(),
     ])
-      .then(([records, g, gm, t, tm]) => {
-        setUsers(records)
-        setClientGroups(g)
-        setGroupMembers(gm)
-        setTeams(t)
-        setTeamMembers(tm)
+      .then(([uRes, gRes, gmRes, tRes, tmRes]) => {
+        if (uRes.status === 'fulfilled') {
+          setUsers(Array.isArray(uRes.value) ? uRes.value : [])
+        } else {
+          console.error('Erro ao carregar usuários:', uRes.reason)
+          setError(getErrorMessage(uRes.reason) || 'Não foi possível carregar os usuários.')
+        }
+
+        setClientGroups(gRes.status === 'fulfilled' && Array.isArray(gRes.value) ? gRes.value : [])
+        setGroupMembers(
+          gmRes.status === 'fulfilled' && Array.isArray(gmRes.value) ? gmRes.value : [],
+        )
+        setTeams(tRes.status === 'fulfilled' && Array.isArray(tRes.value) ? tRes.value : [])
+        setTeamMembers(
+          tmRes.status === 'fulfilled' && Array.isArray(tmRes.value) ? tmRes.value : [],
+        )
         setLoading(false)
       })
       .catch((err) => {
+        console.error('Falha geral no carregamento:', err)
         setError(getErrorMessage(err) || 'Não foi possível carregar os usuários.')
         setLoading(false)
         toast.error('Erro ao carregar usuários')
@@ -174,38 +186,54 @@ export default function Usuarios() {
   }, [loadContracts])
   useRealtime('contracts', loadContracts)
 
+  const safeContracts = useMemo(
+    () => (Array.isArray(contracts) ? contracts.filter(Boolean) : []),
+    [contracts],
+  )
+  const safeUsers = useMemo(() => (Array.isArray(users) ? users.filter(Boolean) : []), [users])
+  const safeClientGroups = useMemo(
+    () => (Array.isArray(clientGroups) ? clientGroups.filter(Boolean) : []),
+    [clientGroups],
+  )
+  const safeGroupMembers = useMemo(
+    () => (Array.isArray(groupMembers) ? groupMembers.filter(Boolean) : []),
+    [groupMembers],
+  )
+  const safeTeams = useMemo(() => (Array.isArray(teams) ? teams.filter(Boolean) : []), [teams])
+
   const contractsByClientId = useMemo(() => {
     const map = new Map<string, any[]>()
-    for (const c of contracts) {
-      if (!c.client_id) continue
+    for (const c of safeContracts) {
+      if (!c?.client_id) continue
       const arr = map.get(c.client_id) || []
       arr.push(c)
       map.set(c.client_id, arr)
     }
     return map
-  }, [contracts])
+  }, [safeContracts])
 
   const clientIdsWithContracts = useMemo(
-    () => new Set(contracts.filter((c) => c.client_id).map((c) => c.client_id)),
-    [contracts],
+    () => new Set(safeContracts.filter((c) => c?.client_id).map((c) => c.client_id)),
+    [safeContracts],
   )
 
-  const team = useMemo(() => users.filter((u) => u.role !== 'client'), [users])
-  const clients = useMemo(() => users.filter((u) => u.role === 'client'), [users])
+  const team = useMemo(() => safeUsers.filter((u) => u && u.role !== 'client'), [safeUsers])
+  const clients = useMemo(() => safeUsers.filter((u) => u && u.role === 'client'), [safeUsers])
 
   // Contagens para os cards de resumo
   const activeClientsCount = useMemo(
-    () => clients.filter((c) => (c.contract_status || 'ativo') === 'ativo').length,
+    () => clients.filter((c) => ((c?.contract_status ?? 'ativo') || 'ativo') === 'ativo').length,
     [clients],
   )
   const totalClientsCount = clients.length
   const totalTeamCount = team.length
-  const totalGroupsCount = clientGroups.length
+  const totalGroupsCount = safeClientGroups.length
 
   // Mapa de membros de grupos por group_id
   const groupMembersMap = useMemo(() => {
     const map = new Map<string, string[]>()
-    for (const gm of groupMembers) {
+    for (const gm of safeGroupMembers) {
+      if (!gm?.group_id) continue
       const gId = gm.group_id
       const name = gm.expand?.client_id?.name || ''
       const arr = map.get(gId) || []
@@ -213,7 +241,7 @@ export default function Usuarios() {
       map.set(gId, arr)
     }
     return map
-  }, [groupMembers])
+  }, [safeGroupMembers])
 
   // Busca global única no topo, filtrando clientes, equipe e grupos
   const term = search.trim().toLowerCase()
@@ -221,20 +249,22 @@ export default function Usuarios() {
   const filteredClients = useMemo(() => {
     if (!term) return clients
     return clients.filter((u) => {
-      const name = (u.name || '').toLowerCase()
-      const doc = (u.tax_id || '').replace(/\D/g, '')
-      const docRaw = (u.tax_id || '').toLowerCase()
-      const email = (u.email || '').toLowerCase()
-      const phone = (u.phone || '').toLowerCase()
-      const respName = (u.representative_name || '').toLowerCase()
-      const respCpf = (u.representative_cpf || '').toLowerCase()
-      const groupName = (u.expand?.grupo_id?.name || '').toLowerCase()
+      if (!u) return false
+      const name = String(u.name || '').toLowerCase()
+      const taxIdStr = String(u.tax_id || '')
+      const doc = taxIdStr.replace(/\D/g, '')
+      const docRaw = taxIdStr.toLowerCase()
+      const email = String(u.email || '').toLowerCase()
+      const phone = String(u.phone || '').toLowerCase()
+      const respName = String(u.representative_name || '').toLowerCase()
+      const respCpf = String(u.representative_cpf || '').toLowerCase()
+      const groupName = String(u.expand?.grupo_id?.name || '').toLowerCase()
       const cleanTerm = term.replace(/\D/g, '')
 
       return (
         name.includes(term) ||
         docRaw.includes(term) ||
-        (cleanTerm && doc.includes(cleanTerm)) ||
+        (Boolean(cleanTerm) && doc.includes(cleanTerm)) ||
         (!isPlaceholderEmail(u.email) && email.includes(term)) ||
         phone.includes(term) ||
         respName.includes(term) ||
@@ -247,10 +277,11 @@ export default function Usuarios() {
   const filteredTeam = useMemo(() => {
     if (!term) return team
     return team.filter((u) => {
-      const name = (u.name || '').toLowerCase()
-      const email = (u.email || '').toLowerCase()
-      const role = (roleLabel[u.role] || u.role || '').toLowerCase()
-      const phone = (u.phone || '').toLowerCase()
+      if (!u) return false
+      const name = String(u.name || '').toLowerCase()
+      const email = String(u.email || '').toLowerCase()
+      const role = String(roleLabel[u.role] || u.role || '').toLowerCase()
+      const phone = String(u.phone || '').toLowerCase()
       return (
         name.includes(term) || email.includes(term) || role.includes(term) || phone.includes(term)
       )
@@ -485,287 +516,315 @@ export default function Usuarios() {
 
           {/* TAB 1: CLIENTES — Tabela Enxuta + Sheet de Detalhes + DropdownMenu */}
           <TabsContent value="clients" className="space-y-3">
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-              <Table>
-                <TableHeader className="bg-slate-50 border-b border-slate-200">
-                  <TableRow>
-                    <TableHead className="text-xs font-bold text-slate-700">
-                      Nome / Razão Social
-                    </TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700">Documento</TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700">Status</TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700">
-                      Contrato Vigente
-                    </TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700 text-right pr-4">
-                      Ações
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredClients.length === 0 ? (
+            <ErrorBoundary
+              inline
+              fallbackTitle="Instabilidade na aba de Clientes"
+              fallbackMessage="Ocorreu uma falha ao exibir a lista de clientes. Seus dados estão preservados. Clique em tentar novamente."
+              onReset={load}
+            >
+              <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+                <Table>
+                  <TableHeader className="bg-slate-50 border-b border-slate-200">
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center py-12 text-slate-400 text-xs">
-                        Nenhum cliente encontrado com os critérios de busca.
-                      </TableCell>
+                      <TableHead className="text-xs font-bold text-slate-700">
+                        Nome / Razão Social
+                      </TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Documento</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Status</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">
+                        Contrato Vigente
+                      </TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700 text-right pr-4">
+                        Ações
+                      </TableHead>
                     </TableRow>
-                  ) : (
-                    filteredClients.map((u) => {
-                      const activeContract = getActiveContract(u.id)
-                      const isClientActive = (u.contract_status || 'ativo') === 'ativo'
-                      const hasContract = clientIdsWithContracts.has(u.id)
+                  </TableHeader>
+                  <TableBody>
+                    {filteredClients.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-12 text-slate-400 text-xs">
+                          Nenhum cliente encontrado com os critérios de busca.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredClients.map((u) => {
+                        if (!u) return null
+                        const activeContract = getActiveContract(u.id)
+                        const isClientActive =
+                          ((u?.contract_status ?? 'ativo') || 'ativo') === 'ativo'
+                        const hasContract = clientIdsWithContracts.has(u.id)
 
-                      return (
-                        <TableRow
-                          key={u.id}
-                          onClick={() => handleRowClick(u)}
-                          className="hover:bg-blue-50/40 cursor-pointer transition-colors"
-                        >
-                          <TableCell className="font-medium text-slate-900 py-3">
-                            <div className="flex flex-col">
-                              <span className="font-semibold text-xs sm:text-sm text-slate-900">
-                                {u.name || '-'}
-                              </span>
-                              {u.expand?.grupo_id?.name && (
-                                <span className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
-                                  <Building2 className="w-3 h-3 text-slate-400" />
-                                  {u.expand.grupo_id.name}
-                                </span>
-                              )}
-                            </div>
-                          </TableCell>
-
-                          <TableCell className="text-slate-600 text-xs font-mono">
-                            {u.tax_id || '—'}
-                          </TableCell>
-
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className={`text-[11px] font-semibold ${
-                                isClientActive
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-slate-100 text-slate-600 border-slate-200'
-                              }`}
-                            >
-                              {isClientActive ? 'Ativo' : 'Inativo'}
-                            </Badge>
-                          </TableCell>
-
-                          <TableCell className="text-xs">
-                            {activeContract ? (
-                              <div className="flex flex-col">
-                                <span className="font-semibold text-slate-900">
-                                  {new Intl.NumberFormat('pt-BR', {
-                                    style: 'currency',
-                                    currency: 'BRL',
-                                  }).format(
-                                    activeContract.value || activeContract.monthly_fee || 0,
-                                  )}
-                                </span>
-                                <span className="text-[10px] text-slate-400 capitalize">
-                                  {activeContract.billing_period || 'mensal'}
-                                </span>
-                              </div>
-                            ) : u.contract_value ? (
-                              <div className="flex flex-col">
-                                <span className="font-semibold text-slate-900">
-                                  {new Intl.NumberFormat('pt-BR', {
-                                    style: 'currency',
-                                    currency: 'BRL',
-                                  }).format(u.contract_value)}
-                                </span>
-                                <span className="text-[10px] text-slate-400 capitalize">
-                                  {u.billing_period || 'mensal'}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="text-slate-400 text-xs">—</span>
-                            )}
-                          </TableCell>
-
-                          <TableCell
-                            className="text-right pr-4"
-                            onClick={(e) => e.stopPropagation()}
+                        return (
+                          <TableRow
+                            key={u.id}
+                            onClick={() => handleRowClick(u)}
+                            className="hover:bg-blue-50/40 cursor-pointer transition-colors"
                           >
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* Ação principal visível */}
-                              <WhatsAppButton client={u} />
+                            <TableCell className="font-medium text-slate-900 py-3">
+                              <div className="flex flex-col">
+                                <span className="font-semibold text-xs sm:text-sm text-slate-900">
+                                  {u.name || '-'}
+                                </span>
+                                {u.expand?.grupo_id?.name && (
+                                  <span className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
+                                    <Building2 className="w-3 h-3 text-slate-400" />
+                                    {u.expand.grupo_id.name}
+                                  </span>
+                                )}
+                              </div>
+                            </TableCell>
 
-                              {/* Menu "..." com as demais ações */}
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                                    title="Mais opções"
-                                  >
-                                    <MoreVertical className="w-4 h-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-52">
-                                  <DropdownMenuItem
-                                    onClick={() => handleRowClick(u)}
-                                    className="text-xs cursor-pointer gap-2"
-                                  >
-                                    <FileText className="w-3.5 h-3.5 text-slate-600" />
-                                    Visualizar Detalhes
-                                  </DropdownMenuItem>
+                            <TableCell className="text-slate-600 text-xs font-mono">
+                              {u.tax_id || '—'}
+                            </TableCell>
 
-                                  <DropdownMenuItem
-                                    onClick={() => openEdit(u)}
-                                    className="text-xs cursor-pointer gap-2"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5 text-slate-600" />
-                                    Editar Cadastro
-                                  </DropdownMenuItem>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={`text-[11px] font-semibold ${
+                                  isClientActive
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                {isClientActive ? 'Ativo' : 'Inativo'}
+                              </Badge>
+                            </TableCell>
 
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setContractClient(u)
-                                      setContractOpen(true)
-                                    }}
-                                    className="text-xs cursor-pointer gap-2"
-                                  >
-                                    <FileText className="w-3.5 h-3.5 text-teal-600" />
-                                    Gerar Contrato
-                                  </DropdownMenuItem>
+                            <TableCell className="text-xs">
+                              {activeContract ? (
+                                <div className="flex flex-col">
+                                  <span className="font-semibold text-slate-900">
+                                    {new Intl.NumberFormat('pt-BR', {
+                                      style: 'currency',
+                                      currency: 'BRL',
+                                    }).format(
+                                      activeContract.value || activeContract.monthly_fee || 0,
+                                    )}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 capitalize">
+                                    {activeContract.billing_period || 'mensal'}
+                                  </span>
+                                </div>
+                              ) : u.contract_value ? (
+                                <div className="flex flex-col">
+                                  <span className="font-semibold text-slate-900">
+                                    {new Intl.NumberFormat('pt-BR', {
+                                      style: 'currency',
+                                      currency: 'BRL',
+                                    }).format(u.contract_value)}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 capitalize">
+                                    {u.billing_period || 'mensal'}
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400 text-xs">—</span>
+                              )}
+                            </TableCell>
 
-                                  <DropdownMenuItem
-                                    onClick={() => handleOpenClientPortal(u)}
-                                    className="text-xs cursor-pointer gap-2"
-                                  >
-                                    <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
-                                    Acessar Portal do Cliente
-                                  </DropdownMenuItem>
+                            <TableCell
+                              className="text-right pr-4"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="flex items-center justify-end gap-1.5">
+                                {/* Ação principal visível */}
+                                <WhatsAppButton client={u} />
 
-                                  <DropdownMenuSeparator />
+                                {/* Menu "..." com as demais ações */}
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                      title="Mais opções"
+                                    >
+                                      <MoreVertical className="w-4 h-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" className="w-52">
+                                    <DropdownMenuItem
+                                      onClick={() => handleRowClick(u)}
+                                      className="text-xs cursor-pointer gap-2"
+                                    >
+                                      <FileText className="w-3.5 h-3.5 text-slate-600" />
+                                      Visualizar Detalhes
+                                    </DropdownMenuItem>
 
-                                  <DropdownMenuItem
-                                    onClick={() => openDelete(u)}
-                                    className="text-xs cursor-pointer gap-2 text-rose-600 focus:text-rose-700 focus:bg-rose-50"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                                    Excluir Cliente
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                                    <DropdownMenuItem
+                                      onClick={() => openEdit(u)}
+                                      className="text-xs cursor-pointer gap-2"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5 text-slate-600" />
+                                      Editar Cadastro
+                                    </DropdownMenuItem>
+
+                                    <DropdownMenuItem
+                                      onClick={() => {
+                                        setContractClient(u)
+                                        setContractOpen(true)
+                                      }}
+                                      className="text-xs cursor-pointer gap-2"
+                                    >
+                                      <FileText className="w-3.5 h-3.5 text-teal-600" />
+                                      Gerar Contrato
+                                    </DropdownMenuItem>
+
+                                    <DropdownMenuItem
+                                      onClick={() => handleOpenClientPortal(u)}
+                                      className="text-xs cursor-pointer gap-2"
+                                    >
+                                      <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
+                                      Acessar Portal do Cliente
+                                    </DropdownMenuItem>
+
+                                    <DropdownMenuSeparator />
+
+                                    <DropdownMenuItem
+                                      onClick={() => openDelete(u)}
+                                      className="text-xs cursor-pointer gap-2 text-rose-600 focus:text-rose-700 focus:bg-rose-50"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                                      Excluir Cliente
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </ErrorBoundary>
           </TabsContent>
 
           {/* TAB 2: EQUIPE INTERNA */}
           <TabsContent value="team" className="space-y-3">
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
-              <Table>
-                <TableHeader className="bg-slate-50 border-b border-slate-200">
-                  <TableRow>
-                    <TableHead className="text-xs font-bold text-slate-700">Nome</TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700">E-mail</TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700">Telefone</TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700">
-                      Função / Papel
-                    </TableHead>
-                    <TableHead className="text-xs font-bold text-slate-700 text-right pr-4">
-                      Ações
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredTeam.length === 0 ? (
+            <ErrorBoundary
+              inline
+              fallbackTitle="Instabilidade na aba de Equipe"
+              fallbackMessage="Ocorreu uma falha ao exibir os colaboradores. Clique no botão abaixo para tentar recarregar."
+              onReset={load}
+            >
+              <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+                <Table>
+                  <TableHeader className="bg-slate-50 border-b border-slate-200">
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center py-12 text-slate-400 text-xs">
-                        Nenhum colaborador encontrado com os critérios de busca.
-                      </TableCell>
+                      <TableHead className="text-xs font-bold text-slate-700">Nome</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">E-mail</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">Telefone</TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700">
+                        Função / Papel
+                      </TableHead>
+                      <TableHead className="text-xs font-bold text-slate-700 text-right pr-4">
+                        Ações
+                      </TableHead>
                     </TableRow>
-                  ) : (
-                    filteredTeam.map((u) => (
-                      <TableRow key={u.id} className="hover:bg-slate-50/70">
-                        <TableCell className="font-semibold text-xs sm:text-sm text-slate-900 py-3">
-                          {u.name || '-'}
-                        </TableCell>
-                        <TableCell className="text-slate-600 text-xs font-mono">
-                          {u.email || '-'}
-                        </TableCell>
-                        <TableCell className="text-slate-600 text-xs">{u.phone || '-'}</TableCell>
-                        <TableCell>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[11px] font-semibold ${roleColor[u.role] || 'bg-slate-100 text-slate-700'}`}
-                          >
-                            {roleLabel[u.role] || u.role}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right pr-4">
-                          <div className="flex items-center justify-end gap-1">
-                            {canWrite && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openEdit(u)}
-                                className="h-8 w-8 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                                title="Editar"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </Button>
-                            )}
-                            {isAdmin && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => openDelete(u)}
-                                className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                                title="Excluir"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </Button>
-                            )}
-                          </div>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredTeam.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="text-center py-12 text-slate-400 text-xs">
+                          Nenhum colaborador encontrado com os critérios de busca.
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                    ) : (
+                      filteredTeam.map((u) => {
+                        if (!u) return null
+                        return (
+                          <TableRow key={u.id} className="hover:bg-slate-50/70">
+                            <TableCell className="font-semibold text-xs sm:text-sm text-slate-900 py-3">
+                              {u.name || '-'}
+                            </TableCell>
+                            <TableCell className="text-slate-600 text-xs font-mono">
+                              {u.email || '-'}
+                            </TableCell>
+                            <TableCell className="text-slate-600 text-xs">
+                              {u.phone || '-'}
+                            </TableCell>
+                            <TableCell>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[11px] font-semibold ${roleColor[u.role] || 'bg-slate-100 text-slate-700'}`}
+                              >
+                                {roleLabel[u.role] || u.role}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-right pr-4">
+                              <div className="flex items-center justify-end gap-1">
+                                {canWrite && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => openEdit(u)}
+                                    className="h-8 w-8 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                                    title="Editar"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </Button>
+                                )}
+                                {isAdmin && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => openDelete(u)}
+                                    className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                    title="Excluir"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                )}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </ErrorBoundary>
           </TabsContent>
 
           {/* TAB 3: GRUPOS & EQUIPES UNIFICADOS COM TOGGLE INTERNO */}
           <TabsContent value="groups_teams" className="space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant={groupsTeamsToggle === 'groups' ? 'default' : 'outline'}
-                  onClick={() => setGroupsTeamsToggle('groups')}
-                  className={`text-xs h-8 ${groupsTeamsToggle === 'groups' ? 'bg-blue-900 hover:bg-blue-950 text-white' : ''}`}
-                >
-                  <Building2 className="w-3.5 h-3.5 mr-1.5" /> Grupos Econômicos ({totalGroupsCount}
-                  )
-                </Button>
-                <Button
-                  size="sm"
-                  variant={groupsTeamsToggle === 'teams' ? 'default' : 'outline'}
-                  onClick={() => setGroupsTeamsToggle('teams')}
-                  className={`text-xs h-8 ${groupsTeamsToggle === 'teams' ? 'bg-blue-900 hover:bg-blue-950 text-white' : ''}`}
-                >
-                  <Users className="w-3.5 h-3.5 mr-1.5" /> Equipes Internas ({teams.length})
-                </Button>
+            <ErrorBoundary
+              inline
+              fallbackTitle="Instabilidade na aba de Grupos & Equipes"
+              fallbackMessage="Ocorreu uma falha ao exibir grupos e equipes. Clique abaixo para tentar novamente."
+              onReset={load}
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={groupsTeamsToggle === 'groups' ? 'default' : 'outline'}
+                    onClick={() => setGroupsTeamsToggle('groups')}
+                    className={`text-xs h-8 ${groupsTeamsToggle === 'groups' ? 'bg-blue-900 hover:bg-blue-950 text-white' : ''}`}
+                  >
+                    <Building2 className="w-3.5 h-3.5 mr-1.5" /> Grupos Econômicos (
+                    {totalGroupsCount})
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={groupsTeamsToggle === 'teams' ? 'default' : 'outline'}
+                    onClick={() => setGroupsTeamsToggle('teams')}
+                    className={`text-xs h-8 ${groupsTeamsToggle === 'teams' ? 'bg-blue-900 hover:bg-blue-950 text-white' : ''}`}
+                  >
+                    <Users className="w-3.5 h-3.5 mr-1.5" /> Equipes Internas ({safeTeams.length})
+                  </Button>
+                </div>
               </div>
-            </div>
 
-            {groupsTeamsToggle === 'groups' ? (
-              <ClientGroupsSection />
-            ) : (
-              <TeamsSection users={users} />
-            )}
+              {groupsTeamsToggle === 'groups' ? (
+                <ClientGroupsSection />
+              ) : (
+                <TeamsSection users={users} />
+              )}
+            </ErrorBoundary>
           </TabsContent>
         </Tabs>
       )}

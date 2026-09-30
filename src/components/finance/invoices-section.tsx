@@ -37,6 +37,8 @@ import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
 import { GenerateBillingDialog } from '@/components/finance/generate-billing-dialog'
 import { CreateInvoiceDialog } from '@/components/finance/create-invoice-dialog'
 import { AsaasPaymentDialog } from '@/components/finance/asaas-payment-dialog'
+import { SendInvoiceDialog } from '@/components/finance/send-invoice-dialog'
+import { BulkSendInvoiceDialog } from '@/components/finance/bulk-send-invoice-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { toast } from 'sonner'
 import {
@@ -51,6 +53,10 @@ import {
   Plus,
   DollarSign,
   ExternalLink,
+  Send,
+  MessageSquare,
+  Mail,
+  QrCode,
 } from 'lucide-react'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
@@ -109,6 +115,13 @@ export function InvoicesSection({
   const [applyLateFeeOnPay, setApplyLateFeeOnPay] = useState<boolean>(true)
   const [asaasModalInv, setAsaasModalInv] = useState<Invoice | null>(null)
   const [asaasModalOpen, setAsaasModalOpen] = useState(false)
+
+  // Envio individual e em lote de cobrança
+  const [sendDialogOpen, setSendDialogOpen] = useState(false)
+  const [sendModalInv, setSendModalInv] = useState<Invoice | null>(null)
+  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<Set<string>>(new Set())
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false)
+
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // Use props if provided from parent, otherwise fall back to internal state
@@ -237,6 +250,31 @@ export function InvoicesSection({
   const handleOpenAsaas = (inv: Invoice) => {
     setAsaasModalInv(inv)
     setAsaasModalOpen(true)
+  }
+
+  const handleOpenSend = (inv: Invoice) => {
+    setSendModalInv(inv)
+    setSendDialogOpen(true)
+  }
+
+  const handleToggleSelectAll = () => {
+    if (selectedInvoiceIds.size === filteredInvoices.length && filteredInvoices.length > 0) {
+      setSelectedInvoiceIds(new Set())
+    } else {
+      setSelectedInvoiceIds(new Set(filteredInvoices.map((inv) => inv.id)))
+    }
+  }
+
+  const handleToggleSelectInvoice = (id: string) => {
+    setSelectedInvoiceIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
   }
 
   const fmt = (v: number) =>
@@ -404,7 +442,17 @@ export function InvoicesSection({
           </p>
         </div>
 
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex gap-2 flex-wrap items-center">
+          {selectedInvoiceIds.size > 0 && (
+            <Button
+              onClick={() => setBulkDialogOpen(true)}
+              className="bg-teal-700 hover:bg-teal-800 text-white shadow-sm text-xs font-semibold gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Enviar cobranças selecionadas ({selectedInvoiceIds.size})
+            </Button>
+          )}
+
           <Button
             variant="outline"
             size="sm"
@@ -540,12 +588,22 @@ export function InvoicesSection({
         <Table>
           <TableHeader className="bg-slate-50">
             <TableRow>
+              <TableHead className="w-10 px-3">
+                <Checkbox
+                  checked={
+                    filteredInvoices.length > 0 &&
+                    selectedInvoiceIds.size === filteredInvoices.length
+                  }
+                  onCheckedChange={handleToggleSelectAll}
+                  aria-label="Selecionar todas as faturas"
+                />
+              </TableHead>
               <TableHead className="font-bold text-slate-700">N° Fatura</TableHead>
               <TableHead className="font-bold text-slate-700">Cliente / Beneficiário</TableHead>
               <TableHead className="font-bold text-slate-700">Contrato Vinculado</TableHead>
               <TableHead className="font-bold text-slate-700">Data de Vencimento</TableHead>
               <TableHead className="font-bold text-slate-700">Data do Pagamento</TableHead>
-              <TableHead className="font-bold text-slate-700">Observação</TableHead>
+              <TableHead className="font-bold text-slate-700">Cobrança Asaas & Envio</TableHead>
               <TableHead className="font-bold text-slate-700 text-right">Valor</TableHead>
               <TableHead className="font-bold text-slate-700">Status</TableHead>
               <TableHead className="font-bold text-slate-700 text-center">Ações</TableHead>
@@ -554,7 +612,7 @@ export function InvoicesSection({
           <TableBody>
             {loading && filteredInvoices.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="text-center text-slate-400 py-12">
+                <TableCell colSpan={10} className="text-center text-slate-400 py-12">
                   <div className="flex items-center justify-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
                     <span>Carregando faturas...</span>
@@ -564,13 +622,35 @@ export function InvoicesSection({
             ) : (
               <>
                 {filteredInvoices.map((inv) => {
-                  const obs = getObservationText(inv)
+                  const isSelected = selectedInvoiceIds.has(inv.id)
                   const formattedDueDate = formatBRDate(inv.due_date)
                   const formattedPaidDate = formatBRDate(inv.paid_date)
                   const lateFee = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
+                  const hasAsaas = Boolean(
+                    inv.asaas_payment_id ||
+                    inv.asaas_payment_url ||
+                    inv.asaas_identification_field ||
+                    inv.asaas_pix_payload,
+                  )
+                  const hasSentHistory = Boolean(
+                    (Array.isArray(inv.asaas_send_history) && inv.asaas_send_history.length > 0) ||
+                    inv.asaas_last_sent_at,
+                  )
 
                   return (
-                    <TableRow key={inv.id} className="hover:bg-slate-50/50 transition-colors">
+                    <TableRow
+                      key={inv.id}
+                      className={`hover:bg-slate-50/50 transition-colors ${
+                        isSelected ? 'bg-teal-50/40' : ''
+                      }`}
+                    >
+                      <TableCell className="w-10 px-3" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={isSelected}
+                          onCheckedChange={() => handleToggleSelectInvoice(inv.id)}
+                          aria-label={`Selecionar fatura ${inv.invoice_number || inv.id}`}
+                        />
+                      </TableCell>
                       <TableCell className="font-mono text-xs font-semibold text-slate-800">
                         {inv.invoice_number || (inv.id ? `#${inv.id.slice(0, 8)}` : '—')}
                       </TableCell>
@@ -610,8 +690,51 @@ export function InvoicesSection({
                         )}
                       </TableCell>
                       <TableCell className="text-slate-600">{formattedPaidDate}</TableCell>
-                      <TableCell className="text-slate-500 text-xs max-w-xs truncate">
-                        {obs}
+                      <TableCell>
+                        {hasAsaas ? (
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <Badge
+                                variant="outline"
+                                className="bg-teal-50 text-teal-800 border-teal-200 text-[10px] font-mono gap-1"
+                              >
+                                <QrCode className="w-3 h-3 text-teal-600" />
+                                {inv.asaas_billing_type || 'ASAAS'}
+                              </Badge>
+
+                              {inv.status !== 'pago' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleOpenSend(inv)}
+                                  className={`h-6 text-[10px] px-2 gap-1 font-medium ${
+                                    hasSentHistory
+                                      ? 'border-emerald-300 text-emerald-800 bg-emerald-50/60 hover:bg-emerald-100'
+                                      : 'border-blue-300 text-blue-800 bg-blue-50/60 hover:bg-blue-100'
+                                  }`}
+                                  title={
+                                    hasSentHistory
+                                      ? 'Reenviar cobrança ao cliente via WhatsApp ou E-mail'
+                                      : 'Enviar cobrança ao cliente via WhatsApp ou E-mail'
+                                  }
+                                >
+                                  <Send className="w-2.5 h-2.5" />
+                                  {hasSentHistory ? 'Reenviar' : 'Enviar'}
+                                </Button>
+                              )}
+                            </div>
+
+                            {hasSentHistory && inv.asaas_last_sent_channel && (
+                              <span className="text-[10px] text-emerald-700 flex items-center gap-0.5">
+                                <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                                Enviado por{' '}
+                                {inv.asaas_last_sent_channel === 'whatsapp' ? 'WhatsApp' : 'E-mail'}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">Não gerada</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="font-bold text-slate-800">{fmt(inv.amount)}</div>
@@ -661,20 +784,38 @@ export function InvoicesSection({
                             size="sm"
                             variant="outline"
                             className={`h-7 text-xs px-2 transition-colors ${
-                              inv.asaas_payment_id
+                              hasAsaas
                                 ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
                                 : 'border-slate-300 text-slate-700 hover:bg-slate-100'
                             }`}
                             title={
-                              inv.asaas_payment_id
+                              hasAsaas
                                 ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
                                 : 'Gerar Cobrança no Asaas (Boleto/Pix)'
                             }
                             onClick={() => handleOpenAsaas(inv)}
                           >
                             <DollarSign className="w-3.5 h-3.5 mr-1 text-teal-600" />
-                            {inv.asaas_payment_id ? 'Asaas' : 'Cobrar Asaas'}
+                            {hasAsaas ? 'Asaas' : 'Cobrar Asaas'}
                           </Button>
+
+                          {hasAsaas && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs px-2 border-emerald-300 text-emerald-800 bg-emerald-50/50 hover:bg-emerald-100"
+                              title={
+                                hasSentHistory
+                                  ? 'Reenviar Cobrança ao Cliente'
+                                  : 'Enviar Cobrança ao Cliente'
+                              }
+                              onClick={() => handleOpenSend(inv)}
+                            >
+                              <Send className="w-3.5 h-3.5 mr-1 text-emerald-600" />
+                              {hasSentHistory ? 'Reenviar' : 'Enviar'}
+                            </Button>
+                          )}
+
                           <Button
                             size="icon"
                             variant="ghost"
@@ -718,7 +859,7 @@ export function InvoicesSection({
                 })}
                 {filteredInvoices.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9} className="text-center text-slate-400 py-12">
+                    <TableCell colSpan={10} className="text-center text-slate-400 py-12">
                       {error
                         ? 'Não foi possível carregar as faturas no momento.'
                         : 'Nenhuma fatura encontrada. Clique em "Gerar Faturamento" para emitir as cobranças.'}
@@ -886,6 +1027,29 @@ export function InvoicesSection({
         onOpenChange={setAsaasModalOpen}
         invoice={asaasModalInv}
         onSuccess={() => {
+          load()
+          onReload()
+        }}
+      />
+
+      {/* Dialog Enviar / Reenviar Cobrança Individual */}
+      <SendInvoiceDialog
+        open={sendDialogOpen}
+        onOpenChange={setSendDialogOpen}
+        invoice={sendModalInv}
+        onSent={() => {
+          load()
+          onReload()
+        }}
+      />
+
+      {/* Dialog Envio em Lote de Cobranças */}
+      <BulkSendInvoiceDialog
+        open={bulkDialogOpen}
+        onOpenChange={setBulkDialogOpen}
+        selectedInvoices={filteredInvoices.filter((inv) => selectedInvoiceIds.has(inv.id))}
+        onCompleted={() => {
+          setSelectedInvoiceIds(new Set())
           load()
           onReload()
         }}
