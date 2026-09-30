@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-29T20:59:25.216Z",
+  "generatedAt": "2026-09-30T13:54:51.717Z",
   "collections": [
     {
       "name": "users",
@@ -253,6 +253,24 @@
         {
           "name": "representative_address_zip",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_customer_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_synced_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "foreign_customer",
+          "type": "bool",
           "required": false,
           "system": false
         }
@@ -1799,6 +1817,36 @@
         },
         {
           "name": "contract_variables",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_base_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_api_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_environment",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_last_sync",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "asaas_last_sync_result",
           "type": "json",
           "required": false,
           "system": false
