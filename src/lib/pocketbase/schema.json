@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-30T15:21:15.878Z",
+  "generatedAt": "2026-10-01T14:19:31.458Z",
   "collections": [
     {
       "name": "users",
@@ -1373,6 +1373,78 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "payment_provider",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "linha_digitavel",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "codigo_barras",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pix_copia_cola",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "link_pagamento",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "link_pdf_boleto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_nosso_numero",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_codigo_solicitacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_status",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_txid",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_created_at",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_last_checked_at",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1380,7 +1452,8 @@
         "CREATE INDEX idx_invoices_status ON invoices (status)",
         "CREATE INDEX idx_invoices_group ON invoices (group_id)",
         "CREATE INDEX `idx_invoices_contract` ON `invoices` (contract_id)",
-        "CREATE INDEX `idx_invoices_asaas_payment_id` ON `invoices` (asaas_payment_id)"
+        "CREATE INDEX `idx_invoices_asaas_payment_id` ON `invoices` (asaas_payment_id)",
+        "CREATE INDEX `idx_invoices_inter_nosso_numero` ON `invoices` (inter_nosso_numero)"
       ]
     },
     {
@@ -1939,6 +2012,66 @@
         {
           "name": "asaas_last_sync_result",
           "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "default_payment_provider",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_base_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_client_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_client_secret",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_cert_pem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_key_pem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_pix_key",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_environment",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_last_sync",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inter_account_number",
+          "type": "text",
           "required": false,
           "system": false
         }

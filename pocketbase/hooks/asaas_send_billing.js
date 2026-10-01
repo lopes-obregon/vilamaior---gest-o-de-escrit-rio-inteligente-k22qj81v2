@@ -70,12 +70,33 @@ routerAdd(
       if (parts.length === 3) fmtDueDate = `${parts[2]}/${parts[1]}/${parts[0]}`
     }
 
+    const provider = (
+      invoice.getString('payment_provider') ||
+      (invoice.getString('inter_nosso_numero') ? 'inter' : 'asaas')
+    ).toLowerCase()
     const billingType = (invoice.getString('asaas_billing_type') || 'BOLETO').toUpperCase()
-    const paymentUrl = (invoice.getString('asaas_payment_url') || '').trim()
-    const bankSlipUrl = (invoice.getString('asaas_bank_slip_url') || '').trim()
-    const identificationField = (invoice.getString('asaas_identification_field') || '').trim()
-    const pixPayload = (invoice.getString('asaas_pix_payload') || '').trim()
+    const paymentUrl = (
+      invoice.getString('link_pagamento') ||
+      invoice.getString('asaas_payment_url') ||
+      ''
+    ).trim()
+    const bankSlipUrl = (
+      invoice.getString('link_pdf_boleto') ||
+      invoice.getString('asaas_bank_slip_url') ||
+      ''
+    ).trim()
+    const identificationField = (
+      invoice.getString('linha_digitavel') ||
+      invoice.getString('asaas_identification_field') ||
+      ''
+    ).trim()
+    const pixPayload = (
+      invoice.getString('pix_copia_cola') ||
+      invoice.getString('asaas_pix_payload') ||
+      ''
+    ).trim()
     const lateFeeVal = invoice.getFloat('asaas_late_fee_value') || 0
+    const providerLabel = provider === 'inter' ? 'Banco Inter' : 'Asaas'
 
     // Se customMessage não foi passada, montar o texto padrão em português
     let messageText = customMessage
@@ -94,24 +115,22 @@ routerAdd(
         lines.push('')
       }
 
-      if (billingType === 'PIX' && pixPayload) {
+      if (pixPayload) {
         lines.push(`🔑 *Pagamento via PIX (Copia e Cola):*`)
         lines.push(pixPayload)
         lines.push('')
-      } else if (billingType === 'BOLETO') {
-        if (identificationField) {
-          lines.push(`📄 *Linha Digitável do Boleto:*`)
-          lines.push(identificationField)
-          lines.push('')
-        }
-        if (bankSlipUrl) {
-          lines.push(`📥 *Baixar Boleto em PDF:* ${bankSlipUrl}`)
-          lines.push('')
-        }
       }
-
+      if (identificationField) {
+        lines.push(`📄 *Linha Digitável do Boleto:*`)
+        lines.push(identificationField)
+        lines.push('')
+      }
+      if (bankSlipUrl) {
+        lines.push(`📥 *Baixar Boleto em PDF:* ${bankSlipUrl}`)
+        lines.push('')
+      }
       if (paymentUrl) {
-        lines.push(`💳 *Link Direto de Pagamento (Asaas):*`)
+        lines.push(`💳 *Link Direto de Pagamento (${providerLabel}):*`)
         lines.push(paymentUrl)
         lines.push('')
       }
@@ -158,7 +177,8 @@ routerAdd(
         msgRecord.set('priority', 'alta')
         msgRecord.set('classification', 'cliente_atual')
         msgRecord.set('meta', {
-          tipo: 'cobranca_asaas',
+          tipo: 'cobranca_fatura',
+          provider: provider,
           invoice_id: invoiceId,
           sent_at: nowIso,
         })

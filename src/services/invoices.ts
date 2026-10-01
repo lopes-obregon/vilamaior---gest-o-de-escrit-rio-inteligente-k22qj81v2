@@ -23,6 +23,16 @@ export interface Invoice {
   created_by?: string
   created: string
   updated: string
+  // Provedor de pagamento ativo ('asaas' | 'inter')
+  payment_provider?: 'asaas' | 'inter' | string
+
+  // Campos normalizados/unificados de cobrança (qualquer provedor)
+  linha_digitavel?: string
+  codigo_barras?: string
+  pix_copia_cola?: string
+  link_pagamento?: string
+  link_pdf_boleto?: string
+
   // Campos da integração Asaas
   asaas_payment_id?: string
   asaas_payment_url?: string
@@ -39,9 +49,9 @@ export interface Invoice {
   asaas_send_history?:
     | Array<{
         id: string
-        channel: 'whatsapp' | 'email' | string
+        channel: string
         destination: string
-        status: 'sent' | 'queued' | 'failed' | string
+        status: string
         sent_at: string
         sent_by_id?: string
         sent_by_name?: string
@@ -50,6 +60,14 @@ export interface Invoice {
     | string
   asaas_last_sent_channel?: 'whatsapp' | 'email' | string
   asaas_last_sent_at?: string
+
+  // Campos da integração Banco Inter
+  inter_nosso_numero?: string
+  inter_codigo_solicitacao?: string
+  inter_status?: string
+  inter_txid?: string
+  inter_created_at?: string
+  inter_last_checked_at?: string
   expand?: {
     client_id?: { id: string; name: string; email: string; phone?: string; tax_id?: string }
     group_id?: { id: string; name: string }

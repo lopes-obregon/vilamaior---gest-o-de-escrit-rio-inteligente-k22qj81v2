@@ -626,12 +626,15 @@ export function InvoicesSection({
                   const formattedDueDate = formatBRDate(inv.due_date)
                   const formattedPaidDate = formatBRDate(inv.paid_date)
                   const lateFee = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
+                  const hasInter = Boolean(inv.inter_nosso_numero)
                   const hasAsaas = Boolean(
                     inv.asaas_payment_id ||
                     inv.asaas_payment_url ||
                     inv.asaas_identification_field ||
                     inv.asaas_pix_payload,
                   )
+                  const hasPayment = hasInter || hasAsaas
+                  const providerName = hasInter ? 'Banco Inter' : 'Asaas'
                   const hasSentHistory = Boolean(
                     (Array.isArray(inv.asaas_send_history) && inv.asaas_send_history.length > 0) ||
                     inv.asaas_last_sent_at,
@@ -691,15 +694,19 @@ export function InvoicesSection({
                       </TableCell>
                       <TableCell className="text-slate-600">{formattedPaidDate}</TableCell>
                       <TableCell>
-                        {hasAsaas ? (
+                        {hasPayment ? (
                           <div className="flex flex-col gap-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <Badge
                                 variant="outline"
-                                className="bg-teal-50 text-teal-800 border-teal-200 text-[10px] font-mono gap-1"
+                                className={`text-[10px] font-mono gap-1 ${
+                                  hasInter
+                                    ? 'bg-orange-50 text-orange-800 border-orange-200'
+                                    : 'bg-teal-50 text-teal-800 border-teal-200'
+                                }`}
                               >
-                                <QrCode className="w-3 h-3 text-teal-600" />
-                                {inv.asaas_billing_type || 'ASAAS'}
+                                <QrCode className="w-3 h-3" />
+                                {hasInter ? 'INTER' : inv.asaas_billing_type || 'ASAAS'}
                               </Badge>
 
                               {inv.status !== 'pago' && (
@@ -784,22 +791,28 @@ export function InvoicesSection({
                             size="sm"
                             variant="outline"
                             className={`h-7 text-xs px-2 transition-colors ${
-                              hasAsaas
-                                ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
-                                : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                              hasInter
+                                ? 'border-orange-300 text-orange-800 bg-orange-50/70 hover:bg-orange-100'
+                                : hasAsaas
+                                  ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
+                                  : 'border-slate-300 text-slate-700 hover:bg-slate-100'
                             }`}
                             title={
-                              hasAsaas
-                                ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
-                                : 'Gerar Cobrança no Asaas (Boleto/Pix)'
+                              hasInter
+                                ? `Cobrança Banco Inter (${inv.inter_status || 'Gerada'})`
+                                : hasAsaas
+                                  ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
+                                  : 'Gerar Cobrança (Inter ou Asaas)'
                             }
                             onClick={() => handleOpenAsaas(inv)}
                           >
-                            <DollarSign className="w-3.5 h-3.5 mr-1 text-teal-600" />
-                            {hasAsaas ? 'Asaas' : 'Cobrar Asaas'}
+                            <DollarSign
+                              className={`w-3.5 h-3.5 mr-1 ${hasInter ? 'text-orange-600' : 'text-teal-600'}`}
+                            />
+                            {hasInter ? 'Inter' : hasAsaas ? 'Asaas' : 'Cobrar'}
                           </Button>
 
-                          {hasAsaas && (
+                          {hasPayment && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -948,7 +961,6 @@ export function InvoicesSection({
                   </div>
                 )}
               </div>
-
               <div className="border-t border-slate-200 pt-3">
                 <p className="text-sm font-bold text-slate-800 mb-2">Itens da Cobrança</p>
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
@@ -968,16 +980,36 @@ export function InvoicesSection({
                   ))}
                 </div>
               </div>
-
               <div className="flex justify-between items-center border-t border-slate-200 pt-3">
                 <span className="font-bold text-base text-slate-800">Valor Total</span>
                 <span className="font-bold text-xl text-teal-700">{fmt(detailInv.amount)}</span>
               </div>
-
+              {detailInv.inter_nosso_numero && (
+                <div className="flex justify-between items-center text-sm bg-orange-50/60 p-2 rounded border border-orange-200">
+                  <div>
+                    <span className="text-orange-900 font-semibold block text-xs">
+                      Integração Banco Inter:
+                    </span>
+                    <span className="font-mono text-xs text-orange-700">
+                      {detailInv.inter_nosso_numero}
+                    </span>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className="text-[11px] bg-orange-100 text-orange-800 border-orange-300"
+                  >
+                    {detailInv.inter_status || 'EMABERTO'}
+                  </Badge>
+                </div>
+              )}
               <div className="pt-2 flex justify-end gap-2">
                 <Button
                   size="sm"
-                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs"
+                  className={
+                    detailInv.inter_nosso_numero
+                      ? 'bg-orange-600 hover:bg-orange-700 text-white text-xs'
+                      : 'bg-teal-600 hover:bg-teal-700 text-white text-xs'
+                  }
                   onClick={() => {
                     const current = detailInv
                     setDetailInv(null)
@@ -985,11 +1017,13 @@ export function InvoicesSection({
                   }}
                 >
                   <DollarSign className="w-3.5 h-3.5 mr-1" />
-                  {detailInv.asaas_payment_id
-                    ? 'Gerenciar Cobrança Asaas'
-                    : 'Gerar Cobrança no Asaas'}
+                  {detailInv.inter_nosso_numero
+                    ? 'Gerenciar Cobrança Inter'
+                    : detailInv.asaas_payment_id
+                      ? 'Gerenciar Cobrança Asaas'
+                      : 'Gerar Cobrança (Inter/Asaas)'}
                 </Button>
-              </div>
+              </div>{' '}
             </div>
           )}
         </DialogContent>

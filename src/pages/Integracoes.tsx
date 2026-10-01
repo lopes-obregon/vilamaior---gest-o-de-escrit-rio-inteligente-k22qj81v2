@@ -82,11 +82,12 @@ import {
   type AsaasSyncSummary,
   type AsaasTestResult,
 } from '@/services/asaas'
+import { interService, type InterConfig, type InterTestResult } from '@/services/inter'
 
 export function Integracoes() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const validTabs = ['asaas', 'google', 'services', 'whatsapp', 'fiscal', 'webhook']
+  const validTabs = ['asaas', 'inter', 'google', 'services', 'whatsapp', 'fiscal', 'webhook']
   const initialTab = tabParam && validTabs.includes(tabParam) ? tabParam : 'asaas'
   const [activeTab, setActiveTab] = useState(initialTab)
 
@@ -186,6 +187,22 @@ export function Integracoes() {
   const [asaasLastSyncResult, setAsaasLastSyncResult] = useState<AsaasSyncSummary | null>(null)
   const [asaasConfirmSyncOpen, setAsaasConfirmSyncOpen] = useState(false)
 
+  // Banco Inter State
+  const [interConfig, setInterConfig] = useState<InterConfig | null>(null)
+  const [interBaseUrl, setInterBaseUrl] = useState('https://cdpj.partners.bancointer.com.br')
+  const [interClientId, setInterClientId] = useState('')
+  const [interClientSecretInput, setInterClientSecretInput] = useState('')
+  const [interCertPemInput, setInterCertPemInput] = useState('')
+  const [interKeyPemInput, setInterKeyPemInput] = useState('')
+  const [interPixKeyInput, setInterPixKeyInput] = useState('')
+  const [interAccountNumberInput, setInterAccountNumberInput] = useState('')
+  const [interEnvironment, setInterEnvironment] = useState<'sandbox' | 'production'>('production')
+  const [interDefaultProvider, setInterDefaultProvider] = useState<'asaas' | 'inter'>('asaas')
+  const [interLoading, setInterLoading] = useState(false)
+  const [interSaving, setInterSaving] = useState(false)
+  const [interTesting, setInterTesting] = useState(false)
+  const [interTestResult, setInterTestResult] = useState<InterTestResult | null>(null)
+
   const loadAsaasData = useCallback(async () => {
     try {
       setAsaasLoading(true)
@@ -201,20 +218,51 @@ export function Integracoes() {
     }
   }, [])
 
+  const loadInterData = useCallback(async () => {
+    try {
+      setInterLoading(true)
+      const cfg = await interService.getConfig()
+      setInterConfig(cfg)
+      setInterBaseUrl(cfg.base_url || 'https://cdpj.partners.bancointer.com.br')
+      setInterClientId(cfg.client_id || '')
+      setInterPixKeyInput(cfg.pix_key || '')
+      setInterAccountNumberInput(cfg.account_number || '')
+      setInterEnvironment((cfg.environment as any) || 'production')
+      setInterDefaultProvider((cfg.default_payment_provider as any) || 'asaas')
+    } catch (err: any) {
+      console.warn('Não foi possível carregar configurações Banco Inter:', err?.message)
+    } finally {
+      setInterLoading(false)
+    }
+  }, [])
+
   const loadData = useCallback(async () => {
     try {
       setLoading(true)
-      const [savedIntegrations, docs, users, waConfigs, waMsgs, gStatus, gLogs] = await Promise.all(
-        [
-          getIntegrations(),
-          getFiscalDocuments(),
-          getUsers({ role: 'client' }),
-          api.getWhatsAppConfig().catch(() => []),
-          api.getAllWhatsAppMessages(50).catch(() => ({ items: [] })),
-          googleCalendarService.getStatus().catch(() => null),
-          googleCalendarService.getSyncLogs(15).catch(() => []),
-        ],
-      )
+      const results = await Promise.allSettled([
+        getIntegrations(),
+        getFiscalDocuments(),
+        getUsers({ role: 'client' }),
+        api.getWhatsAppConfig(),
+        api.getAllWhatsAppMessages(50),
+        googleCalendarService.getStatus(),
+        googleCalendarService.getSyncLogs(15),
+      ])
+
+      const savedIntegrations =
+        results[0].status === 'fulfilled' && Array.isArray(results[0].value) ? results[0].value : []
+      const docs =
+        results[1].status === 'fulfilled' && Array.isArray(results[1].value) ? results[1].value : []
+      const users =
+        results[2].status === 'fulfilled' && Array.isArray(results[2].value) ? results[2].value : []
+      const waConfigs =
+        results[3].status === 'fulfilled' && Array.isArray(results[3].value) ? results[3].value : []
+      const waMsgs =
+        results[4].status === 'fulfilled' && results[4].value ? results[4].value : { items: [] }
+      const gStatus = results[5].status === 'fulfilled' ? results[5].value : null
+      const gLogs =
+        results[6].status === 'fulfilled' && Array.isArray(results[6].value) ? results[6].value : []
+
       setIntegrations(savedIntegrations)
       setFiscalDocs(docs)
       setClients(users)
@@ -243,7 +291,7 @@ export function Integracoes() {
       }
       setWaMessages((waMsgs?.items as any) || [])
     } catch (err) {
-      console.error(err)
+      console.error('Erro ao carregar dados de integrações:', err)
       toast.error('Erro ao carregar dados de integrações.')
     } finally {
       setLoading(false)
@@ -266,7 +314,8 @@ export function Integracoes() {
   useEffect(() => {
     loadData()
     loadAsaasData()
-  }, [loadData, loadAsaasData])
+    loadInterData()
+  }, [loadData, loadAsaasData, loadInterData])
 
   const loadGoogleStatus = useCallback(async () => {
     try {
@@ -631,6 +680,131 @@ export function Integracoes() {
   }
 
   const hasAsaasConfigured = Boolean(asaasConfig?.has_api_key && asaasConfig?.base_url)
+  const hasInterConfigured = Boolean(
+    interConfig?.configured ||
+    (interConfig?.client_id &&
+      interConfig?.has_client_secret &&
+      interConfig?.has_cert &&
+      interConfig?.has_key),
+  )
+
+  const handleSaveInterConfig = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!interBaseUrl.trim()) {
+      toast.warning('Informe a URL base da API do Banco Inter.')
+      return
+    }
+    if (!interClientId.trim()) {
+      toast.warning('Informe o Client ID do Banco Inter.')
+      return
+    }
+    setInterSaving(true)
+    try {
+      const payload: {
+        base_url?: string
+        client_id?: string
+        environment?: string
+        client_secret?: string
+        cert_pem?: string
+        key_pem?: string
+        pix_key?: string
+        account_number?: string
+        default_payment_provider?: 'asaas' | 'inter'
+      } = {
+        base_url: interBaseUrl.trim(),
+        client_id: interClientId.trim(),
+        environment: interEnvironment,
+        pix_key: interPixKeyInput.trim(),
+        account_number: interAccountNumberInput.trim(),
+        default_payment_provider: interDefaultProvider,
+      }
+      if (interClientSecretInput.trim()) {
+        payload.client_secret = interClientSecretInput.trim()
+      }
+      if (interCertPemInput.trim()) {
+        payload.cert_pem = interCertPemInput.trim()
+      }
+      if (interKeyPemInput.trim()) {
+        payload.key_pem = interKeyPemInput.trim()
+      }
+
+      const updated = await interService.saveConfig(payload)
+      setInterConfig({
+        base_url: updated.base_url,
+        client_id: updated.client_id,
+        masked_client_secret: updated.masked_client_secret,
+        has_client_secret: updated.has_client_secret,
+        has_cert: updated.has_cert,
+        has_key: updated.has_key,
+        pix_key: updated.pix_key,
+        account_number: updated.account_number,
+        environment: updated.environment,
+        configured: updated.configured,
+        last_sync: interConfig?.last_sync || '',
+        default_payment_provider: updated.default_payment_provider,
+        is_asaas_configured: hasAsaasConfigured,
+        is_inter_configured: updated.configured,
+      })
+      setInterClientSecretInput('')
+      setInterCertPemInput('')
+      setInterKeyPemInput('')
+      toast.success('Configurações do Banco Inter salvas com sucesso!')
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao salvar configuração do Banco Inter.')
+    } finally {
+      setInterSaving(false)
+    }
+  }
+
+  const handleTestInterConnection = async () => {
+    setInterTesting(true)
+    setInterTestResult(null)
+    try {
+      const res = await interService.testConnection()
+      setInterTestResult(res)
+      if (res.success) {
+        toast.success(res.message || 'Conexão com Banco Inter autenticada com sucesso!')
+      } else if (res.status_code === 401) {
+        toast.error('Client ID ou Client Secret inválido no Banco Inter (401).')
+      } else if (res.status_code === 403) {
+        toast.error('Acesso negado no Banco Inter (403). Verifique os escopos da aplicação.')
+      } else {
+        toast.error(res.message || 'Falha ao testar conexão com o Banco Inter.')
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Falha de rede ao conectar ao Banco Inter.'
+      setInterTestResult({
+        success: false,
+        message: msg,
+      })
+      toast.error(msg)
+    } finally {
+      setInterTesting(false)
+    }
+  }
+
+  const handleSetPreferredProvider = async (provider: 'asaas' | 'inter') => {
+    if (provider === 'asaas' && !hasAsaasConfigured) {
+      toast.error('Configure e salve as credenciais do Asaas antes de defini-lo como preferido.')
+      return
+    }
+    if (provider === 'inter' && !hasInterConfigured) {
+      toast.error(
+        'Configure e salve as credenciais do Banco Inter antes de defini-lo como preferido.',
+      )
+      return
+    }
+    try {
+      await interService.saveConfig({ default_payment_provider: provider })
+      setInterDefaultProvider(provider)
+      toast.success(
+        `Provedor de pagamento preferido definido para: ${provider === 'inter' ? 'Banco Inter' : 'Asaas'}`,
+      )
+      loadInterData()
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao alterar provedor preferido.')
+    }
+  }
 
   if (!isAdmin) {
     return (
@@ -647,107 +821,160 @@ export function Integracoes() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-900 text-white rounded-lg">
-              <Plug className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                Integrações & Conexões Fiscais
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Conectores de dados para e-Social, SEFAZ, ANTT, Domínio, SIEG e emissão fiscal.
-              </p>
+      {/* Header com ErrorBoundary */}
+      <ErrorBoundary
+        inline
+        fallbackTitle="Erro no cabeçalho de integrações"
+        fallbackMessage="Ocorreu uma falha ao renderizar os controles do cabeçalho."
+        onReset={loadData}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 bg-blue-900 text-white rounded-lg">
+                <Plug className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                  Integrações & Conexões Fiscais
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  Conectores de pagamentos (Asaas e Banco Inter), Google Calendar, WhatsApp e
+                  Serviços Fiscais.
+                </p>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadData}
-            disabled={loading}
-            className="text-xs"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
-            Atualizar Status
-          </Button>
-          <Button
-            onClick={() => setOpenEmitDialog(true)}
-            size="sm"
-            className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5 shadow-xs"
-          >
-            <Send className="w-3.5 h-3.5" />
-            Emitir Nota Fiscal
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                loadData()
+                loadAsaasData()
+                loadInterData()
+              }}
+              disabled={loading || asaasLoading || interLoading}
+              className="text-xs"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 mr-1.5 ${loading || asaasLoading || interLoading ? 'animate-spin' : ''}`}
+              />
+              Atualizar Status
+            </Button>
+            <Button
+              onClick={() => setOpenEmitDialog(true)}
+              size="sm"
+              className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5 shadow-xs"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Emitir Nota Fiscal
+            </Button>
+          </div>
         </div>
-      </div>
+      </ErrorBoundary>
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-        <TabsList className="bg-slate-100 p-1 border border-slate-200 flex flex-wrap h-auto gap-1">
-          <TabsTrigger value="asaas" className="text-xs font-semibold gap-1.5">
-            <Building className="w-3.5 h-3.5 text-emerald-600" />
-            Asaas (Pagamentos)
-            <Badge
-              variant="outline"
-              className={`text-[10px] ml-1 ${
-                hasAsaasConfigured
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  : 'bg-slate-50 border-slate-200 text-slate-600'
-              }`}
-            >
-              {hasAsaasConfigured ? 'Configurado' : 'Pendente'}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="google" className="text-xs font-semibold gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-blue-600" />
-            Google Calendar
-            <Badge
-              variant="outline"
-              className={`text-[10px] ml-1 ${
-                googleStatus?.status === 'conectado'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  : googleStatus?.status === 'expirado'
-                    ? 'bg-amber-50 border-amber-200 text-amber-700'
+        <ErrorBoundary
+          inline
+          fallbackTitle="Erro na barra de abas"
+          fallbackMessage="Não foi possível renderizar a lista de abas."
+          onReset={loadData}
+        >
+          <TabsList className="bg-slate-100 p-1 border border-slate-200 flex flex-wrap h-auto gap-1">
+            <TabsTrigger value="asaas" className="text-xs font-semibold gap-1.5">
+              <Building className="w-3.5 h-3.5 text-emerald-600" />
+              Asaas (Pagamentos)
+              <Badge
+                variant="outline"
+                className={`text-[10px] ml-1 ${
+                  hasAsaasConfigured
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                     : 'bg-slate-50 border-slate-200 text-slate-600'
-              }`}
-            >
-              {googleStatus?.status === 'conectado'
-                ? 'Conectado'
-                : googleStatus?.status === 'expirado'
-                  ? 'Reconectar'
-                  : googleStatus?.configured
-                    ? 'Pronto p/ conectar'
-                    : 'Não configurado'}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="services" className="text-xs font-semibold gap-1.5">
-            <Globe className="w-3.5 h-3.5" />
-            Serviços Fiscais (6)
-          </TabsTrigger>
-          <TabsTrigger value="whatsapp" className="text-xs font-semibold gap-1.5">
-            <Smartphone className="w-3.5 h-3.5 text-green-600" />
-            WhatsApp & Ô Vila!
-            <Badge
-              variant="outline"
-              className="text-[10px] ml-1 bg-green-50 border-green-200 text-green-700"
-            >
-              {waForm.provider === 'none' ? 'Estrutura Pronta' : waForm.provider}
-            </Badge>
-          </TabsTrigger>
-          <TabsTrigger value="fiscal" className="text-xs font-semibold gap-1.5">
-            <FileCheck className="w-3.5 h-3.5" />
-            Documentos Fiscais ({fiscalDocs.length})
-          </TabsTrigger>
-          <TabsTrigger value="webhook" className="text-xs font-semibold gap-1.5">
-            <Plug className="w-3.5 h-3.5" />
-            Webhook Fiscal
-          </TabsTrigger>
-        </TabsList>
+                }`}
+              >
+                {hasAsaasConfigured ? 'Configurado' : 'Pendente'}
+              </Badge>
+              {interDefaultProvider === 'asaas' && hasAsaasConfigured && (
+                <Badge className="bg-emerald-600 text-white text-[9px] px-1 py-0 h-4">
+                  Preferido
+                </Badge>
+              )}
+            </TabsTrigger>
+
+            <TabsTrigger value="inter" className="text-xs font-semibold gap-1.5">
+              <Building className="w-3.5 h-3.5 text-orange-600" />
+              Banco Inter (Boleto/Pix)
+              <Badge
+                variant="outline"
+                className={`text-[10px] ml-1 ${
+                  hasInterConfigured
+                    ? 'bg-orange-50 border-orange-200 text-orange-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                {hasInterConfigured ? 'Configurado' : 'Pendente'}
+              </Badge>
+              {interDefaultProvider === 'inter' && hasInterConfigured && (
+                <Badge className="bg-orange-600 text-white text-[9px] px-1 py-0 h-4">
+                  Preferido
+                </Badge>
+              )}
+            </TabsTrigger>
+
+            <TabsTrigger value="google" className="text-xs font-semibold gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-blue-600" />
+              Google Calendar
+              <Badge
+                variant="outline"
+                className={`text-[10px] ml-1 ${
+                  (googleStatus?.status || '') === 'conectado'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : (googleStatus?.status || '') === 'expirado'
+                      ? 'bg-amber-50 border-amber-200 text-amber-700'
+                      : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                {(googleStatus?.status || '') === 'conectado'
+                  ? 'Conectado'
+                  : (googleStatus?.status || '') === 'expirado'
+                    ? 'Reconectar'
+                    : googleStatus?.configured
+                      ? 'Pronto p/ conectar'
+                      : 'Não configurado'}
+              </Badge>
+            </TabsTrigger>
+
+            <TabsTrigger value="services" className="text-xs font-semibold gap-1.5">
+              <Globe className="w-3.5 h-3.5" />
+              Serviços Fiscais (6)
+            </TabsTrigger>
+
+            <TabsTrigger value="whatsapp" className="text-xs font-semibold gap-1.5">
+              <Smartphone className="w-3.5 h-3.5 text-green-600" />
+              WhatsApp & Ô Vila!
+              <Badge
+                variant="outline"
+                className="text-[10px] ml-1 bg-green-50 border-green-200 text-green-700"
+              >
+                {(waForm?.provider || 'none') === 'none'
+                  ? 'Estrutura Pronta'
+                  : waForm?.provider || 'Estrutura Pronta'}
+              </Badge>
+            </TabsTrigger>
+
+            <TabsTrigger value="fiscal" className="text-xs font-semibold gap-1.5">
+              <FileCheck className="w-3.5 h-3.5" />
+              Documentos Fiscais ({fiscalDocs?.length || 0})
+            </TabsTrigger>
+
+            <TabsTrigger value="webhook" className="text-xs font-semibold gap-1.5">
+              <Plug className="w-3.5 h-3.5" />
+              Webhook Fiscal
+            </TabsTrigger>
+          </TabsList>
+        </ErrorBoundary>
 
         {/* TAB ASAAS PAGAMENTOS */}
         <TabsContent value="asaas" className="space-y-6">
@@ -1152,6 +1379,413 @@ export function Integracoes() {
                         Antes de criar um cliente no Asaas, o sistema busca na API se o CPF/CNPJ já
                         existe (<code>GET /v3/customers?cpfCnpj=...</code>). Se já existir, vincula
                         o <code>asaas_customer_id</code> sem criar duplicidade.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </ErrorBoundary>
+        </TabsContent>
+
+        {/* TAB BANCO INTER (BOLETO E PIX) */}
+        <TabsContent value="inter" className="space-y-6">
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba Banco Inter"
+            fallbackMessage="Ocorreu uma falha ao renderizar as configurações do Banco Inter."
+            onReset={loadInterData}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Colunas 1 e 2: Formulário e Ações */}
+              <div className="lg:col-span-2 space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className={
+                              hasInterConfigured
+                                ? 'bg-orange-50 text-orange-700 border-orange-200 text-[10px] font-bold'
+                                : 'bg-slate-100 text-slate-700 border-slate-200 text-[10px] font-bold'
+                            }
+                          >
+                            {hasInterConfigured
+                              ? '● Banco Inter Conectado'
+                              : '○ Configuração Pendente'}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className="bg-orange-50 text-orange-700 border-orange-200 text-[10px] font-bold uppercase"
+                          >
+                            {interEnvironment === 'sandbox'
+                              ? 'Ambiente Sandbox'
+                              : 'Ambiente Produção'}
+                          </Badge>
+                          {interDefaultProvider === 'inter' && (
+                            <Badge className="bg-orange-600 text-white text-[10px] font-bold">
+                              Provedor Preferido
+                            </Badge>
+                          )}
+                        </div>
+                        <CardTitle className="text-lg font-bold text-slate-900 mt-1">
+                          Integração com Banco Inter (Boleto &amp; Pix)
+                        </CardTitle>
+                        <CardDescription className="text-xs text-slate-500">
+                          Emissão de cobranças bancárias com mTLS, baixa automática de faturas e
+                          chave Pix integrada.
+                        </CardDescription>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleTestInterConnection}
+                          disabled={interTesting || interLoading}
+                          className="text-xs font-semibold"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 mr-1.5 ${interTesting ? 'animate-spin' : ''}`}
+                          />
+                          {interTesting ? 'Testando...' : 'Testar Conexão OAuth'}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => handleSetPreferredProvider('inter')}
+                          disabled={!hasInterConfigured || interDefaultProvider === 'inter'}
+                          className="bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold"
+                        >
+                          {interDefaultProvider === 'inter'
+                            ? '✓ Provedor Ativo'
+                            : 'Definir como Preferido'}
+                        </Button>
+                      </div>
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="pt-5 space-y-5 text-xs">
+                    {/* Alerta de Preferência de Pagamento */}
+                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-slate-900 text-xs">
+                          Provedor Padrão do Escritório para Novas Cobranças:
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {interDefaultProvider === 'inter'
+                            ? 'Banco Inter está configurado como preferido para geração de cobranças.'
+                            : 'Asaas está configurado como preferido para geração de cobranças.'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={interDefaultProvider === 'inter' ? 'default' : 'outline'}
+                          onClick={() => handleSetPreferredProvider('inter')}
+                          className={
+                            interDefaultProvider === 'inter'
+                              ? 'bg-orange-600 hover:bg-orange-700 text-white text-xs'
+                              : 'text-xs'
+                          }
+                        >
+                          Banco Inter
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={interDefaultProvider === 'asaas' ? 'default' : 'outline'}
+                          onClick={() => handleSetPreferredProvider('asaas')}
+                          className={
+                            interDefaultProvider === 'asaas'
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs'
+                              : 'text-xs'
+                          }
+                        >
+                          Asaas
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Feedback do Teste de Conexão */}
+                    {interTestResult && (
+                      <div
+                        className={`p-3.5 rounded-lg border text-xs flex items-start gap-2.5 ${
+                          interTestResult.success
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : interTestResult.status_code === 401
+                              ? 'bg-rose-50 border-rose-300 text-rose-900'
+                              : interTestResult.status_code === 403
+                                ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                : 'bg-rose-50 border-rose-200 text-rose-900'
+                        }`}
+                      >
+                        {interTestResult.success ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        )}
+                        <div className="space-y-0.5">
+                          <p className="font-semibold">
+                            {interTestResult.success
+                              ? 'Conexão com Banco Inter estabelecida com sucesso!'
+                              : interTestResult.status_code === 401
+                                ? 'Credenciais Inválidas no Banco Inter (HTTP 401)'
+                                : interTestResult.status_code === 403
+                                  ? 'Escopos insuficientes ou Acesso Negado (HTTP 403)'
+                                  : 'Falha na Comunicação com Banco Inter'}
+                          </p>
+                          <p className="text-[11px] leading-relaxed">{interTestResult.message}</p>
+                          {interTestResult.scope && (
+                            <p className="text-[10px] font-mono text-slate-600 mt-1">
+                              Escopos autorizados: {interTestResult.scope}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Formulário de Configuração do Inter */}
+                    <form onSubmit={handleSaveInterConfig} className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
+                            <span>URL Base da API do Banco Inter</span>
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              Produção ou Sandbox
+                            </span>
+                          </Label>
+                          <Input
+                            value={interBaseUrl}
+                            onChange={(e) => setInterBaseUrl(e.target.value)}
+                            placeholder="https://cdpj.partners.bancointer.com.br"
+                            className="font-mono text-xs"
+                            required
+                          />
+                          <p className="text-[10px] text-slate-400">
+                            Produção: <code>https://cdpj.partners.bancointer.com.br</code> |
+                            Sandbox: <code>https://cdpj-sandbox.partners.bancointer.com.br</code>
+                          </p>
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">Ambiente</Label>
+                          <Select
+                            value={interEnvironment}
+                            onValueChange={(val: any) => setInterEnvironment(val)}
+                          >
+                            <SelectTrigger className="bg-white text-xs">
+                              <SelectValue placeholder="Selecione o ambiente..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="production">Produção (Oficial)</SelectItem>
+                              <SelectItem value="sandbox">Sandbox (Testes)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Número da Conta Corrente Inter (Opcional)
+                          </Label>
+                          <Input
+                            value={interAccountNumberInput}
+                            onChange={(e) => setInterAccountNumberInput(e.target.value)}
+                            placeholder="Ex: 12345678-9"
+                            className="font-mono text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Client ID da Aplicação Inter
+                          </Label>
+                          <Input
+                            value={interClientId}
+                            onChange={(e) => setInterClientId(e.target.value)}
+                            placeholder="Ex: 9283e32b-34a1-43fd-88a2-..."
+                            className="font-mono text-xs"
+                            required
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
+                            <span>Client Secret da Aplicação Inter</span>
+                            {interConfig?.has_client_secret && (
+                              <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                Atual: {interConfig.masked_client_secret}
+                              </span>
+                            )}
+                          </Label>
+                          <Input
+                            type="password"
+                            value={interClientSecretInput}
+                            onChange={(e) => setInterClientSecretInput(e.target.value)}
+                            placeholder={
+                              interConfig?.has_client_secret
+                                ? '●●●●●●●●●● (Digite para alterar)'
+                                : 'Insira o Client Secret'
+                            }
+                            className="font-mono text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Chave Pix Vinculada à Conta Inter (Opcional)
+                          </Label>
+                          <Input
+                            value={interPixKeyInput}
+                            onChange={(e) => setInterPixKeyInput(e.target.value)}
+                            placeholder="Ex: financeiro@escritorio.com.br ou CNPJ"
+                            className="font-mono text-xs"
+                          />
+                          <p className="text-[10px] text-slate-400">
+                            Utilizada para cobranças com QR Code Pix integrado no Banco Inter.
+                          </p>
+                        </div>
+
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
+                            <span>Certificado Digital mTLS (.crt / .pem)</span>
+                            {interConfig?.has_cert && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
+                              >
+                                Certificado Salvo
+                              </Badge>
+                            )}
+                          </Label>
+                          <Textarea
+                            rows={3}
+                            value={interCertPemInput}
+                            onChange={(e) => setInterCertPemInput(e.target.value)}
+                            placeholder={
+                              interConfig?.has_cert
+                                ? '-----BEGIN CERTIFICATE-----\n[Certificado já cadastrado no sistema. Cole novo conteúdo para substituir]\n-----END CERTIFICATE-----'
+                                : '-----BEGIN CERTIFICATE-----\nCole o conteúdo completo do seu certificado público PEM\n-----END CERTIFICATE-----'
+                            }
+                            className="font-mono text-xs"
+                          />
+                        </div>
+
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
+                            <span>Chave Privada mTLS (.key / .pem)</span>
+                            {interConfig?.has_key && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
+                              >
+                                Chave Privada Salva
+                              </Badge>
+                            )}
+                          </Label>
+                          <Textarea
+                            rows={3}
+                            value={interKeyPemInput}
+                            onChange={(e) => setInterKeyPemInput(e.target.value)}
+                            placeholder={
+                              interConfig?.has_key
+                                ? '-----BEGIN PRIVATE KEY-----\n[Chave privada já cadastrada no sistema. Cole nova chave para substituir]\n-----END PRIVATE KEY-----'
+                                : '-----BEGIN PRIVATE KEY-----\nCole o conteúdo completo da sua chave privada PEM\n-----END PRIVATE KEY-----'
+                            }
+                            className="font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <div className="text-[11px] text-slate-500">
+                          {interConfig?.last_sync ? (
+                            <span>
+                              Último handshake:{' '}
+                              <strong>{formatBRDateTime(interConfig.last_sync)}</strong>
+                            </span>
+                          ) : (
+                            <span>Nenhum teste de conexão executado ainda.</span>
+                          )}
+                        </div>
+
+                        <Button
+                          type="submit"
+                          disabled={interSaving}
+                          className="bg-orange-600 hover:bg-orange-700 text-white text-xs gap-1.5"
+                        >
+                          {interSaving ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          {interSaving ? 'Salvando...' : 'Salvar Configuração Banco Inter'}
+                        </Button>
+                      </div>
+                    </form>
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Coluna 3: Guia e Requisitos */}
+              <div className="space-y-4">
+                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-orange-600" />
+                      Como Obter as Credenciais Inter
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      Requisitos da API de Cobrança e Pix do Banco Inter.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs text-slate-600">
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 1. Internet
+                        Banking PJ
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Acesse sua conta PJ no Banco Inter e vá em{' '}
+                        <strong>Conta Digital PJ &gt; Gestão de Acessos &gt; APIs</strong>.
+                      </p>
+                    </div>
+
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 2. Criar
+                        Aplicação
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Crie uma nova aplicação e selecione os escopos de{' '}
+                        <strong>Cobrança (Boleto)</strong> e <strong>Pix</strong>. Faça o download
+                        do arquivo de certificados mTLS (.crt e .key).
+                      </p>
+                    </div>
+
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 3. Client
+                        ID &amp; Secret
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        Copie o Client ID e Client Secret gerados pelo Inter e cole nos campos ao
+                        lado junto com o conteúdo dos certificados PEM.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-orange-50/60 rounded-lg border border-orange-200/60 text-[11px] text-orange-950 space-y-1">
+                      <p className="font-bold flex items-center gap-1">
+                        <Info className="w-3.5 h-3.5 text-orange-700" /> Bolepix e Baixa Automática:
+                      </p>
+                      <p className="text-slate-600 text-[10px] leading-relaxed">
+                        As cobranças geradas geram tanto o código de barras tradicional quanto o QR
+                        Code Pix Copia e Cola. Quando o cliente paga, a fatura recebe baixa
+                        automática e gera o lançamento financeiro de receita.
                       </p>
                     </div>
                   </CardContent>
@@ -2542,157 +3176,172 @@ export function Integracoes() {
         </Dialog>
       )}
 
-      {/* MODAL CONFIRMAÇÃO DE SINCRONIZAÇÃO ASAAS */}
-      <Dialog open={asaasConfirmSyncOpen} onOpenChange={setAsaasConfirmSyncOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <RefreshCw className="w-5 h-5 text-emerald-600" />
-              Sincronizar Clientes com Asaas
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Esta ação enviará todos os clientes cadastrados para o Asaas.
-            </DialogDescription>
-          </DialogHeader>
+      {/* MODAL CONFIGURAR SERVIÇO */}
+      <ErrorBoundary
+        inline
+        fallbackTitle="Erro no modal de configuração de serviço"
+        fallbackMessage="Não foi possível exibir o modal de edição deste conector fiscal."
+      >
+        {editingService && (
+          <Dialog open={!!editingService} onOpenChange={() => setEditingService(null)}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <Key className="w-5 h-5 text-blue-900" />
+                  Configurar {editingService.name}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Preencha a Base URL e credenciais de acesso fornecidas pelo serviço externo.
+                </DialogDescription>
+              </DialogHeader>
 
-          <div className="space-y-3 py-2 text-xs text-slate-600">
-            <p>
-              O sistema irá varrer a coleção de clientes (<code>users</code> com papel de cliente):
-            </p>
-            <ul className="list-disc pl-4 space-y-1 text-slate-700">
-              <li>
-                <strong>Verificação de duplicidade:</strong> clientes com CPF/CNPJ existente no
-                Asaas serão vinculados sem recriação.
-              </li>
-              <li>
-                <strong>Clientes sem identificador:</strong> serão criados automaticamente no Asaas.
-              </li>
-              <li>
-                <strong>Clientes sem CPF/CNPJ:</strong> serão ignorados com segurança e listados no
-                resumo.
-              </li>
-            </ul>
+              <div className="space-y-3.5 text-xs py-2">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Base URL do Serviço (API)</Label>
+                  <Input
+                    value={formData.base_url}
+                    onChange={(e) => setFormData({ ...formData, base_url: e.target.value })}
+                    placeholder="https://api.servico.com.br"
+                  />
+                </div>
 
-            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-900 text-[11px]">
-              <strong>Endpoint configurado:</strong>{' '}
-              <span className="font-mono">
-                {asaasBaseUrl || asaasConfig?.base_url || 'https://api.asaas.com'}
-              </span>
-            </div>
-          </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">API Key / Token</Label>
+                    <Input
+                      type="password"
+                      value={formData.api_key}
+                      onChange={(e) => setFormData({ ...formData, api_key: e.target.value })}
+                      placeholder="Chave pública ou token"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">API Secret / Webhook Secret</Label>
+                    <Input
+                      type="password"
+                      value={formData.api_secret}
+                      onChange={(e) => setFormData({ ...formData, api_secret: e.target.value })}
+                      placeholder="Chave secreta"
+                    />
+                  </div>
+                </div>
 
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={asaasSyncing}
-              onClick={() => setAsaasConfirmSyncOpen(false)}
-              className="text-xs"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={asaasSyncing}
-              onClick={handleSyncAsaasCustomers}
-              className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs gap-1.5"
-            >
-              {asaasSyncing ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              )}
-              {asaasSyncing ? 'Sincronizando clientes...' : 'Confirmar e Sincronizar'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">
+                    Certificado Digital (A1 / Arquivo)
+                  </Label>
+                  <Input
+                    value={formData.certificate_filename}
+                    onChange={(e) =>
+                      setFormData({ ...formData, certificate_filename: e.target.value })
+                    }
+                    placeholder="Nome do arquivo ou identificador do certificado na nuvem"
+                  />
+                </div>
 
-      {/* MODAL EMITIR NOTA FISCAL */}
-      <Dialog open={openEmitDialog} onOpenChange={setOpenEmitDialog}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <FileCheck className="w-5 h-5 text-blue-900" />
-              Emitir Documento Fiscal
-            </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Gere o registro fiscal no sistema. A transmissão direta à SEFAZ depende da conexão
-              ativa na aba de serviços.
-            </DialogDescription>
-          </DialogHeader>
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="enabled-toggle"
+                    checked={formData.enabled}
+                    onChange={(e) => setFormData({ ...formData, enabled: e.target.checked })}
+                    className="rounded border-slate-300 text-blue-900 focus:ring-blue-900 w-4 h-4"
+                  />
+                  <Label htmlFor="enabled-toggle" className="cursor-pointer font-medium text-xs">
+                    Ativar integração para sincronização contínua
+                  </Label>
+                </div>
 
-          <form onSubmit={handleEmitInvoice} className="space-y-3.5 text-xs">
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Cliente / Tomador do Serviço</Label>
-              <Select
-                value={emitForm.client_id}
-                onValueChange={(val) => setEmitForm({ ...emitForm, client_id: val })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o cliente..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {clients.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name} {c.tax_id ? `(${c.tax_id})` : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                {testResult && (
+                  <div
+                    className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
+                      testResult.success
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        : 'bg-rose-50 border-rose-200 text-rose-900'
+                    }`}
+                  >
+                    {testResult.success ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    )}
+                    <span>{testResult.message}</span>
+                  </div>
+                )}
+              </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Modelo Fiscal</Label>
-                <Select
-                  value={emitForm.type}
-                  onValueChange={(val: any) => setEmitForm({ ...emitForm, type: val })}
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleTestConnection}
+                  disabled={testing}
+                  className="text-xs mr-auto"
                 >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="NFS-e">NFS-e (Serviços)</SelectItem>
-                    <SelectItem value="NF-e">NF-e (Produtos / Mercadorias)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+                  {testing ? (
+                    <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <Plug className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  {testing ? 'Testando conexão...' : 'Testar Conexão'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setEditingService(null)}
+                  className="text-xs"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleSaveConfig}
+                  disabled={saving}
+                  className="bg-blue-900 hover:bg-blue-950 text-white text-xs"
+                >
+                  {saving ? 'Salvando...' : 'Salvar Configuração'}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
+      </ErrorBoundary>
 
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Número / RPS (opcional)</Label>
-                <Input
-                  value={emitForm.number}
-                  onChange={(e) => setEmitForm({ ...emitForm, number: e.target.value })}
-                  placeholder="Ex: 1052"
-                />
-              </div>
-            </div>
+      {/* MODAL CONFIRMAÇÃO DE SINCRONIZAÇÃO ASAAS */}
+      <ErrorBoundary
+        inline
+        fallbackTitle="Erro no modal de sincronização Asaas"
+        fallbackMessage="Não foi possível abrir o modal de sincronização."
+      >
+        <Dialog open={asaasConfirmSyncOpen} onOpenChange={setAsaasConfirmSyncOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <RefreshCw className="w-5 h-5 text-emerald-600" />
+                Sincronizar Clientes com Asaas
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Esta ação enviará todos os clientes cadastrados para o Asaas.
+              </DialogDescription>
+            </DialogHeader>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-semibold">Valor Total dos Serviços (R$)</Label>
-              <Input
-                type="number"
-                step="0.01"
-                required
-                value={emitForm.value}
-                onChange={(e) => setEmitForm({ ...emitForm, value: e.target.value })}
-                placeholder="0,00"
-              />
-            </div>
-
-            {/* Aviso visual obrigatório conforme especificação */}
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 space-y-1 text-xs">
-              <p className="font-bold flex items-center gap-1.5 text-amber-950">
-                <AlertCircle className="w-4 h-4 text-amber-600" /> Aviso de Envio SEFAZ:
+            <div className="space-y-3 py-2 text-xs text-slate-600">
+              <p>
+                O sistema fará a varredura de todos os usuários com papel <strong>Cliente</strong> e
+                enviará Nome, CPF/CNPJ, E-mail, Telefone e Endereço para a API do Asaas.
               </p>
-              <p className="text-[11px] leading-relaxed">
-                Este registro será criado com status <strong>"Pendente de Envio"</strong>. O envio e
-                transmissão em lote à SEFAZ ou Prefeitura dependem de conectar o serviço com
-                credenciais e certificado na aba <strong>Integrações</strong>.
-              </p>
+              <div className="p-3 bg-amber-50 rounded-md border border-amber-200 text-amber-900">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" /> Regra do Asaas:
+                </p>
+                <p className="text-[11px] mt-1 leading-relaxed">
+                  Clientes sem CPF ou CNPJ cadastrado serão ignorados automaticamente para evitar
+                  rejeição na API.
+                </p>
+              </div>
             </div>
 
             <DialogFooter>
@@ -2700,23 +3349,146 @@ export function Integracoes() {
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => setOpenEmitDialog(false)}
+                onClick={() => setAsaasConfirmSyncOpen(false)}
+                disabled={asaasSyncing}
                 className="text-xs"
               >
                 Cancelar
               </Button>
               <Button
-                type="submit"
+                type="button"
                 size="sm"
-                disabled={emitting}
-                className="bg-blue-900 hover:bg-blue-950 text-white text-xs"
+                onClick={handleSyncAsaasCustomers}
+                disabled={asaasSyncing}
+                className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs gap-1.5"
               >
-                {emitting ? 'Registrando...' : 'Registrar Emissão'}
+                {asaasSyncing ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                {asaasSyncing ? 'Sincronizando clientes...' : 'Confirmar e Sincronizar'}
               </Button>
             </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+          </DialogContent>
+        </Dialog>
+      </ErrorBoundary>
+
+      {/* MODAL EMITIR NOTA FISCAL */}
+      <ErrorBoundary
+        inline
+        fallbackTitle="Erro no diálogo de emissão fiscal"
+        fallbackMessage="Não foi possível exibir o formulário de emissão de nota fiscal."
+      >
+        <Dialog open={openEmitDialog} onOpenChange={setOpenEmitDialog}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <FileCheck className="w-5 h-5 text-blue-900" />
+                Emitir Documento Fiscal
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Gere o registro fiscal no sistema. A transmissão direta à SEFAZ depende da conexão
+                ativa na aba de serviços.
+              </DialogDescription>
+            </DialogHeader>
+
+            <form onSubmit={handleEmitInvoice} className="space-y-3.5 text-xs">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Cliente / Tomador do Serviço</Label>
+                <Select
+                  value={emitForm.client_id}
+                  onValueChange={(val) => setEmitForm({ ...emitForm, client_id: val })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o cliente..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {clients
+                      .filter((c) => Boolean(c && c.id && String(c.id).trim()))
+                      .map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name} {c.tax_id ? `(${c.tax_id})` : ''}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Modelo Fiscal</Label>
+                  <Select
+                    value={emitForm.type}
+                    onValueChange={(val: any) => setEmitForm({ ...emitForm, type: val })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NFS-e">NFS-e (Serviços)</SelectItem>
+                      <SelectItem value="NF-e">NF-e (Produtos / Mercadorias)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Número / RPS (opcional)</Label>
+                  <Input
+                    value={emitForm.number}
+                    onChange={(e) => setEmitForm({ ...emitForm, number: e.target.value })}
+                    placeholder="Ex: 1052"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold">Valor Total dos Serviços (R$)</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={emitForm.value}
+                  onChange={(e) => setEmitForm({ ...emitForm, value: e.target.value })}
+                  placeholder="0,00"
+                />
+              </div>
+
+              {/* Aviso visual obrigatório conforme especificação */}
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 space-y-1 text-xs">
+                <p className="font-bold flex items-center gap-1.5 text-amber-950">
+                  <AlertCircle className="w-4 h-4 text-amber-600" /> Aviso de Envio SEFAZ:
+                </p>
+                <p className="text-[11px] leading-relaxed">
+                  Este registro será criado com status <strong>"Pendente de Envio"</strong>. O envio
+                  e transmissão em lote à SEFAZ ou Prefeitura dependem de conectar o serviço com
+                  credenciais e certificado na aba <strong>Integrações</strong>.
+                </p>
+              </div>
+
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setOpenEmitDialog(false)}
+                  className="text-xs"
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={emitting}
+                  className="bg-blue-900 hover:bg-blue-950 text-white text-xs"
+                >
+                  {emitting ? 'Registrando...' : 'Registrar Emissão'}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </ErrorBoundary>
     </div>
   )
 }

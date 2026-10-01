@@ -7,9 +7,10 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
   Select,
   SelectContent,
@@ -17,68 +18,128 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  CreditCard,
-  QrCode,
-  FileText,
-  ExternalLink,
-  Copy,
-  Check,
-  AlertCircle,
-  RefreshCw,
-  Loader2,
-  DollarSign,
-  AlertTriangle,
-  Receipt,
-  Download,
-} from 'lucide-react'
 import { toast } from 'sonner'
-import { asaasService } from '@/services/asaas'
-import { calculateInvoiceLateFee } from '@/lib/late-fee'
 import { formatBRDate } from '@/lib/date-utils'
+import { calculateInvoiceLateFee } from '@/lib/late-fee'
+import { asaasService } from '@/services/asaas'
+import { interService } from '@/services/inter'
 import type { Invoice } from '@/services/invoices'
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  Copy,
+  DollarSign,
+  Download,
+  ExternalLink,
+  FileText,
+  Loader2,
+  QrCode,
+  RefreshCw,
+  Building,
+} from 'lucide-react'
 
-interface Props {
+interface AsaasPaymentDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   invoice: Invoice | null
   onSuccess?: () => void
 }
 
-export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: Props) {
+export function AsaasPaymentDialog({
+  open,
+  onOpenChange,
+  invoice,
+  onSuccess,
+}: AsaasPaymentDialogProps) {
+  const [selectedProvider, setSelectedProvider] = useState<'asaas' | 'inter'>('asaas')
+  const [isAsaasConfigured, setIsAsaasConfigured] = useState(false)
+  const [isInterConfigured, setIsInterConfigured] = useState(false)
+  const [loadingConfig, setLoadingConfig] = useState(false)
+
+  // Asaas Form State
   const [billingType, setBillingType] = useState<'BOLETO' | 'PIX' | 'CREDIT_CARD' | 'UNDEFINED'>(
     'BOLETO',
   )
+  const [fineValueInput, setFineValueInput] = useState<string>('2')
   const [fineType, setFineType] = useState<'PERCENTAGE' | 'FIXED'>('PERCENTAGE')
-  const [fineValueInput, setFineValueInput] = useState<string>('')
-  const [interestValueInput, setInterestValueInput] = useState<string>('')
-  const [descriptionInput, setDescriptionInput] = useState<string>('')
+  const [interestValueInput, setInterestValueInput] = useState<string>('1')
+  const [descriptionInput, setDescriptionInput] = useState('')
+
+  // Loading & Feedback
   const [submitting, setSubmitting] = useState(false)
   const [checkingStatus, setCheckingStatus] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [createdPayment, setCreatedPayment] = useState<any>(null)
   const [copiedField, setCopiedField] = useState<string | null>(null)
+
+  // Result state
+  const [createdPayment, setCreatedPayment] = useState<any>(null)
   const [forceNewModal, setForceNewModal] = useState(false)
 
-  // Preencher valores padrão ao abrir
+  // Carregar status das credenciais e definir provedor preferido
+  useEffect(() => {
+    if (open) {
+      setLoadingConfig(true)
+      interService
+        .getConfig()
+        .then((cfg) => {
+          setIsAsaasConfigured(Boolean(cfg.is_asaas_configured))
+          setIsInterConfigured(Boolean(cfg.is_inter_configured || cfg.configured))
+          const defaultProv = (cfg.default_payment_provider as 'asaas' | 'inter') || 'asaas'
+
+          // Se a fatura já tem cobrança gerada por um provedor específico, priorizar esse provedor
+          if (invoice?.inter_nosso_numero) {
+            setSelectedProvider('inter')
+          } else if (invoice?.asaas_payment_id) {
+            setSelectedProvider('asaas')
+          } else if (defaultProv === 'inter' && (cfg.is_inter_configured || cfg.configured)) {
+            setSelectedProvider('inter')
+          } else if (cfg.is_asaas_configured) {
+            setSelectedProvider('asaas')
+          } else if (cfg.is_inter_configured || cfg.configured) {
+            setSelectedProvider('inter')
+          } else {
+            setSelectedProvider('asaas')
+          }
+        })
+        .catch(() => {
+          setIsAsaasConfigured(true) // fallback seguro
+        })
+        .finally(() => {
+          setLoadingConfig(false)
+        })
+    }
+  }, [open, invoice])
+
   useEffect(() => {
     if (open && invoice) {
       setErrorMessage(null)
       setForceNewModal(false)
 
-      // Se já tiver cobrança gerada, mostrar
-      if (invoice.asaas_payment_id) {
+      if (invoice.inter_nosso_numero) {
         setCreatedPayment({
+          provider: 'inter',
+          id: invoice.inter_nosso_numero,
+          nosso_numero: invoice.inter_nosso_numero,
+          status: invoice.inter_status || 'EMABERTO',
+          value: invoice.amount,
+          identification_field: invoice.linha_digitavel,
+          pix_payload: invoice.pix_copia_cola,
+          bank_slip_url: invoice.link_pdf_boleto,
+          billing_type: 'BOLETO_PIX',
+        })
+      } else if (invoice.asaas_payment_id) {
+        setCreatedPayment({
+          provider: 'asaas',
           id: invoice.asaas_payment_id,
           invoice_url: invoice.asaas_payment_url,
           status: invoice.asaas_payment_status || 'PENDING',
           billing_type: invoice.asaas_billing_type || 'BOLETO',
           value: invoice.amount,
           net_value: invoice.asaas_net_value,
-          identification_field: invoice.asaas_identification_field,
-          bank_slip_url: invoice.asaas_bank_slip_url,
-          pix_payload: invoice.asaas_pix_payload,
+          identification_field: invoice.linha_digitavel || invoice.asaas_identification_field,
+          bank_slip_url: invoice.link_pdf_boleto || invoice.asaas_bank_slip_url,
+          pix_payload: invoice.pix_copia_cola || invoice.asaas_pix_payload,
           pix_qr_code: invoice.asaas_pix_qr_code,
           late_fee_value: invoice.asaas_late_fee_value,
         })
@@ -92,9 +153,9 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
         setFineType('PERCENTAGE')
         setFineValueInput(String(calc.percent))
       } else {
-        setFineValueInput('2') // padrão brasileiro comum: 2%
+        setFineValueInput('2')
       }
-      setInterestValueInput('1') // padrão brasileiro comum: 1% ao mês
+      setInterestValueInput('1')
       setDescriptionInput('')
     }
   }, [open, invoice])
@@ -128,21 +189,55 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
       : null
 
     try {
-      const res = await asaasService.createPayment({
-        invoice_id: invoice.id,
-        billing_type: billingType,
-        fine_value: fineNum && !isNaN(fineNum) && fineNum > 0 ? fineNum : null,
-        fine_type: fineType,
-        interest_value: interestNum && !isNaN(interestNum) && interestNum > 0 ? interestNum : null,
-        description: descriptionInput.trim() || undefined,
-      })
+      if (selectedProvider === 'inter') {
+        const res = await interService.createCharge({
+          invoice_id: invoice.id,
+          fine_value: fineNum && !isNaN(fineNum) && fineNum > 0 ? fineNum : null,
+          fine_type: fineType,
+          interest_value:
+            interestNum && !isNaN(interestNum) && interestNum > 0 ? interestNum : null,
+          description: descriptionInput.trim() || undefined,
+        })
 
-      setCreatedPayment(res.payment)
-      setForceNewModal(false)
-      toast.success('Cobrança gerada com sucesso no Asaas!')
+        setCreatedPayment({
+          provider: 'inter',
+          id: res.payment.nosso_numero,
+          nosso_numero: res.payment.nosso_numero,
+          codigo_solicitacao: res.payment.codigo_solicitacao,
+          status: res.payment.status,
+          value: res.payment.valor,
+          due_date: res.payment.due_date,
+          identification_field: res.payment.linha_digitavel,
+          pix_payload: res.payment.pix_copia_cola,
+          bank_slip_url: res.payment.link_pdf_boleto,
+          billing_type: 'BOLETO_PIX',
+          late_fee_value: res.payment.late_fee_value,
+        })
+        setForceNewModal(false)
+        toast.success('Cobrança gerada com sucesso no Banco Inter (Boleto + Pix)!')
+      } else {
+        const res = await asaasService.createPayment({
+          invoice_id: invoice.id,
+          billing_type: billingType,
+          fine_value: fineNum && !isNaN(fineNum) && fineNum > 0 ? fineNum : null,
+          fine_type: fineType,
+          interest_value:
+            interestNum && !isNaN(interestNum) && interestNum > 0 ? interestNum : null,
+          description: descriptionInput.trim() || undefined,
+        })
+
+        setCreatedPayment({
+          provider: 'asaas',
+          id: res.payment.id,
+          ...res.payment,
+        })
+        setForceNewModal(false)
+        toast.success('Cobrança gerada com sucesso no Asaas!')
+      }
+
       if (onSuccess) onSuccess()
     } catch (err: any) {
-      const msg = err?.message || 'Falha ao gerar cobrança no Asaas.'
+      const msg = err?.message || 'Falha ao gerar cobrança no provedor selecionado.'
       setErrorMessage(msg)
     } finally {
       setSubmitting(false)
@@ -153,87 +248,146 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
     setCheckingStatus(true)
     setErrorMessage(null)
     try {
-      const paymentId = createdPayment?.id || invoice.asaas_payment_id
-      const res = await asaasService.checkPaymentStatus({
-        invoice_id: invoice.id,
-        payment_id: paymentId,
-      })
+      const provider = createdPayment?.provider || (invoice.inter_nosso_numero ? 'inter' : 'asaas')
 
-      setCreatedPayment((prev: any) => ({
-        ...prev,
-        status: res.payment.status,
-        net_value: res.payment.net_value,
-        invoice_url: res.payment.invoice_url || prev?.invoice_url,
-        bank_slip_url: res.payment.bank_slip_url || prev?.bank_slip_url,
-      }))
+      if (provider === 'inter') {
+        const res = await interService.checkChargeStatus({
+          invoice_id: invoice.id,
+          nosso_numero: createdPayment?.nosso_numero || invoice.inter_nosso_numero,
+        })
 
-      toast.success(res.message || 'Status atualizado com sucesso!')
+        setCreatedPayment((prev: any) => ({
+          ...prev,
+          status: res.payment.status,
+          identification_field: res.payment.linha_digitavel || prev?.identification_field,
+          pix_payload: res.payment.pix_copia_cola || prev?.pix_payload,
+        }))
+
+        toast.success(res.message || 'Status atualizado no Banco Inter!')
+      } else {
+        const paymentId = createdPayment?.id || invoice.asaas_payment_id
+        const res = await asaasService.checkPaymentStatus({
+          invoice_id: invoice.id,
+          payment_id: paymentId,
+        })
+
+        setCreatedPayment((prev: any) => ({
+          ...prev,
+          status: res.payment.status,
+          net_value: res.payment.net_value,
+          invoice_url: res.payment.invoice_url || prev?.invoice_url,
+          bank_slip_url: res.payment.bank_slip_url || prev?.bank_slip_url,
+        }))
+
+        toast.success(res.message || 'Status atualizado no Asaas!')
+      }
+
       if (onSuccess) onSuccess()
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Erro ao consultar status no Asaas.')
+      setErrorMessage(err?.message || 'Erro ao consultar status.')
     } finally {
       setCheckingStatus(false)
     }
   }
 
   // Identificar se a cobrança existente deve ser mostrada primeiro
-  const hasExistingPayment = Boolean(invoice.asaas_payment_id) && !forceNewModal
+  const hasExistingPayment =
+    Boolean(invoice.asaas_payment_id || invoice.inter_nosso_numero) && !forceNewModal
+
   const currentPayment =
     createdPayment ||
-    (invoice.asaas_payment_id
+    (invoice.inter_nosso_numero
       ? {
-          id: invoice.asaas_payment_id,
-          invoice_url: invoice.asaas_payment_url,
-          status: invoice.asaas_payment_status || 'PENDING',
-          billing_type: invoice.asaas_billing_type || 'BOLETO',
+          provider: 'inter',
+          id: invoice.inter_nosso_numero,
+          nosso_numero: invoice.inter_nosso_numero,
+          status: invoice.inter_status || 'EMABERTO',
+          billing_type: 'BOLETO_PIX',
           value: invoice.amount,
-          net_value: invoice.asaas_net_value,
-          identification_field: invoice.asaas_identification_field,
-          bank_slip_url: invoice.asaas_bank_slip_url,
-          pix_payload: invoice.asaas_pix_payload,
-          pix_qr_code: invoice.asaas_pix_qr_code,
+          identification_field: invoice.linha_digitavel,
+          bank_slip_url: invoice.link_pdf_boleto,
+          pix_payload: invoice.pix_copia_cola,
           late_fee_value: invoice.asaas_late_fee_value,
         }
-      : null)
+      : invoice.asaas_payment_id
+        ? {
+            provider: 'asaas',
+            id: invoice.asaas_payment_id,
+            invoice_url: invoice.asaas_payment_url || invoice.link_pagamento,
+            status: invoice.asaas_payment_status || 'PENDING',
+            billing_type: invoice.asaas_billing_type || 'BOLETO',
+            value: invoice.amount,
+            net_value: invoice.asaas_net_value,
+            identification_field: invoice.linha_digitavel || invoice.asaas_identification_field,
+            bank_slip_url: invoice.link_pdf_boleto || invoice.asaas_bank_slip_url,
+            pix_payload: invoice.pix_copia_cola || invoice.asaas_pix_payload,
+            pix_qr_code: invoice.asaas_pix_qr_code,
+            late_fee_value: invoice.asaas_late_fee_value,
+          }
+        : null)
 
-  const isPix = currentPayment?.billing_type === 'PIX' || Boolean(currentPayment?.pix_payload)
+  const isPix =
+    currentPayment?.billing_type === 'PIX' ||
+    currentPayment?.billing_type === 'BOLETO_PIX' ||
+    Boolean(currentPayment?.pix_payload)
   const isBoleto =
-    currentPayment?.billing_type === 'BOLETO' || Boolean(currentPayment?.identification_field)
+    currentPayment?.billing_type === 'BOLETO' ||
+    currentPayment?.billing_type === 'BOLETO_PIX' ||
+    Boolean(currentPayment?.identification_field)
 
   const statusLabel = (st?: string) => {
     switch (st?.toUpperCase()) {
       case 'RECEIVED':
       case 'CONFIRMED':
       case 'RECEIVED_IN_CASH':
+      case 'PAGO':
+      case 'RECEBIDO':
+      case 'LIQUIDADO':
         return {
           label: 'Pago / Confirmado',
           cls: 'bg-emerald-100 text-emerald-800 border-emerald-300',
         }
       case 'PENDING':
+      case 'EMABERTO':
+      case 'A_RECEBER':
         return {
           label: 'Aguardando Pagamento',
           cls: 'bg-amber-100 text-amber-800 border-amber-300',
         }
       case 'OVERDUE':
+      case 'VENCIDO':
+      case 'EXPIRADO':
         return { label: 'Vencida / Em Atraso', cls: 'bg-rose-100 text-rose-800 border-rose-300' }
       case 'REFUNDED':
-        return { label: 'Estornado', cls: 'bg-slate-100 text-slate-800 border-slate-300' }
+      case 'CANCELADO':
+      case 'BAIXADO':
+        return {
+          label: 'Cancelado / Estornado',
+          cls: 'bg-slate-100 text-slate-800 border-slate-300',
+        }
       default:
         return { label: st || 'Pendente', cls: 'bg-blue-100 text-blue-800 border-blue-300' }
     }
   }
+
+  const providerTitle =
+    currentPayment?.provider === 'inter' ? 'Banco Inter (Boleto/Pix)' : 'Asaas (Pagamentos)'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center font-bold">
+            <div
+              className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-white ${
+                selectedProvider === 'inter' ? 'bg-orange-600' : 'bg-teal-700'
+              }`}
+            >
               $
             </div>
             <div>
               <DialogTitle className="text-lg font-bold text-slate-900">
-                Cobrança Asaas — {invoiceNumber}
+                Gerar / Visualizar Cobrança — {invoiceNumber}
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
                 Cliente: {clientName} {clientCpfCnpj ? `(${clientCpfCnpj})` : ''}
@@ -247,18 +401,17 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5 text-xs text-rose-900 animate-fade-in">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <div className="flex-1 space-y-1">
-              <p className="font-semibold">Atenção na integração com o Asaas:</p>
+              <p className="font-semibold">Atenção na integração de pagamentos:</p>
               <p className="leading-relaxed whitespace-pre-wrap">{errorMessage}</p>
-              {errorMessage.includes('sincronize em Integrações') && (
-                <div className="pt-1">
-                  <a
-                    href="/integracoes?tab=asaas"
-                    className="font-bold underline text-rose-800 hover:text-rose-950 inline-flex items-center gap-1"
-                  >
-                    Ir para Integrações → Asaas <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-              )}
+              <div className="pt-1">
+                <a
+                  href={`/integracoes?tab=${selectedProvider}`}
+                  className="font-bold underline text-rose-800 hover:text-rose-950 inline-flex items-center gap-1"
+                >
+                  Ir para Integrações → {selectedProvider === 'inter' ? 'Banco Inter' : 'Asaas'}{' '}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
             </div>
           </div>
         )}
@@ -270,7 +423,18 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-xs text-slate-500 block">ID Asaas:</span>
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Badge
+                      className={`text-[10px] uppercase font-bold text-white ${
+                        currentPayment.provider === 'inter' ? 'bg-orange-600' : 'bg-teal-700'
+                      }`}
+                    >
+                      {providerTitle}
+                    </Badge>
+                  </div>
+                  <span className="text-xs text-slate-500 block">
+                    {currentPayment.provider === 'inter' ? 'Nosso Número:' : 'ID Asaas:'}
+                  </span>
                   <span className="font-mono text-xs font-bold text-slate-800">
                     {currentPayment.id}
                   </span>
@@ -288,7 +452,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                     className="h-7 text-xs px-2"
                     onClick={handleCheckStatus}
                     disabled={checkingStatus}
-                    title="Consultar status em tempo real no Asaas"
+                    title="Consultar status em tempo real no banco/provedor"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 mr-1 text-slate-600 ${checkingStatus ? 'animate-spin' : ''}`}
@@ -316,7 +480,9 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                 <div>
                   <span className="text-slate-500 block">Forma:</span>
                   <span className="font-medium text-slate-700">
-                    {currentPayment.billing_type || 'Boleto/Pix'}
+                    {currentPayment.provider === 'inter'
+                      ? 'Bolepix (Boleto + Pix)'
+                      : currentPayment.billing_type || 'Boleto/Pix'}
                   </span>
                 </div>
               </div>
@@ -328,7 +494,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
               )}
             </div>
 
-            {/* Ações principais (Link do Asaas & Boleto PDF) */}
+            {/* Ações principais (Link / PDF) */}
             <div className="flex flex-wrap gap-2">
               {currentPayment.invoice_url && (
                 <Button
@@ -338,7 +504,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                 >
                   <a href={currentPayment.invoice_url} target="_blank" rel="noopener noreferrer">
                     <ExternalLink className="w-4 h-4 mr-1.5" />
-                    Abrir Fatura / Link Asaas
+                    Abrir Fatura Online
                   </a>
                 </Button>
               )}
@@ -348,7 +514,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                   asChild
                   variant="outline"
                   size="sm"
-                  className="border-slate-300 text-slate-700 hover:bg-slate-50"
+                  className="border-slate-300 text-slate-700 hover:bg-slate-50 flex-1"
                 >
                   <a href={currentPayment.bank_slip_url} target="_blank" rel="noopener noreferrer">
                     <Download className="w-4 h-4 mr-1.5" />
@@ -384,7 +550,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                   <FileText className="w-3.5 h-3.5" /> Linha Digitável
                 </TabsTrigger>
                 <TabsTrigger value="link" className="text-xs flex items-center gap-1">
-                  <ExternalLink className="w-3.5 h-3.5" /> Link Direto
+                  <ExternalLink className="w-3.5 h-3.5" /> Link / Detalhes
                 </TabsTrigger>
               </TabsList>
 
@@ -432,7 +598,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                   </div>
                 ) : (
                   <div className="text-xs text-slate-500 bg-slate-50 p-3 rounded text-center">
-                    QR Code Pix não disponível de imediato ou fatura gerada com outra forma.
+                    Código Pix Copia e Cola não gerado ou aguardando processamento bancário.
                   </div>
                 )}
               </TabsContent>
@@ -468,7 +634,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                   </div>
                 ) : (
                   <div className="text-xs text-slate-500 bg-slate-50 p-3 rounded text-center">
-                    Linha digitável indisponível ou cobrança gerada via Pix/Cartão.
+                    Linha digitável indisponível de imediato.
                   </div>
                 )}
               </TabsContent>
@@ -476,19 +642,22 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
               {/* ABA LINK */}
               <TabsContent value="link" className="space-y-3 pt-2">
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-slate-600">
-                    URL pública da fatura (Checkout Asaas):
-                  </Label>
+                  <Label className="text-xs text-slate-600">URL pública de pagamento ou PDF:</Label>
                   <div className="flex items-center gap-2">
                     <Input
                       readOnly
-                      value={currentPayment.invoice_url || ''}
+                      value={currentPayment.invoice_url || currentPayment.bank_slip_url || ''}
                       className="text-xs font-mono bg-slate-50 select-all"
                     />
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => handleCopy(currentPayment.invoice_url, 'url2')}
+                      onClick={() =>
+                        handleCopy(
+                          currentPayment.invoice_url || currentPayment.bank_slip_url || '',
+                          'url2',
+                        )
+                      }
                       className="shrink-0"
                     >
                       {copiedField === 'url2' ? (
@@ -506,7 +675,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
               </TabsContent>
             </Tabs>
 
-            {/* Opção de gerar nova cobrança (protegida contra duplicidade) */}
+            {/* Opção de gerar nova cobrança */}
             <div className="pt-3 border-t border-slate-200 flex justify-between items-center text-xs">
               <span className="text-slate-400">Deseja emitir uma nova cobrança substituta?</span>
               <Button
@@ -522,14 +691,90 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
         ) : (
           /* MODO 2: Formulário para Gerar Nova Cobrança */
           <div className="space-y-4">
+            {/* Seletor de Provedor de Pagamento (Banco Inter vs Asaas) */}
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+              <Label className="text-xs font-bold text-slate-800 flex items-center justify-between">
+                <span>Escolha o Provedor de Pagamento:</span>
+                <span className="text-[10px] text-slate-400 font-normal">
+                  Configure em Integrações
+                </span>
+              </Label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSelectedProvider('asaas')}
+                  className={`p-3 rounded-lg border text-left transition-all flex flex-col justify-between ${
+                    selectedProvider === 'asaas'
+                      ? 'border-teal-600 bg-teal-50/50 ring-2 ring-teal-500/20'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="font-bold text-xs text-slate-900">Asaas</span>
+                    <Badge
+                      variant="outline"
+                      className={`text-[9px] ${
+                        isAsaasConfigured
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      {isAsaasConfigured ? 'Pronto' : 'Pendente'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Boleto, Pix e Link de Cartão de Crédito
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedProvider('inter')}
+                  className={`p-3 rounded-lg border text-left transition-all flex flex-col justify-between ${
+                    selectedProvider === 'inter'
+                      ? 'border-orange-600 bg-orange-50/50 ring-2 ring-orange-500/20'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between w-full">
+                    <span className="font-bold text-xs text-slate-900">Banco Inter</span>
+                    <Badge
+                      variant="outline"
+                      className={`text-[9px] ${
+                        isInterConfigured
+                          ? 'bg-orange-50 text-orange-700 border-orange-200'
+                          : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}
+                    >
+                      {isInterConfigured ? 'Pronto' : 'Pendente'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Bolepix direto na conta PJ via mTLS
+                  </p>
+                </button>
+              </div>
+
+              {!isAsaasConfigured && !isInterConfigured && (
+                <div className="p-2.5 bg-amber-50 rounded border border-amber-200 text-amber-900 text-xs">
+                  ⚠️ Nenhum provedor de pagamento está com credenciais ativas. Acesse{' '}
+                  <a href="/integracoes" className="font-bold underline">
+                    Integrações
+                  </a>{' '}
+                  para cadastrar.
+                </div>
+              )}
+            </div>
+
             {/* Aviso se já existia cobrança anterior */}
-            {invoice.asaas_payment_id && (
+            {(invoice.asaas_payment_id || invoice.inter_nosso_numero) && (
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-2 text-xs text-amber-900">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div className="flex-1">
-                  <strong>Atenção:</strong> Esta fatura já possui uma cobrança registrada no Asaas (
-                  <code>{invoice.asaas_payment_id}</code>). Gerar outra cobrança criará um novo
-                  registro no Asaas.
+                  <strong>Atenção:</strong> Esta fatura já possui uma cobrança registrada (
+                  <code>{invoice.inter_nosso_numero || invoice.asaas_payment_id}</code>). Gerar
+                  outra cobrança emitirá um novo título bancário.
                   <button
                     type="button"
                     onClick={() => setForceNewModal(false)}
@@ -555,42 +800,37 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Cliente Sincronizado:</span>
-                <span className="font-medium text-teal-800">
+                <span className="font-medium text-slate-800">
                   {invoice.expand?.client_id?.name || 'Cliente'}
                 </span>
               </div>
             </div>
 
-            {/* Seleção de Forma de Pagamento */}
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">
-                Forma de Pagamento no Asaas
-              </Label>
-              <Select value={billingType} onValueChange={(val: any) => setBillingType(val)}>
-                <SelectTrigger className="h-9 text-xs">
-                  <SelectValue placeholder="Selecione a forma" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="BOLETO">Boleto Bancário (com código de barras)</SelectItem>
-                  <SelectItem value="PIX">Pix (QR Code Dinâmico e Copia e Cola)</SelectItem>
-                  <SelectItem value="CREDIT_CARD">Cartão de Crédito (Link de Checkout)</SelectItem>
-                  <SelectItem value="UNDEFINED">
-                    Fatura Completa (Cliente escolhe Boleto, Pix ou Cartão)
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-[11px] text-slate-500">
-                {billingType === 'CREDIT_CARD'
-                  ? 'Gera o link de checkout seguro do Asaas para o cliente pagar com cartão, sem trafegar dados no nosso sistema.'
-                  : billingType === 'UNDEFINED'
-                    ? 'O cliente poderá optar por Boleto, Pix ou Cartão na página de pagamento do Asaas.'
-                    : billingType === 'PIX'
-                      ? 'Gera QR Code Pix com chave instantânea.'
-                      : 'Gera boleto bancário com registro e linha digitável.'}
-              </p>
-            </div>
+            {/* Configurações específicas de Asaas caso selecionado */}
+            {selectedProvider === 'asaas' && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
+                  Forma de Pagamento no Asaas
+                </Label>
+                <Select value={billingType} onValueChange={(val: any) => setBillingType(val)}>
+                  <SelectTrigger className="h-9 text-xs">
+                    <SelectValue placeholder="Selecione a forma" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BOLETO">Boleto Bancário (com código de barras)</SelectItem>
+                    <SelectItem value="PIX">Pix (QR Code Dinâmico e Copia e Cola)</SelectItem>
+                    <SelectItem value="CREDIT_CARD">
+                      Cartão de Crédito (Link de Checkout)
+                    </SelectItem>
+                    <SelectItem value="UNDEFINED">
+                      Fatura Completa (Cliente escolhe Boleto, Pix ou Cartão)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
-            {/* Campo Opcional: Multa de Atraso */}
+            {/* Campo: Multa de Atraso e Juros */}
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                 <AlertTriangle className="w-4 h-4 text-amber-600" />
@@ -626,7 +866,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                     </Select>
                   </div>
                   <span className="text-[10px] text-slate-400">
-                    Aplicada uma única vez após a data de vencimento.
+                    Aplicada após a data de vencimento.
                   </span>
                 </div>
 
@@ -642,7 +882,7 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                     className="h-8 text-xs"
                   />
                   <span className="text-[10px] text-slate-400">
-                    Calculado proporcionalmente aos dias de atraso pelo Asaas.
+                    Calculado proporcionalmente aos dias de atraso.
                   </span>
                 </div>
               </div>
@@ -674,18 +914,26 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
                 type="button"
                 size="sm"
                 onClick={handleCreatePayment}
-                disabled={submitting}
-                className="bg-teal-600 hover:bg-teal-700 text-white"
+                disabled={
+                  submitting ||
+                  (selectedProvider === 'asaas' && !isAsaasConfigured) ||
+                  (selectedProvider === 'inter' && !isInterConfigured)
+                }
+                className={
+                  selectedProvider === 'inter'
+                    ? 'bg-orange-600 hover:bg-orange-700 text-white'
+                    : 'bg-teal-600 hover:bg-teal-700 text-white'
+                }
               >
                 {submitting ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                    Gerando Cobrança no Asaas...
+                    Gerando Cobrança no {selectedProvider === 'inter' ? 'Banco Inter' : 'Asaas'}...
                   </>
                 ) : (
                   <>
                     <DollarSign className="w-4 h-4 mr-1" />
-                    Confirmar e Gerar Cobrança
+                    Gerar Cobrança ({selectedProvider === 'inter' ? 'Banco Inter' : 'Asaas'})
                   </>
                 )}
               </Button>
@@ -696,3 +944,4 @@ export function AsaasPaymentDialog({ open, onOpenChange, invoice, onSuccess }: P
     </Dialog>
   )
 }
+export default AsaasPaymentDialog

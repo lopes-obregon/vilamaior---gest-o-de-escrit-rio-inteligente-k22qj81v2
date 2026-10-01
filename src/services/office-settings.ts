@@ -15,6 +15,18 @@ export interface OfficeSettings {
   representative_name?: string
   representative_role?: string
   contract_variables?: any[]
+  default_payment_provider?: 'asaas' | 'inter' | string
+  asaas_base_url?: string
+  asaas_api_key?: string
+  asaas_environment?: string
+  inter_base_url?: string
+  inter_client_id?: string
+  inter_client_secret?: string
+  inter_cert_pem?: string
+  inter_key_pem?: string
+  inter_pix_key?: string
+  inter_environment?: string
+  inter_account_number?: string
   created: string
   updated: string
 }
@@ -30,6 +42,7 @@ export interface OfficeSettingsFormData {
   representative_name?: string
   representative_role?: string
   contract_variables?: any[]
+  default_payment_provider?: 'asaas' | 'inter' | string
 }
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSettingsFormData = {
