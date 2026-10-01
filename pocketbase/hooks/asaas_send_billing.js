@@ -263,7 +263,16 @@ routerAdd(
         const apiToken = waConfig.getString('api_token')
         if (apiUrl && apiToken) {
           try {
-            const sendUrl = apiUrl.replace(/\/+$/, '') + '/message/sendText/' + instanceName
+            let normPhone = cleanPhone
+            while (normPhone.startsWith('0')) normPhone = normPhone.slice(1)
+            if (normPhone.length === 10 || normPhone.length === 11) {
+              normPhone = '55' + normPhone
+            } else if (normPhone.startsWith('5555') && normPhone.length >= 14) {
+              normPhone = normPhone.slice(2)
+            }
+
+            const sendUrl =
+              apiUrl.replace(/\/+$/, '') + '/message/sendText/' + encodeURIComponent(instanceName)
             const res = $http.send({
               url: sendUrl,
               method: 'POST',
@@ -272,7 +281,8 @@ routerAdd(
                 apikey: apiToken,
               },
               body: JSON.stringify({
-                number: cleanPhone,
+                number: normPhone,
+                text: messageText,
                 textMessage: { text: messageText },
               }),
               timeout: 20,
@@ -285,9 +295,20 @@ routerAdd(
                 $app.save(msgRecord)
               }
             } else {
+              const rawBody = (res.raw || '').toString()
+              let detailed = `Gateway retornou HTTP ${res.statusCode}`
+              try {
+                const parsed = res.json || JSON.parse(rawBody || '{}')
+                if (parsed.response && parsed.response.message) {
+                  const m = parsed.response.message
+                  detailed = Array.isArray(m) ? m.join('; ') : String(m)
+                } else if (parsed.message) {
+                  detailed = String(parsed.message)
+                }
+              } catch (_) {}
               dispatchSuccess = false
               dispatchStatus = 'failed'
-              dispatchError = `Gateway retornou HTTP ${res.statusCode}`
+              dispatchError = detailed
               if (msgRecord) {
                 msgRecord.set('status', 'failed')
                 $app.save(msgRecord)

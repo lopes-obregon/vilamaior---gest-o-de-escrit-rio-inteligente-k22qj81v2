@@ -288,7 +288,16 @@ routerAdd(
         } else if (waProvider === 'gateway') {
           if (waApiUrl && waToken) {
             try {
-              const sendUrl = waApiUrl.replace(/\/+$/, '') + '/message/sendText/' + waInstance
+              let normPhone = clientPhone
+              while (normPhone.startsWith('0')) normPhone = normPhone.slice(1)
+              if (normPhone.length === 10 || normPhone.length === 11) {
+                normPhone = '55' + normPhone
+              } else if (normPhone.startsWith('5555') && normPhone.length >= 14) {
+                normPhone = normPhone.slice(2)
+              }
+
+              const sendUrl =
+                waApiUrl.replace(/\/+$/, '') + '/message/sendText/' + encodeURIComponent(waInstance)
               const res = $http.send({
                 url: sendUrl,
                 method: 'POST',
@@ -297,22 +306,34 @@ routerAdd(
                   apikey: waToken,
                 },
                 body: JSON.stringify({
-                  number: clientPhone,
-                  textMessage: { text: messageText },
+                  number: normPhone,
+                  text: messageContent,
+                  textMessage: { text: messageContent },
                 }),
                 timeout: 20,
               })
               if (res.statusCode >= 200 && res.statusCode < 300) {
-                itemSuccess = true
-                itemStatus = 'sent'
+                dispatchSuccess = true
+                dispatchStatus = 'sent'
                 if (msgRecord) {
                   msgRecord.set('status', 'sent')
                   $app.save(msgRecord)
                 }
               } else {
-                itemSuccess = false
-                itemStatus = 'failed'
-                itemError = `Gateway HTTP ${res.statusCode}`
+                const rawBody = (res.raw || '').toString()
+                let detailed = `Gateway retornou HTTP ${res.statusCode}`
+                try {
+                  const parsed = res.json || JSON.parse(rawBody || '{}')
+                  if (parsed.response && parsed.response.message) {
+                    const m = parsed.response.message
+                    detailed = Array.isArray(m) ? m.join('; ') : String(m)
+                  } else if (parsed.message) {
+                    detailed = String(parsed.message)
+                  }
+                } catch (_) {}
+                dispatchSuccess = false
+                dispatchStatus = 'failed'
+                dispatchError = detailed
                 if (msgRecord) {
                   msgRecord.set('status', 'failed')
                   $app.save(msgRecord)

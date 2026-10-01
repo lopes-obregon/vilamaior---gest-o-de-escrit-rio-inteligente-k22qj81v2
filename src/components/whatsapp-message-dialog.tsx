@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
-import { Send, Phone, User, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react'
+import { Send, Phone, User, Clock, CheckCircle, XCircle, Loader2, AlertCircle } from 'lucide-react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 
@@ -29,17 +29,23 @@ export function WhatsAppMessageDialog({ open, onOpenChange, client }: WhatsAppMe
   const [content, setContent] = useState('')
   const [sending, setSending] = useState(false)
   const [messages, setMessages] = useState<any[]>([])
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const loadMessages = useCallback(() => {
-    if (!client)
+    if (!client?.id)
       return api
         .getWhatsAppMessages(client.id)
-        .then(setMessages)
-        .catch(() => {})
-  }, [client])
+        .then((data) => setMessages(Array.isArray(data) ? data : []))
+        .catch((err) => {
+          console.warn('Erro ao buscar histórico de WhatsApp:', err)
+        })
+  }, [client?.id])
 
   useEffect(() => {
-    if (open && client) loadMessages()
+    if (open && client) {
+      setErrorMessage(null)
+      loadMessages()
+    }
   }, [open, client, loadMessages])
 
   const { isAuthenticated } = useAuth()
@@ -54,20 +60,26 @@ export function WhatsAppMessageDialog({ open, onOpenChange, client }: WhatsAppMe
   )
 
   const handleSend = async () => {
-    if (!content.trim() || !client) return
+    if (!content.trim() || !client?.id) return
     setSending(true)
+    setErrorMessage(null)
     try {
-      const res = await api.sendWhatsAppMessage(client.id, content.trim())
-      if (res.success) {
+      const res = (await api.sendWhatsAppMessage(client.id, content.trim())) as any
+      if (res && res.success) {
         toast.success('Mensagem enviada com sucesso!')
         setContent('')
         loadMessages()
       } else {
-        toast.error(res.error || 'Falha ao enviar mensagem')
+        const msg = (res && res.error) || 'Falha ao enviar mensagem pelo WhatsApp.'
+        setErrorMessage(msg)
+        toast.error(msg)
         loadMessages()
       }
     } catch (err) {
-      toast.error(getErrorMessage(err))
+      const msg = getErrorMessage(err) || 'Falha na comunicação com o servidor.'
+      setErrorMessage(msg)
+      toast.error(msg)
+      loadMessages()
     } finally {
       setSending(false)
     }
@@ -96,11 +108,24 @@ export function WhatsAppMessageDialog({ open, onOpenChange, client }: WhatsAppMe
               </div>
             </div>
 
+            {errorMessage && (
+              <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                <div className="flex-1 space-y-1">
+                  <p className="font-semibold text-red-800">Falha no envio</p>
+                  <p className="text-red-700 leading-relaxed">{errorMessage}</p>
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2">
               <Textarea
                 placeholder="Digite sua mensagem..."
                 value={content}
-                onChange={(e) => setContent(e.target.value)}
+                onChange={(e) => {
+                  setContent(e.target.value)
+                  if (errorMessage) setErrorMessage(null)
+                }}
                 rows={4}
                 className="resize-none"
               />

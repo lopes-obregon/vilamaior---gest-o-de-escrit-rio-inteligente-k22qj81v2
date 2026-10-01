@@ -33,7 +33,25 @@ routerAdd(
       return e.badRequestError('Telefone de destino ou client_id com telefone é obrigatório')
     }
 
-    const cleanDigits = targetPhone.replace(/\D/g, '')
+    // Normalizar telefone para formato padrão E.164 sem + (ex: 5567998552127)
+    let rawDigits = targetPhone.replace(/\D/g, '')
+    // Se começar com 0, remover (ex: 067998552127 -> 67998552127)
+    while (rawDigits.startsWith('0')) {
+      rawDigits = rawDigits.slice(1)
+    }
+    // Se já começar com 55 e tiver 12 ou 13 dígitos, é Brasil completo
+    let normalizedPhone = rawDigits
+    if (rawDigits.length === 10 || rawDigits.length === 11) {
+      // DDD + número nacional -> prefixar com 55 (Brasil)
+      normalizedPhone = '55' + rawDigits
+    } else if (rawDigits.startsWith('55') && (rawDigits.length === 12 || rawDigits.length === 13)) {
+      normalizedPhone = rawDigits
+    } else if (rawDigits.startsWith('5555') && rawDigits.length >= 14) {
+      // Eventual 55 duplicado acidental
+      normalizedPhone = rawDigits.slice(2)
+    }
+
+    const cleanDigits = normalizedPhone
 
     // Se temos phone mas não temos client_id, tentar identificar
     if (!clientId) {
@@ -196,7 +214,23 @@ routerAdd(
       }
 
       try {
-        const sendUrl = apiUrl.replace(/\/+$/, '') + '/message/sendText/' + instanceName
+        const baseUrl = apiUrl.replace(/\/+$/, '')
+        const sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
+
+        // Payload compatível com Evolution API v2 (campo "text") e v1 ("textMessage")
+        const payload = {
+          number: cleanDigits,
+          text: content,
+          textMessage: { text: content },
+        }
+
+        console.log(
+          '[whatsapp_send_proxy] Disparando para Gateway:',
+          sendUrl,
+          'Destino:',
+          cleanDigits,
+        )
+
         const res = $http.send({
           url: sendUrl,
           method: 'POST',
@@ -204,15 +238,20 @@ routerAdd(
             'Content-Type': 'application/json',
             apikey: apiToken,
           },
-          body: JSON.stringify({
-            number: cleanDigits,
-            textMessage: { text: content },
-          }),
-          timeout: 20,
+          body: JSON.stringify(payload),
+          timeout: 25,
         })
+
+        const rawBody = (res.raw || '').toString()
+        console.log('[whatsapp_send_proxy] Resposta Gateway HTTP', res.statusCode, 'Body:', rawBody)
 
         if (res.statusCode >= 200 && res.statusCode < 300) {
           msgRecord.set('status', 'sent')
+          msgRecord.set('meta', {
+            provider: 'gateway',
+            sent_at: new Date().toISOString(),
+            status_code: res.statusCode,
+          })
           $app.save(msgRecord)
           return e.json(200, {
             success: true,
@@ -220,17 +259,82 @@ routerAdd(
             status: 'sent',
             provider: 'gateway',
           })
-        } else {
-          msgRecord.set('status', 'failed')
-          $app.save(msgRecord)
-          return e.json(400, {
-            success: false,
-            error: `Erro retornado pelo Gateway: HTTP ${res.statusCode}`,
-            message_id: msgRecord.id,
-            status: 'failed',
-          })
         }
+
+        // Tratar erro do Gateway extraindo a mensagem real
+        let detailedError = `HTTP ${res.statusCode}`
+        try {
+          const parsed = res.json || JSON.parse(rawBody || '{}')
+          // Evolution costuma retornar { response: { message: [...] } } ou { message: "..." } ou { error: "..." }
+          if (parsed.response && parsed.response.message) {
+            const m = parsed.response.message
+            detailedError = Array.isArray(m) ? m.join('; ') : String(m)
+          } else if (parsed.message) {
+            const m = parsed.message
+            detailedError = Array.isArray(m) ? m.join('; ') : String(m)
+          } else if (parsed.error) {
+            detailedError = String(parsed.error)
+          }
+        } catch (_) {
+          if (rawBody && rawBody.length < 300) {
+            detailedError = rawBody
+          }
+        }
+
+        // Mapeamento amigável para mensagens conhecidas da Evolution
+        const lowerErr = detailedError.toLowerCase()
+        let userMessage = `Erro retornado pelo Gateway: ${detailedError}`
+
+        if (
+          lowerErr.includes('not connected') ||
+          lowerErr.includes('connection is not open') ||
+          lowerErr.includes('state: close') ||
+          lowerErr.includes('state: connecting') ||
+          lowerErr.includes('is not open') ||
+          lowerErr.includes('disconnection') ||
+          lowerErr.includes('qr')
+        ) {
+          userMessage =
+            'A instância do WhatsApp está desconectada. Por favor, acesse o painel da sua Evolution API e escaneie o QR Code para conectar.'
+        } else if (
+          lowerErr.includes('instance') &&
+          (lowerErr.includes('not found') || lowerErr.includes('does not exist'))
+        ) {
+          userMessage = `A instância "${instanceName}" não foi encontrada no servidor do Gateway. Verifique o nome da instância em Configurações > WhatsApp.`
+        } else if (
+          lowerErr.includes('unauthorized') ||
+          res.statusCode === 401 ||
+          res.statusCode === 403
+        ) {
+          userMessage =
+            'Chave de API (apikey) do Gateway inválida ou não autorizada. Verifique suas credenciais em Configurações > WhatsApp.'
+        } else if (
+          lowerErr.includes('exists: false') ||
+          lowerErr.includes('number not exists') ||
+          lowerErr.includes('invalid number')
+        ) {
+          userMessage = `O número de telefone informado (${cleanDigits}) é inválido ou não possui conta de WhatsApp ativa.`
+        }
+
+        msgRecord.set('status', 'failed')
+        msgRecord.set('meta', {
+          provider: 'gateway',
+          failed_at: new Date().toISOString(),
+          status_code: res.statusCode,
+          gateway_error: detailedError,
+        })
+        $app.save(msgRecord)
+
+        return e.json(400, {
+          success: false,
+          error: userMessage,
+          gateway_raw_error: detailedError,
+          gateway_status: res.statusCode,
+          message_id: msgRecord.id,
+          status: 'failed',
+        })
       } catch (err) {
+        console.log('[whatsapp_send_proxy] Exceção de conexão com Gateway:', err)
         msgRecord.set('status', 'failed')
         $app.save(msgRecord)
         return e.json(500, {

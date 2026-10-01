@@ -42,20 +42,25 @@ export const WhatsAppProvider = ({ children }: { children: ReactNode }) => {
 
   const handleWhatsApp = useCallback(
     (client: any) => {
-      if (!client?.phone) {
-        toast.error('Cliente não possui telefone cadastrado')
-        return
-      }
-      if (isConnected) {
-        setWaClient(client)
-        setWaOpen(true)
-      } else {
-        const url = buildWhatsAppUrl(client.phone)
-        if (url) {
-          window.open(url, '_blank')
-        } else {
-          toast.error('Telefone inválido')
+      try {
+        if (!client?.phone) {
+          toast.error('Cliente não possui telefone cadastrado')
+          return
         }
+        if (isConnected) {
+          setWaClient(client)
+          setWaOpen(true)
+        } else {
+          const url = buildWhatsAppUrl(client.phone)
+          if (url) {
+            window.open(url, '_blank')
+          } else {
+            toast.error('Telefone inválido')
+          }
+        }
+      } catch (err) {
+        console.error('Erro ao acionar WhatsApp:', err)
+        toast.error('Não foi possível abrir o WhatsApp para este cliente.')
       }
     },
     [isConnected],

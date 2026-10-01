@@ -24,6 +24,24 @@ export function getErrorMessage(error: unknown): string {
   if (!(error instanceof ClientResponseError)) {
     return error instanceof Error ? error.message : 'An unexpected error occurred.'
   }
+  // Se a resposta retornou um campo "error" customizado no JSON da requisição (ex: endpoint /backend/v1/whatsapp/send)
+  const rawData = error.response?.data || error.response
+  if (rawData && typeof rawData === 'object') {
+    if (
+      'error' in rawData &&
+      typeof (rawData as any).error === 'string' &&
+      (rawData as any).error.trim()
+    ) {
+      return (rawData as any).error
+    }
+    if (
+      'message' in rawData &&
+      typeof (rawData as any).message === 'string' &&
+      (rawData as any).message.trim()
+    ) {
+      return (rawData as any).message
+    }
+  }
   const msgs = Object.values(extractFieldErrors(error))
   return msgs.length > 0 ? msgs.join(' ') : error.message || 'An unexpected error occurred.'
 }

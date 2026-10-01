@@ -85,20 +85,62 @@ routerAdd(
       }
 
       try {
-        const testUrl =
-          apiUrl.replace(/\/+$/, '') +
-          (instance ? `/instance/fetchInstances?instanceName=${instance}` : '')
+        const baseUrl = apiUrl.replace(/\/+$/, '')
+        const testUrl = instance
+          ? `${baseUrl}/instance/connectionState/${encodeURIComponent(instance)}`
+          : `${baseUrl}/instance/fetchInstances`
         const headers = { 'User-Agent': 'Vilamaior-WhatsApp-Gateway-Tester/1.0' }
         if (token) headers['apikey'] = token
 
-        const res = $http.send({
-          url: testUrl || apiUrl,
+        let res = $http.send({
+          url: testUrl,
           method: 'GET',
           headers: headers,
           timeout: 10,
         })
 
-        if (res.statusCode >= 200 && res.statusCode < 400) {
+        // Se connectionState falhar ou não existir, fallback para fetchInstances
+        if (res.statusCode === 404 && instance) {
+          res = $http.send({
+            url: `${baseUrl}/instance/fetchInstances?instanceName=${encodeURIComponent(instance)}`,
+            method: 'GET',
+            headers: headers,
+            timeout: 10,
+          })
+        }
+
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          const rawBody = (res.raw || '').toString()
+          let state = ''
+          try {
+            const data = res.json || JSON.parse(rawBody || '{}')
+            // Formatos comuns Evolution: { instance: { state: "open" } } ou { state: "open" } ou [{ connectionStatus: { state: "open" } }]
+            if (data.instance && data.instance.state) {
+              state = data.instance.state
+            } else if (data.state) {
+              state = data.state
+            } else if (Array.isArray(data) && data.length > 0) {
+              state = data[0].connectionStatus?.state || data[0].status || ''
+            }
+          } catch (_) {}
+
+          const isOpen = state.toLowerCase() === 'open' || state.toLowerCase() === 'connected'
+          if (isOpen) {
+            return e.json(200, {
+              success: true,
+              provider: 'gateway',
+              connected: true,
+              message: `Gateway conectado com sucesso! A instância "${instance}" está aberta e pronta para envio.`,
+            })
+          } else if (state) {
+            return e.json(200, {
+              success: false,
+              provider: 'gateway',
+              connected: false,
+              message: `Gateway respondeu, mas a instância "${instance}" está com estado "${state}". Escaneie o QR Code no painel da Evolution para conectar.`,
+            })
+          }
+
           return e.json(200, {
             success: true,
             provider: 'gateway',
