@@ -58,8 +58,10 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
   // Log do payload bruto recebido no início do handler para depuração em tempo real
   try {
-    rawBody = e.request && e.request.body ? JSON.stringify(reqInfo.body || {}) : ''
-    console.log('[whatsapp_webhook] Payload bruto recebido:', rawBody.slice(0, 1500))
+    rawBody = JSON.stringify(reqInfo.body || {})
+    console.log('[whatsapp_webhook] POST /backend/v1/whatsapp/webhook recebido!')
+    console.log('[whatsapp_webhook] Headers:', JSON.stringify(headers))
+    console.log('[whatsapp_webhook] Payload bruto recebido:', rawBody.slice(0, 2000))
   } catch (logErr) {
     console.log('[whatsapp_webhook] Não foi possível converter payload para string:', logErr)
   }
@@ -115,15 +117,89 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
   const extractedMessages = []
 
   // FORMATO 1: Evolution API (events: "messages.upsert", "messages.update", data: { key: { remoteJid, fromMe, id }, message: ... })
+  // Suporta tanto body.data sendo um objeto como sendo um array de mensagens
+  const evolutionItems = []
   if (body.data && typeof body.data === 'object') {
-    const d = body.data
-    const key = d.key || {}
-    fromMe = Boolean(key.fromMe)
-    const remoteJid = key.remoteJid || d.remoteJid || ''
-    contactPhone = remoteJid.replace(/@.*$/, '')
-    senderName = d.pushName || (d.contact && d.contact.name) || ''
-    incomingMessageId = key.id || d.id || ''
+    if (Array.isArray(body.data)) {
+      for (let di = 0; di < body.data.length; di++) evolutionItems.push(body.data[di])
+    } else {
+      evolutionItems.push(body.data)
+    }
+  }
 
+  for (let ei = 0; ei < evolutionItems.length; ei++) {
+    const d = evolutionItems[ei]
+    if (!d || typeof d !== 'object') continue
+    const key = d.key || {}
+    const isFromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(d.fromMe)
+    const remoteJid = key.remoteJid || d.remoteJid || ''
+    if (remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) {
+      // Ignorar grupos e transmissões
+      continue
+    }
+    const cleanPhone = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+    const pushSenderName = d.pushName || (d.contact && (d.contact.name || d.contact.pushName)) || ''
+    const itemMsgId = key.id || d.id || ''
+    let itemContent = ''
+    let itemIsMedia = false
+    let itemMediaType = ''
+
+    // Extrair texto da mensagem nos diversos nós possíveis da Evolution / Baileys
+    const msgObj = d.message || {}
+    if (typeof msgObj === 'string') {
+      itemContent = msgObj
+    } else if (msgObj.conversation) {
+      itemContent = msgObj.conversation
+    } else if (msgObj.extendedTextMessage && msgObj.extendedTextMessage.text) {
+      itemContent = msgObj.extendedTextMessage.text
+    } else if (msgObj.buttonsResponseMessage && msgObj.buttonsResponseMessage.selectedDisplayText) {
+      itemContent = msgObj.buttonsResponseMessage.selectedDisplayText
+    } else if (
+      msgObj.templateButtonReplyMessage &&
+      msgObj.templateButtonReplyMessage.selectedDisplayText
+    ) {
+      itemContent = msgObj.templateButtonReplyMessage.selectedDisplayText
+    } else if (msgObj.listResponseMessage && msgObj.listResponseMessage.title) {
+      itemContent = msgObj.listResponseMessage.title
+    } else if (msgObj.imageMessage) {
+      itemIsMedia = true
+      itemMediaType = 'image'
+      itemContent = msgObj.imageMessage.caption || '[Imagem]'
+    } else if (msgObj.documentMessage) {
+      itemIsMedia = true
+      itemMediaType = 'document'
+      itemContent =
+        msgObj.documentMessage.caption || msgObj.documentMessage.fileName || '[Documento]'
+    } else if (msgObj.audioMessage) {
+      itemIsMedia = true
+      itemMediaType = 'audio'
+      itemContent = '[Mensagem de Voz/Áudio]'
+    } else if (d.messageType === 'conversation' && typeof d.message === 'string') {
+      itemContent = d.message
+    }
+
+    if (cleanPhone && itemContent) {
+      extractedMessages.push({
+        phone: cleanPhone,
+        remoteJid: remoteJid,
+        contactName: pushSenderName,
+        content: itemContent,
+        messageId: itemMsgId,
+        fromMe: isFromMe,
+        isMedia: itemIsMedia,
+        mediaType: itemMediaType,
+        raw: d,
+      })
+    }
+  }
+
+  // Fallback se o corpo for direto a mensagem sem embrulho "data" (alguns webhooks simplificados)
+  if (extractedMessages.length === 0 && body.key && body.key.remoteJid) {
+    const key = body.key || {}
+    const remoteJid = key.remoteJid || ''
+    contactPhone = remoteJid.replace(/@.*$/, '')
+    senderName = body.pushName || ''
+    incomingMessageId = key.id || body.id || ''
     // Extrair texto da mensagem nos diversos nós possíveis da Evolution / Baileys
     const msgObj = d.message || {}
     if (typeof msgObj === 'string') {
@@ -489,9 +565,10 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
 
     // 7. Resposta automática condicionada ao Toggle de Atendimento Automático (autoReplyEnabled)
+    // Se o webhook_secret não estiver configurado na Evolution mas auto_reply_enabled estiver ligado no whatsapp_config, responde!
     if (!autoReplyEnabled) {
       console.log(
-        '[whatsapp_webhook] auto_reply_enabled está DESLIGADO. Mensagem aguardará atendimento manual.',
+        '[whatsapp_webhook] auto_reply_enabled está DESLIGADO nas configurações. Mensagem registrada para atendimento manual.',
       )
       results.push({
         id: msgRecord.id,

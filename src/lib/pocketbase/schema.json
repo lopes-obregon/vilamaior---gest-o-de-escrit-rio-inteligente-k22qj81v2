@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-08T21:00:54.335Z",
+  "generatedAt": "2026-10-08T21:25:40.243Z",
   "collections": [
     {
       "name": "users",
@@ -818,7 +818,16 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["pending", "sent", "failed"]
+          "selectValues": [
+            "pending",
+            "sent",
+            "failed",
+            "recebida",
+            "triada",
+            "encaminhada",
+            "respondida",
+            "erro"
+          ]
         },
         {
           "name": "sender_id",

@@ -235,6 +235,33 @@ routerAdd(
       })
     }
 
+    // Helper para extrair remoteJid / JID legítimo do WhatsApp (terminando em @s.whatsapp.net ou número de 10-15 dígitos)
+    function extractValidJid(rawJid, rawItem) {
+      const candidates = [
+        rawJid,
+        rawItem && rawItem.remoteJid,
+        rawItem && rawItem.jid,
+        rawItem && rawItem.key && rawItem.key.remoteJid,
+        rawItem && rawItem.id,
+        rawItem && rawItem.number,
+        rawItem && rawItem.phone,
+      ]
+      for (let c = 0; c < candidates.length; c++) {
+        let val = candidates[c]
+        if (!val) continue
+        if (typeof val === 'number') val = String(val)
+        if (typeof val !== 'string') continue
+        val = val.trim()
+        if (val.includes('@s.whatsapp.net')) return val
+        // Telefone com DDI + DDD + número (mínimo 10 dígitos)
+        const digits = val.replace(/\D/g, '')
+        if (digits.length >= 10 && digits.length <= 15) {
+          return `${digits}@s.whatsapp.net`
+        }
+      }
+      return ''
+    }
+
     // 3. Normalizar alvos de conversa (máximo 50 conversas mais recentes para performance)
     const targets = []
     const seenJids = {}
@@ -243,33 +270,11 @@ routerAdd(
       const item = chatsList[i]
       if (!item) continue
 
-      // Extrair JID / RemoteJid em todas as variações conhecidas da Evolution
-      let jid =
-        item.id ||
-        item.remoteJid ||
-        item.jid ||
-        (item.key && item.key.remoteJid) ||
-        item.number ||
-        item.phone ||
-        ''
+      // Extrair JID / RemoteJid em todas as variações conhecidas da Evolution, rejeitando IDs internos curtos
+      let jid = extractValidJid(null, item)
+      if (!jid) continue
 
-      if (typeof jid !== 'string') {
-        if (typeof jid === 'number') jid = String(jid)
-        else continue
-      }
-      jid = jid.trim()
-
-      // Se for apenas dígitos de telefone, anexar @s.whatsapp.net para padronizar busca na Evolution
-      if (/^\d{8,15}$/.test(jid)) {
-        jid = `${jid}@s.whatsapp.net`
-      }
-
-      if (
-        !jid ||
-        jid.includes('@g.us') ||
-        jid.includes('@broadcast') ||
-        jid.includes('status@broadcast')
-      ) {
+      if (jid.includes('@g.us') || jid.includes('@broadcast') || jid.includes('status@broadcast')) {
         // Ignorar grupos e transmissões/status do WhatsApp
         continue
       }
@@ -524,8 +529,30 @@ routerAdd(
         if (!m || typeof m !== 'object') continue
 
         const key = m.key || {}
-        const fromMe = Boolean(key.fromMe || m.fromMe)
+        // Determinar direção com precisão a partir de key.fromMe
+        const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
         const msgId = String(key.id || m.id || m.messageId || '')
+
+        // Identificar o remoteJid real da própria mensagem (se disponível), com fallback para o JID do target
+        let msgJid = (key.remoteJid || m.remoteJid || '').toString().trim()
+        if (!msgJid.includes('@s.whatsapp.net')) {
+          msgJid = fullJid
+        }
+        // Extrair número limpo de telefone da mensagem ou do chat (nunca IDs curtos)
+        let msgDigits = msgJid.replace(/@.*$/, '').replace(/\D/g, '')
+        if (!msgDigits || msgDigits.length < 10) {
+          msgDigits = cleanDigits
+        }
+
+        // Se mesmo assim não tiver pelo menos 8 dígitos, não gravar para evitar lixo
+        if (!msgDigits || msgDigits.length < 8) {
+          continue
+        }
+
+        // Nome do remetente específico da mensagem, com fallback para o contato da conversa
+        const msgPushName = (m.pushName || (key && key.participant) || '').toString().trim()
+        const resolvedContactName =
+          (matchedClient && matchedClient.name) || msgPushName || target.name || msgDigits
 
         // Extrair texto da mensagem em todos os nós conhecidos da Evolution
         let text = ''
@@ -577,8 +604,8 @@ routerAdd(
         // Checar duplicatas
         const direction = fromMe ? 'outbound' : 'inbound'
         const dateKey = createdIso.slice(0, 16)
-        const dupKey1 = `${cleanDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
-        const dupKey2 = `${cleanDigits}__${text.slice(0, 80)}`
+        const dupKey1 = `${msgDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
+        const dupKey2 = `${msgDigits}__${text.slice(0, 80)}`
         const dupKeyId = msgId ? `id_${msgId}` : ''
 
         if (
@@ -594,18 +621,22 @@ routerAdd(
         try {
           const rec = new Record(msgCol)
           if (clientId) rec.set('client_id', clientId)
-          rec.set('phone', cleanDigits)
-          rec.set('contact_name', contactDisplayName)
+          rec.set('phone', msgDigits)
+          rec.set('contact_name', resolvedContactName)
           rec.set('direction', direction)
           rec.set('content', text)
           rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
           rec.set('priority', 'media')
+          // Status: 'sent' se enviada por nós, 'recebida' se recebida do cliente
           rec.set('status', fromMe ? 'sent' : 'recebida')
           // Mensagens importadas do histórico antigo são marcadas como lidas
           rec.set('read', true)
           rec.set('meta', {
             origin: 'evolution_sync',
             message_id: msgId,
+            remote_jid: msgJid,
+            from_me: fromMe,
+            push_name: msgPushName || null,
             synced_at: new Date().toISOString(),
             raw_timestamp: ts || null,
           })

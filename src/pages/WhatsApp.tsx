@@ -105,6 +105,45 @@ function normalizePhone(phone?: string | null): string {
   }
 }
 
+// Formata número de telefone brasileiro para visualização limpa: (67) 99985-5127 ou +DDI
+function formatPhoneBR(rawPhone?: string | null): string {
+  if (!rawPhone) return 'Sem número'
+  const digits = String(rawPhone).replace(/\D/g, '')
+  if (!digits) return String(rawPhone)
+
+  // Se tiver DDI 55 na frente
+  let local = digits
+  let ddi = ''
+  if (local.startsWith('55') && (local.length === 12 || local.length === 13)) {
+    ddi = '+55 '
+    local = local.slice(2)
+  }
+
+  // Celular com 11 dígitos: DDD (2) + 9 dígitos (ex: 67 99985 5127) -> (67) 99985-5127
+  if (local.length === 11) {
+    const ddd = local.slice(0, 2)
+    const part1 = local.slice(2, 7)
+    const part2 = local.slice(7)
+    return `${ddi}(${ddd}) ${part1}-${part2}`.trim()
+  }
+
+  // Fixo com 10 dígitos: DDD (2) + 8 dígitos (ex: 67 3382 8000) -> (67) 3382-8000
+  if (local.length === 10) {
+    const ddd = local.slice(0, 2)
+    const part1 = local.slice(2, 6)
+    const part2 = local.slice(6)
+    return `${ddi}(${ddd}) ${part1}-${part2}`.trim()
+  }
+
+  // Se for outro tamanho mas tiver entre 10 e 15 dígitos
+  if (digits.length >= 10 && digits.length <= 15) {
+    return `+${digits}`
+  }
+
+  // Caso seja ID interno curto legado ou quebrado
+  return rawPhone
+}
+
 // Extrai iniciais seguras sem estourar exceção
 function getSafeInitials(name?: string | null, fallback = 'CO'): string {
   if (!name || typeof name !== 'string') return fallback
@@ -317,10 +356,13 @@ function WhatsAppView() {
         const isClient = msg.classification === 'cliente_atual' || Boolean(msg.client_id)
         const classification = isClient ? 'cliente_atual' : msg.classification || 'desconhecido'
 
+        // Nome de contato prioritário: Cliente cadastrado > pushName/contact_name > Telefone formatado
+        const pushOrContactName =
+          (msg.meta && typeof msg.meta === 'object' && msg.meta.push_name) || msg.contact_name
         const contactName =
           msg.expand?.client_id?.name ||
-          msg.contact_name ||
-          (rawPhone !== 'sem_numero' ? rawPhone : 'Contato')
+          (pushOrContactName && pushOrContactName !== rawPhone ? pushOrContactName : '') ||
+          formatPhoneBR(msg.phone || rawPhone)
 
         map.set(key, {
           phone: msg.phone || rawPhone,
@@ -355,6 +397,12 @@ function WhatsAppView() {
             thread.contact_name = msg.expand.client_id.name
           }
           thread.classification = 'cliente_atual'
+        } else if (
+          (!thread.contact_name || thread.contact_name === thread.phone) &&
+          msg.contact_name &&
+          msg.contact_name !== msg.phone
+        ) {
+          thread.contact_name = msg.contact_name
         }
         if (msg.priority === 'alta') {
           thread.priority = 'alta'
@@ -929,7 +977,7 @@ function WhatsAppView() {
                           )}
                         </div>
                         <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
-                          {thread.phone || 'Sem número'}
+                          {formatPhoneBR(thread.phone)}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
@@ -1011,7 +1059,9 @@ function WhatsAppView() {
                       )}
                     </div>
                     <div className="flex items-center gap-2 text-xs text-slate-500 font-mono flex-wrap">
-                      <span>{activeThread.phone || 'Sem número'}</span>
+                      <span className="font-medium text-slate-700">
+                        {formatPhoneBR(activeThread.phone)}
+                      </span>
                       {activeThread.client?.tax_id && (
                         <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
                       )}
