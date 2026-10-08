@@ -17,8 +17,8 @@ routerAdd('GET', '/backend/v1/whatsapp/webhook', (e) => {
   let expectedToken = $os.getenv('WHATSAPP_WEBHOOK_SECRET') || ''
   if (!expectedToken) {
     try {
-      const configs = $app.findRecordsByFilter('whatsapp_config', '-created', 1, 0)
-      if (configs.length > 0) {
+      const configs = $app.findRecordsByFilter('whatsapp_config', '', '-created', 1, 0)
+      if (configs && configs.length > 0) {
         expectedToken =
           configs[0].getString('webhook_secret') || configs[0].getString('api_token') || ''
       }
@@ -78,15 +78,17 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
   let expectedToken = $os.getenv('WHATSAPP_WEBHOOK_SECRET') || ''
   let waConfig = null
   try {
-    const configs = $app.findRecordsByFilter('whatsapp_config', '-created', 1, 0)
-    if (configs.length > 0) {
+    const configs = $app.findRecordsByFilter('whatsapp_config', '', '-created', 1, 0)
+    if (configs && configs.length > 0) {
       waConfig = configs[0]
       if (!expectedToken) {
         expectedToken =
           waConfig.getString('webhook_secret') || waConfig.getString('api_token') || ''
       }
     }
-  } catch (_) {}
+  } catch (cfgErr) {
+    console.warn('[whatsapp_webhook] Erro ao buscar whatsapp_config:', cfgErr)
+  }
 
   // Se token configurado e requisição passar token que não bate
   if (
@@ -246,21 +248,47 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
   let defaultAdminEmail = ''
   try {
     const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)
-    if (admins.length > 0) {
+    if (admins && admins.length > 0) {
       defaultAdminId = admins[0].id
       defaultAdminEmail = admins[0].getString('email') || ''
+    } else {
+      // Fallback para qualquer usuário interno com perfil gestor
+      const fallbackStaff = $app.findRecordsByFilter(
+        'users',
+        "role = 'contador' || role = 'assistente' || role = 'staff'",
+        'created',
+        1,
+        0,
+      )
+      if (fallbackStaff && fallbackStaff.length > 0) {
+        defaultAdminId = fallbackStaff[0].id
+        defaultAdminEmail = fallbackStaff[0].getString('email') || ''
+      }
     }
-  } catch (_) {}
+  } catch (admErr) {
+    console.warn('[whatsapp_webhook] Erro ao buscar admin:', admErr)
+  }
 
   // Verificar toggle de atendimento automático do assistente
-  // Por padrão: se o campo não existir ou estiver preenchido com false, respeita o valor
   let autoReplyEnabled = false
   if (waConfig) {
     try {
-      // Se waConfig possuir auto_reply_enabled
-      autoReplyEnabled = Boolean(waConfig.get('auto_reply_enabled'))
-    } catch (_) {}
+      autoReplyEnabled = Boolean(waConfig.getBool('auto_reply_enabled'))
+    } catch (_) {
+      try {
+        autoReplyEnabled = Boolean(waConfig.get('auto_reply_enabled'))
+      } catch (_) {}
+    }
   }
+
+  console.log(
+    '[whatsapp_webhook] Mensagens extraídas:',
+    extractedMessages.length,
+    '| auto_reply_enabled:',
+    autoReplyEnabled,
+    '| adminId:',
+    defaultAdminId,
+  )
 
   const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
   const notifsCol = $app.findCollectionByNameOrId('notifications')
@@ -282,6 +310,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
         outSelf.set('direction', 'outbound')
         outSelf.set('content', item.content || '')
         outSelf.set('status', 'sent')
+        outSelf.set('read', true)
         outSelf.set('priority', 'baixa')
         outSelf.set('meta', {
           origin: 'device_outbound',
@@ -289,7 +318,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
           received_at: new Date().toISOString(),
         })
         $app.save(outSelf)
-      } catch (_) {}
+      } catch (selfErr) {
+        console.warn('[whatsapp_webhook] Erro ao gravar outbound próprio:', selfErr)
+      }
       continue
     }
 
@@ -321,7 +352,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
           break
         }
       }
-    } catch (_) {}
+    } catch (userErr) {
+      console.warn('[whatsapp_webhook] Erro ao buscar usuário por telefone:', userErr)
+    }
 
     // 2. Classificação: buscar número na coleção users -> se achar, client_id preenchido e classification='cliente_atual'
     let isClientAuthenticated = false
@@ -330,7 +363,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       classification = 'cliente_atual'
       isClientAuthenticated = true
     } else {
-      // senão classification='desconhecido' (ou 'lead_qualificado' se a mensagem contém termos como "orçamento", "abertura de empresa", "honorários")
+      // senão classification='desconhecido' (ou 'lead_qualificado' se a mensagem contém termos de contratação)
       if (
         lowerContent.includes('orçamento') ||
         lowerContent.includes('orcamento') ||
@@ -410,6 +443,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     msgRecord.set('classification', classification)
     msgRecord.set('priority', priority)
     msgRecord.set('status', 'recebida')
+    msgRecord.set('read', false)
     msgRecord.set('meta', {
       raw_phone: rawPhone,
       message_id: item.messageId,
@@ -419,8 +453,16 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       received_at: new Date().toISOString(),
     })
     $app.save(msgRecord)
+    console.log(
+      '[whatsapp_webhook] Inbound gravada:',
+      msgRecord.id,
+      'Origem:',
+      cleanDigits,
+      'Urgente:',
+      isUrgent,
+    )
 
-    // 6. Mensagem inbound de não cadastrado ou com urgência/escalonamento gera registro na coleção notifications para o admin default
+    // 6. Mensagem inbound de não cadastrado ou com urgência/escalonamento gera notificação no sino
     const isUnregistered =
       !isClientAuthenticated ||
       classification === 'desconhecido' ||
@@ -447,8 +489,10 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
 
     // 7. Resposta automática condicionada ao Toggle de Atendimento Automático (autoReplyEnabled)
-    // Se o toggle estiver DESLIGADO, nada é respondido automaticamente (atendimento manual na Caixa de Entrada)
     if (!autoReplyEnabled) {
+      console.log(
+        '[whatsapp_webhook] auto_reply_enabled está DESLIGADO. Mensagem aguardará atendimento manual.',
+      )
       results.push({
         id: msgRecord.id,
         phone: cleanDigits,
@@ -510,18 +554,33 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
 - Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
 - Se a solicitação exigir parecer definitivo do sócio administrador, informe que o caso foi direcionado a ele com prioridade.`
 
+        console.log('[whatsapp_webhook] Invocando agente o-vila para:', cleanDigits)
         const agentResult = $ai.agent('o-vila').chat({
           user_id: defaultAdminId,
           message: triagePrompt,
         })
 
-        agentReply = (agentResult.content || '').trim()
+        agentReply = (agentResult && agentResult.content ? agentResult.content : '').trim()
+        console.log(
+          '[whatsapp_webhook] Resposta do agente Ô Vila recebida (' +
+            agentReply.length +
+            ' chars):',
+          agentReply.slice(0, 200),
+        )
+
         if (agentReply.includes('[ESCALONAR: SIM]')) {
           isEscalated = true
         }
       } catch (agentErr) {
-        console.warn('[whatsapp_webhook] Agente Ô Vila indisponível:', agentErr.message)
+        console.warn(
+          '[whatsapp_webhook] Agente Ô Vila falhou ou indisponível:',
+          agentErr ? agentErr.message : agentErr,
+        )
       }
+    } else {
+      console.warn(
+        '[whatsapp_webhook] Não foi possível chamar o agente: defaultAdminId ausente ou content vazio.',
+      )
     }
 
     const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
@@ -584,6 +643,7 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
     outRecord.set('classification', classif || 'desconhecido')
     outRecord.set('priority', prio || 'baixa')
     outRecord.set('status', 'pending')
+    outRecord.set('read', true)
     outRecord.set('meta', { auto_reply: true, sent_at: new Date().toISOString() })
     $app.save(outRecord)
 
@@ -598,6 +658,12 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
         try {
           const baseUrl = apiUrl.replace(/\/+$/, '')
           const sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
+          console.log(
+            '[whatsapp_webhook] Disparando resposta automática via gateway:',
+            sendUrl,
+            'para:',
+            toPhone,
+          )
           const gRes = $http.send({
             url: sendUrl,
             method: 'POST',
@@ -609,8 +675,11 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
             }),
             timeout: 20,
           })
+          console.log('[whatsapp_webhook] Resposta gateway HTTP:', gRes.statusCode)
           if (gRes.statusCode >= 200 && gRes.statusCode < 300) sentSuccess = true
-        } catch (_) {}
+        } catch (gErr) {
+          console.warn('[whatsapp_webhook] Erro ao enviar resposta via gateway:', gErr)
+        }
       }
     } else if (provider === 'meta_cloud') {
       const phoneId = config.getString('phone_number_id')
@@ -631,7 +700,9 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
             timeout: 20,
           })
           if (metaRes.statusCode >= 200 && metaRes.statusCode < 300) sentSuccess = true
-        } catch (_) {}
+        } catch (mErr) {
+          console.warn('[whatsapp_webhook] Erro ao enviar resposta via meta_cloud:', mErr)
+        }
       }
     }
 

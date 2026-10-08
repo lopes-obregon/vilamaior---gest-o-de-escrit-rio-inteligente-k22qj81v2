@@ -37,6 +37,7 @@ export default function Layout() {
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [notifs, setNotifs] = useState(0)
+  const [waUnreadCount, setWaUnreadCount] = useState(0)
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
@@ -62,10 +63,34 @@ export default function Layout() {
       api.getNotifications(user.id).then((res) => setNotifs(res.filter((n: any) => !n.read).length))
   }
 
+  const loadWaUnread = () => {
+    if (!isAuthenticated)
+      return api
+        .getAllWhatsAppMessages(300)
+        .then((res) => {
+          const items = (res?.items as any[]) || []
+          const unread = items.filter(
+            (m) =>
+              m &&
+              m.direction === 'inbound' &&
+              m.read !== true &&
+              m.status !== 'triada' &&
+              m.status !== 'respondida',
+          ).length
+          setWaUnreadCount(unread)
+        })
+        .catch(() => {})
+  }
+
   useEffect(() => {
     loadNotifs()
   }, [user])
   useRealtime('notifications', loadNotifs)
+
+  useEffect(() => {
+    loadWaUnread()
+  }, [isAuthenticated, location.pathname])
+  useRealtime('whatsapp_messages', loadWaUnread)
 
   if (loading)
     return <div className="min-h-screen flex items-center justify-center">Carregando...</div>
@@ -151,20 +176,39 @@ export default function Layout() {
     const isActive =
       location.pathname === item.href ||
       (item.href === '/contratos' && location.pathname.startsWith('/contratos'))
+    const isWhatsApp = item.href === '/whatsapp'
+    const showWaBadge = isWhatsApp && waUnreadCount > 0
+
     const linkContent = (
       <Link
         key={item.name}
         to={item.href}
         onClick={() => setMenuOpen(false)}
         className={cn(
-          'flex items-center gap-3 p-3 rounded-lg hover:bg-blue-800 transition-colors duration-200',
+          'flex items-center gap-3 p-3 rounded-lg hover:bg-blue-800 transition-colors duration-200 relative',
           'animate-fade-in',
           isActive ? 'bg-blue-800 text-teal-400 font-medium' : 'text-slate-300',
           collapsed && 'justify-center',
         )}
       >
-        <item.icon size={20} className="shrink-0" />
-        {showText && <span className="truncate">{item.name}</span>}
+        <div className="relative shrink-0">
+          <item.icon size={20} />
+          {collapsed && showWaBadge && (
+            <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-white text-[9px] font-black flex items-center justify-center shadow-xs animate-pulse">
+              {waUnreadCount > 99 ? '99+' : waUnreadCount}
+            </span>
+          )}
+        </div>
+        {showText && (
+          <div className="flex items-center justify-between flex-1 min-w-0">
+            <span className="truncate">{item.name}</span>
+            {showWaBadge && (
+              <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[11px] font-bold flex items-center justify-center shadow-xs animate-pulse">
+                {waUnreadCount > 99 ? '99+' : waUnreadCount}
+              </span>
+            )}
+          </div>
+        )}
       </Link>
     )
 
@@ -172,8 +216,16 @@ export default function Layout() {
       return (
         <Tooltip key={item.name} delayDuration={200}>
           <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
-          <TooltipContent side="right" className="bg-blue-950 text-white border-blue-800">
-            {item.name}
+          <TooltipContent
+            side="right"
+            className="bg-blue-950 text-white border-blue-800 flex items-center gap-2"
+          >
+            <span>{item.name}</span>
+            {showWaBadge && (
+              <span className="px-1.5 py-0.2 rounded-full bg-emerald-500 text-white text-[10px] font-bold">
+                {waUnreadCount} não lida{waUnreadCount > 1 ? 's' : ''}
+              </span>
+            )}
           </TooltipContent>
         </Tooltip>
       )

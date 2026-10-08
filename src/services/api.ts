@@ -116,6 +116,20 @@ export const api = {
       expand: 'client_id,sender_id',
     }),
 
+  markWhatsAppMessageRead: (id: string) =>
+    pb.collection('whatsapp_messages').update(id, { read: true, status: 'triada' }),
+
+  markWhatsAppThreadRead: async (messageIds: string[]) => {
+    if (!messageIds || messageIds.length === 0) return
+    const promises = messageIds.map((id) =>
+      pb
+        .collection('whatsapp_messages')
+        .update(id, { read: true })
+        .catch(() => null),
+    )
+    await Promise.allSettled(promises)
+  },
+
   sendWhatsAppMessage: (clientId: string, content: string) =>
     pb.send('/backend/v1/whatsapp/send', {
       method: 'POST',
