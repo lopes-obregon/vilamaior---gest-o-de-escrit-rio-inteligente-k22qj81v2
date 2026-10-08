@@ -1,15 +1,16 @@
 // Webhook WhatsApp para recepção, triagem inteligente e escalonamento (Ô Vila!)
 // Suporta validação de desafio Meta Cloud API (hub.mode, hub.verify_token, hub.challenge)
-// Suporta payloads oficiais Meta WhatsApp Cloud API (entry[0].changes[0].value.messages) e gateways alternativos/simplificados.
-// Modo de operação: "Triagem + Escalonamento" com Salvaguarda LGPD
+// Suporta payloads oficiais Meta WhatsApp Cloud API e gateways como Evolution API (v1 e v2)
+// Modo de operação: "Triagem + Escalonamento" com Salvaguarda LGPD e Toggle de Atendimento Automático
 
-// 1. GET para verificação do Webhook (Meta Cloud API Challenge)
+// 1. GET para verificação do Webhook (Meta Cloud API Challenge ou healthcheck)
 routerAdd('GET', '/backend/v1/whatsapp/webhook', (e) => {
   const reqInfo = e.requestInfo()
   const query = reqInfo.query || {}
 
   const mode = query['hub.mode'] || query['mode'] || ''
-  const token = query['hub.verify_token'] || query['verify_token'] || query['token'] || ''
+  const token =
+    query['hub.verify_token'] || query['verify_token'] || query['token'] || query['apikey'] || ''
   const challenge = query['hub.challenge'] || query['challenge'] || ''
 
   // Buscar segredo configurado (env var ou whatsapp_config)
@@ -25,12 +26,11 @@ routerAdd('GET', '/backend/v1/whatsapp/webhook', (e) => {
   }
 
   // Se houver um token esperado, validar. Se nenhum token configurado, permitir validação de setup ou checar igualdade.
-  if (expectedToken && token !== expectedToken) {
+  if (expectedToken && token && token !== expectedToken) {
     return e.json(403, { error: 'Verification token mismatch' })
   }
 
   if (mode === 'subscribe' || challenge) {
-    // Retornar o challenge puro exigido pela Meta Cloud API
     return e.string(200, challenge || 'ok')
   }
 
@@ -42,16 +42,36 @@ routerAdd('GET', '/backend/v1/whatsapp/webhook', (e) => {
 
 // 2. POST para recepção de mensagens do WhatsApp
 routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
+  // DECLARAÇÃO DE TODAS AS VARIÁVEIS NO TOPO PARA ELIMINAR TDZ (Temporal Dead Zone)
+  let contactPhone = ''
+  let senderName = ''
+  let rawBody = ''
+  let messageContent = ''
+  let fromMe = false
+  let incomingMessageId = ''
+  let isMedia = false
+  let mediaType = ''
+
   const reqInfo = e.requestInfo()
   const query = reqInfo.query || {}
   const headers = reqInfo.headers || {}
 
-  // Verificação de segurança (se token configurado)
+  // Log do payload bruto recebido no início do handler para depuração em tempo real
+  try {
+    rawBody = e.request && e.request.body ? JSON.stringify(reqInfo.body || {}) : ''
+    console.log('[whatsapp_webhook] Payload bruto recebido:', rawBody.slice(0, 1500))
+  } catch (logErr) {
+    console.log('[whatsapp_webhook] Não foi possível converter payload para string:', logErr)
+  }
+
+  // Verificação de segurança: aceita apikey / x-api-key nos headers OU ?token= / ?apikey= na query
   const incomingToken =
+    headers['apikey'] ||
+    headers['x-api-key'] ||
     headers['x-hub-signature-256'] ||
     headers['x-webhook-secret'] ||
-    headers['x-api-key'] ||
     query['token'] ||
+    query['apikey'] ||
     query['verify_token'] ||
     ''
 
@@ -68,13 +88,17 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
   } catch (_) {}
 
-  // Se token configurado e requisição passar query/header token diferente
+  // Se token configurado e requisição passar token que não bate
   if (
     expectedToken &&
     incomingToken &&
     incomingToken !== expectedToken &&
     !incomingToken.startsWith('sha256=')
   ) {
+    console.warn(
+      '[whatsapp_webhook] Token de segurança não confere. Recebido:',
+      incomingToken.slice(0, 8) + '...',
+    )
     return e.json(401, { error: 'Unauthorized webhook request' })
   }
 
@@ -85,12 +109,69 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     return e.json(400, { error: 'Invalid JSON body' })
   }
 
-  // Extração unificada de mensagens:
-  // Formato Meta: entry[0].changes[0].value.messages[0]
-  // Formato Gateway Simplificado: { phone: "...", message: "...", name: "..." } ou { from: "...", text: "..." }
-  let extractedMessages = []
+  // Extração unificada de mensagens (Evolution API v1/v2, Meta Cloud API, Z-API, gateways simplificados)
+  const extractedMessages = []
 
-  if (Array.isArray(body.entry)) {
+  // FORMATO 1: Evolution API (events: "messages.upsert", "messages.update", data: { key: { remoteJid, fromMe, id }, message: ... })
+  if (body.data && typeof body.data === 'object') {
+    const d = body.data
+    const key = d.key || {}
+    fromMe = Boolean(key.fromMe)
+    const remoteJid = key.remoteJid || d.remoteJid || ''
+    contactPhone = remoteJid.replace(/@.*$/, '')
+    senderName = d.pushName || (d.contact && d.contact.name) || ''
+    incomingMessageId = key.id || d.id || ''
+
+    // Extrair texto da mensagem nos diversos nós possíveis da Evolution / Baileys
+    const msgObj = d.message || {}
+    if (typeof msgObj === 'string') {
+      messageContent = msgObj
+    } else if (msgObj.conversation) {
+      messageContent = msgObj.conversation
+    } else if (msgObj.extendedTextMessage && msgObj.extendedTextMessage.text) {
+      messageContent = msgObj.extendedTextMessage.text
+    } else if (msgObj.buttonsResponseMessage && msgObj.buttonsResponseMessage.selectedDisplayText) {
+      messageContent = msgObj.buttonsResponseMessage.selectedDisplayText
+    } else if (
+      msgObj.templateButtonReplyMessage &&
+      msgObj.templateButtonReplyMessage.selectedDisplayText
+    ) {
+      messageContent = msgObj.templateButtonReplyMessage.selectedDisplayText
+    } else if (msgObj.listResponseMessage && msgObj.listResponseMessage.title) {
+      messageContent = msgObj.listResponseMessage.title
+    } else if (msgObj.imageMessage) {
+      isMedia = true
+      mediaType = 'image'
+      messageContent = msgObj.imageMessage.caption || '[Imagem]'
+    } else if (msgObj.documentMessage) {
+      isMedia = true
+      mediaType = 'document'
+      messageContent =
+        msgObj.documentMessage.caption || msgObj.documentMessage.fileName || '[Documento]'
+    } else if (msgObj.audioMessage) {
+      isMedia = true
+      mediaType = 'audio'
+      messageContent = '[Mensagem de Voz/Áudio]'
+    } else if (d.messageType === 'conversation' && typeof d.message === 'string') {
+      messageContent = d.message
+    }
+
+    if (contactPhone && messageContent) {
+      extractedMessages.push({
+        phone: contactPhone,
+        contactName: senderName,
+        content: messageContent,
+        messageId: incomingMessageId,
+        fromMe: fromMe,
+        isMedia: isMedia,
+        mediaType: mediaType,
+        raw: d,
+      })
+    }
+  }
+
+  // FORMATO 2: Meta Cloud API oficial (entry[0].changes[0].value.messages)
+  if (extractedMessages.length === 0 && Array.isArray(body.entry)) {
     for (let i = 0; i < body.entry.length; i++) {
       const entry = body.entry[i]
       const changes = entry.changes || []
@@ -98,8 +179,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
         const change = changes[j]
         const val = change.value || {}
         const contacts = val.contacts || []
-        const contactName =
-          contacts.length > 0 && contacts[0].profile ? contacts[0].profile.name : ''
+        const cName = contacts.length > 0 && contacts[0].profile ? contacts[0].profile.name : ''
         const msgs = val.messages || []
         for (let k = 0; k < msgs.length; k++) {
           const m = msgs[k]
@@ -120,40 +200,48 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
           if (m.from) {
             extractedMessages.push({
               phone: m.from,
-              contactName: contactName || '',
+              contactName: cName || '',
               content: text,
               messageId: m.id || '',
+              fromMe: false,
               raw: m,
             })
           }
         }
       }
     }
-  } else if (body.phone || body.from || body.number) {
-    // Gateway simplificado
-    const phone = body.phone || body.from || body.number || ''
+  }
+
+  // FORMATO 3: Gateway genérico simples ({ phone, message, name } ou { from, text })
+  if (extractedMessages.length === 0 && (body.phone || body.from || body.number || body.sender)) {
+    const phone = body.phone || body.from || body.number || body.sender || ''
     const content = body.message || body.content || body.text || (body.data && body.data.text) || ''
-    const contactName = body.contact_name || body.name || (body.contact && body.contact.name) || ''
+    const cName =
+      body.contact_name || body.name || body.pushName || (body.contact && body.contact.name) || ''
+    fromMe = Boolean(body.fromMe)
+
     if (phone && content) {
       extractedMessages.push({
         phone: phone.toString(),
-        contactName: contactName,
+        contactName: cName ? cName.toString() : '',
         content: content.toString(),
-        messageId: body.id || '',
+        messageId: body.id || (body.key && body.key.id) || '',
+        fromMe: fromMe,
         raw: body,
       })
     }
   }
 
-  // Se for apenas evento de status da Meta (ex: status: "delivered", "read"), acusar recebimento sem erro
+  // Se for notificação de status de envio ou evento sem corpo de mensagem (ex: status: "READ" ou "DELIVERY")
   if (extractedMessages.length === 0) {
     return e.json(200, {
       status: 'acknowledged',
-      message: 'No incoming user message found in payload (likely status notification)',
+      message:
+        'Nenhuma mensagem de texto inbound encontrada no payload (possível confirmação de entrega ou status).',
     })
   }
 
-  // Buscar admin padrão para atribuir contexto de conversa do agente e notificações
+  // Buscar admin padrão para atribuir contexto de conversa e notificações no sino
   let defaultAdminId = ''
   let defaultAdminEmail = ''
   try {
@@ -164,6 +252,16 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
   } catch (_) {}
 
+  // Verificar toggle de atendimento automático do assistente
+  // Por padrão: se o campo não existir ou estiver preenchido com false, respeita o valor
+  let autoReplyEnabled = false
+  if (waConfig) {
+    try {
+      // Se waConfig possuir auto_reply_enabled
+      autoReplyEnabled = Boolean(waConfig.get('auto_reply_enabled'))
+    } catch (_) {}
+  }
+
   const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
   const notifsCol = $app.findCollectionByNameOrId('notifications')
   const results = []
@@ -173,6 +271,28 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
   for (let idx = 0; idx < extractedMessages.length; idx++) {
     const item = extractedMessages[idx]
+
+    // Se a mensagem for outbound enviada pelo próprio número (fromMe === true), registrar como outbound e encerrar
+    if (item.fromMe) {
+      const cleanMyDigits = (item.phone || '').toString().replace(/\D/g, '')
+      try {
+        const outSelf = new Record(msgCol)
+        outSelf.set('phone', cleanMyDigits)
+        outSelf.set('contact_name', item.contactName || 'Você')
+        outSelf.set('direction', 'outbound')
+        outSelf.set('content', item.content || '')
+        outSelf.set('status', 'sent')
+        outSelf.set('priority', 'baixa')
+        outSelf.set('meta', {
+          origin: 'device_outbound',
+          message_id: item.messageId,
+          received_at: new Date().toISOString(),
+        })
+        $app.save(outSelf)
+      } catch (_) {}
+      continue
+    }
+
     const rawPhone = item.phone.toString()
     const cleanDigits = rawPhone.replace(/\D/g, '')
     const content = (item.content || '').trim()
@@ -203,29 +323,24 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       }
     } catch (_) {}
 
-    // Classificação conforme status do cliente na base
+    // 2. Classificação: buscar número na coleção users -> se achar, client_id preenchido e classification='cliente_atual'
     let isClientAuthenticated = false
     if (matchedUser) {
-      const cStatus = matchedUser.getString('contract_status')
-      const role = matchedUser.getString('role')
-      const isActive = matchedUser.get('is_active')
-
-      if (cStatus === 'ativo' || role === 'client' || isActive) {
-        classification = 'cliente_atual'
-        // Consideramos autenticado se o número confere diretamente com cliente ativo cadastrado
-        isClientAuthenticated = true
-      } else if (cStatus === 'inativo' || cStatus === 'suspenso') {
-        classification = 'lead_inativo'
-      } else {
-        classification = 'lead_qualificado'
-      }
+      clientId = matchedUser.id
+      classification = 'cliente_atual'
+      isClientAuthenticated = true
     } else {
+      // senão classification='desconhecido' (ou 'lead_qualificado' se a mensagem contém termos como "orçamento", "abertura de empresa", "honorários")
       if (
         lowerContent.includes('orçamento') ||
+        lowerContent.includes('orcamento') ||
+        lowerContent.includes('abertura de empresa') ||
         lowerContent.includes('abrir empresa') ||
+        lowerContent.includes('honorários') ||
+        lowerContent.includes('honorarios') ||
         lowerContent.includes('proposta') ||
         lowerContent.includes('contratar') ||
-        lowerContent.includes('honorários') ||
+        lowerContent.includes('tabela de preço') ||
         lowerContent.includes('produtor rural') ||
         lowerContent.includes('transportadora')
       ) {
@@ -235,8 +350,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       }
     }
 
-    // 2. SALVAGUARDA LGPD: Detecção de pedido de dados sensíveis ou sigilo fiscal
-    // Se o remetente for não autenticado ou desconhecido, e solicitar dados protegidos:
+    // 3. Salvaguarda LGPD: Detecção de dados fiscais sensíveis sem autenticação
     const asksFiscalSensitiveData =
       lowerContent.includes('cpf') ||
       lowerContent.includes('cnpj') ||
@@ -254,67 +368,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
     const isLgpdBlocked = !isClientAuthenticated && asksFiscalSensitiveData
 
-    // 2.9 CRIAÇÃO DE TAREFA AUTOMÁTICA SE MENSAGEM FOR DÚVIDA OU INTERVENÇÃO
-    const isDuvidaOrSupport =
-      lowerContent.includes('?') ||
-      lowerContent.includes('duvida') ||
-      lowerContent.includes('dúvida') ||
-      lowerContent.includes('como faço') ||
-      lowerContent.includes('ajuda') ||
-      lowerContent.includes('falar com') ||
-      lowerContent.includes('contador') ||
-      lowerContent.includes('problema') ||
-      lowerContent.includes('erro') ||
-      lowerContent.includes('urgente') ||
-      lowerContent.includes('atendimento') ||
-      lowerContent.includes('darf') ||
-      lowerContent.includes('imposto') ||
-      lowerContent.includes('reclamacao')
-
-    if (isDuvidaOrSupport) {
-      try {
-        const tasksCol = $app.findCollectionByNameOrId('tasks')
-        const taskRec = new Record(tasksCol)
-        const taskTitle = `WhatsApp: Dúvida de ${contactDisplayName || cleanDigits}`
-        taskRec.set('title', taskTitle)
-        taskRec.set(
-          'description',
-          `Mensagem inbound recebida via WhatsApp (${cleanDigits || rawPhone}): "${content}"\nClassificação: ${classification}. SLA: 48 horas.`,
-        )
-        taskRec.set('status', 'pendente')
-        taskRec.set('task_type', 'geral')
-        taskRec.set('recurrence', 'nenhuma')
-        taskRec.set('tags', '#atendimento, #whatsapp, #urgente')
-        if (clientId) taskRec.set('client_id', clientId)
-        if (defaultAdminId) taskRec.set('assignee_id', defaultAdminId)
-
-        // Metadados com contexto da conversa
-        taskRec.set(
-          'meta',
-          JSON.stringify({
-            origin: 'whatsapp_webhook',
-            phone: cleanDigits || rawPhone,
-            contact_name: contactDisplayName,
-            client_id: clientId || null,
-            message_content: content,
-            received_at: new Date().toISOString(),
-          }),
-        )
-
-        try {
-          const cols = $app.findRecordsByFilter('task_columns', "slug = 'pendente'", 'order', 1, 0)
-          if (cols.length > 0) taskRec.set('column_id', cols[0].id)
-        } catch (_) {}
-
-        $app.save(taskRec)
-        console.log(`[WhatsApp Webhook] Tarefa criada com sucesso: ${taskTitle}`)
-      } catch (taskErr) {
-        console.log('[WhatsApp Webhook] Erro ao criar tarefa automática:', taskErr)
-      }
-    }
-
-    // 3. Classificação de Prioridade (Triagem inteligente)
-    let priority = 'baixa'
+    // 4. Detecção de Prioridade e Urgência
     const highKeywords = [
       'urgente',
       'multa',
@@ -325,8 +379,11 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       'receita',
       'sefaz',
       'intimacao',
+      'intimação',
       'notificacao',
+      'notificação',
       'auto de infracao',
+      'auto de infração',
       'darf',
       'parcelamento',
       'rntrc vencido',
@@ -334,54 +391,22 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       'cnd',
     ]
 
-    const medKeywords = [
-      'duvida',
-      'nota fiscal',
-      'nfe',
-      'nfse',
-      'cte',
-      'mdfe',
-      'abertura',
-      'proposta',
-      'reuniao',
-      'honorario',
-      'contrato',
-      'recibo',
-      'esocial',
-      'folha',
-      'declaracao',
-    ]
-
-    let isHigh = false
+    let isUrgent = false
     for (let k = 0; k < highKeywords.length; k++) {
       if (lowerContent.includes(highKeywords[k])) {
-        isHigh = true
+        isUrgent = true
         break
       }
     }
+    const priority = isUrgent ? 'alta' : classification === 'cliente_atual' ? 'media' : 'baixa'
 
-    if (isHigh) {
-      priority = 'alta'
-    } else {
-      let isMed = false
-      for (let k = 0; k < medKeywords.length; k++) {
-        if (lowerContent.includes(medKeywords[k])) {
-          isMed = true
-          break
-        }
-      }
-      if (isMed || classification === 'lead_qualificado' || classification === 'cliente_atual') {
-        priority = 'media'
-      }
-    }
-
-    // 4. Registrar mensagem na coleção whatsapp_messages
+    // 5. Gravar registro inbound na coleção whatsapp_messages
     const msgRecord = new Record(msgCol)
     msgRecord.set('phone', cleanDigits || rawPhone)
     msgRecord.set('contact_name', contactDisplayName || 'Interlocutor WhatsApp')
     if (clientId) msgRecord.set('client_id', clientId)
     msgRecord.set('direction', 'inbound')
-    msgRecord.set('content', content || '[Mensagem vazia/mídia]')
+    msgRecord.set('content', content || '[Mensagem sem texto]')
     msgRecord.set('classification', classification)
     msgRecord.set('priority', priority)
     msgRecord.set('status', 'recebida')
@@ -395,89 +420,69 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     })
     $app.save(msgRecord)
 
-    // 5. Se bloqueado por LGPD em canal não autenticado, responder exatamente com o texto regulamentar
-    if (isLgpdBlocked) {
-      const finalReply = LGPD_REFUSAL_MESSAGE
-
-      msgRecord.set('status', 'triada')
-      $app.save(msgRecord)
-
-      // Registrar outbound
-      const outRecord = new Record(msgCol)
-      outRecord.set('phone', cleanDigits || rawPhone)
-      outRecord.set('contact_name', contactDisplayName || 'Interlocutor WhatsApp')
-      if (clientId) outRecord.set('client_id', clientId)
-      outRecord.set('direction', 'outbound')
-      outRecord.set('content', finalReply)
-      outRecord.set('classification', classification)
-      outRecord.set('priority', priority)
-      outRecord.set('status', 'pending')
-      outRecord.set('meta', { lgpd_refusal: true })
-      $app.save(outRecord)
-
-      // Disparar se houver provedor configurado
-      const provider = (waConfig && waConfig.getString('provider')) || 'none'
-      let sentSuccess = false
-
-      if (provider === 'meta_cloud') {
-        const phoneId = waConfig.getString('phone_number_id')
-        const token = waConfig.getString('api_token')
-        if (phoneId && token) {
-          try {
-            const metaRes = $http.send({
-              url: `https://graph.facebook.com/v19.0/${phoneId}/messages`,
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                messaging_product: 'whatsapp',
-                recipient_type: 'individual',
-                to: cleanDigits,
-                type: 'text',
-                text: { preview_url: false, body: finalReply },
-              }),
-              timeout: 15,
-            })
-            if (metaRes.statusCode >= 200 && metaRes.statusCode < 300) sentSuccess = true
-          } catch (_) {}
-        }
-      } else if (provider === 'gateway') {
-        const apiUrl = waConfig.getString('api_url')
-        const instanceName = waConfig.getString('instance_name')
-        const token = waConfig.getString('api_token')
-        if (apiUrl && token) {
-          try {
-            const sendUrl = apiUrl.replace(/\/+$/, '') + '/message/sendText/' + instanceName
-            const gRes = $http.send({
-              url: sendUrl,
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', apikey: token },
-              body: JSON.stringify({ number: cleanDigits, textMessage: { text: finalReply } }),
-              timeout: 15,
-            })
-            if (gRes.statusCode >= 200 && gRes.statusCode < 300) sentSuccess = true
-          } catch (_) {}
-        }
+    // 6. Mensagem inbound de não cadastrado ou com urgência/escalonamento gera registro na coleção notifications para o admin default
+    const isUnregistered =
+      !isClientAuthenticated ||
+      classification === 'desconhecido' ||
+      classification === 'lead_qualificado'
+    if (defaultAdminId && (isUnregistered || isUrgent)) {
+      try {
+        const notif = new Record(notifsCol)
+        notif.set('user_id', defaultAdminId)
+        const notifPrefix = isUrgent
+          ? `[URGENTE WHATSAPP]`
+          : `[WhatsApp - Novo Contato Não Cadastrado]`
+        const notifTitle = `${notifPrefix} ${contactDisplayName || cleanDigits}`
+        const notifBody = `Mensagem: "${content}". Telefone: ${cleanDigits}. Classificação: ${classification}.`
+        notif.set('title', notifTitle)
+        notif.set('body', notifBody)
+        notif.set('message', notifBody)
+        notif.set('type', isUrgent ? 'whatsapp_urgente' : 'whatsapp_lead')
+        notif.set('entity_id', msgRecord.id)
+        notif.set('read', false)
+        $app.save(notif)
+      } catch (nErr) {
+        console.warn('[whatsapp_webhook] Erro ao criar notificação:', nErr)
       }
+    }
 
-      if (provider === 'none') {
-        outRecord.set('status', 'triada')
-        msgRecord.set('status', 'respondida')
-      } else {
-        outRecord.set('status', sentSuccess ? 'sent' : 'failed')
-        msgRecord.set('status', sentSuccess ? 'respondida' : 'erro')
-      }
-      $app.save(outRecord)
-      $app.save(msgRecord)
-
+    // 7. Resposta automática condicionada ao Toggle de Atendimento Automático (autoReplyEnabled)
+    // Se o toggle estiver DESLIGADO, nada é respondido automaticamente (atendimento manual na Caixa de Entrada)
+    if (!autoReplyEnabled) {
       results.push({
         id: msgRecord.id,
         phone: cleanDigits,
-        status: msgRecord.getString('status'),
-        escalated: false,
+        status: 'recebida',
+        classification: classification,
         priority: priority,
+        auto_reply: null,
+        auto_reply_enabled: false,
+      })
+      continue
+    }
+
+    // Se o toggle estiver LIGADO:
+    // Caso 7.1: Se bloqueado por LGPD
+    if (isLgpdBlocked) {
+      const finalReply = LGPD_REFUSAL_MESSAGE
+      msgRecord.set('status', 'triada')
+      $app.save(msgRecord)
+
+      // Criar outbound e disparar
+      enviarRespostaWhatsApp(
+        cleanDigits,
+        finalReply,
+        clientId,
+        contactDisplayName,
+        waConfig,
+        msgCol,
+        priority,
+        classification,
+      )
+      results.push({
+        id: msgRecord.id,
+        phone: cleanDigits,
+        status: 'respondida',
         classification: classification,
         auto_reply: finalReply,
         lgpd_refusal: true,
@@ -485,10 +490,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       continue
     }
 
-    // 6. Modo "Triagem + Escalonamento" com o agente nativo "Ô Vila!"
+    // Caso 7.2: Processar resposta com o agente nativo "o-vila"
     let agentReply = ''
-    let conversationId = ''
-    let isEscalated = false
+    let isEscalated = isUrgent
 
     if (defaultAdminId && content) {
       try {
@@ -496,16 +500,15 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 Remetente: ${contactDisplayName || 'Desconhecido'} (${cleanDigits || rawPhone})
 Classificação da Base: ${classification.toUpperCase()}
 Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
-Prioridade Estimada: ${priority.toUpperCase()}
+Prioridade: ${priority.toUpperCase()}
 Mensagem do Interlocutor: "${content}"
 
-INSTRUÇÕES DO MODO TRIAGEM + ESCALONAMENTO E ECOSSISTEMA META:
-- Você é o Ô Vila!, secretário virtual executivo da Vilamaior Contabilidade atendendo via WhatsApp Business.
-- Seja direto e use formatação limpa (negritos e listas) por causa da tela do celular.
-- Dúvidas rápidas sobre guias de impostos, folhas e envio de documentos: responda de forma limpa e direta.
-- Nunca envie arquivos sem conferir se o cliente autenticou seus dados.
-- Se o usuário solicitar dados protegidos por sigilo fiscal sem a devida autenticação, responda exatamente: "Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir."
-- Se a solicitação for de ALTA URGÊNCIA, risco fiscal/legal ou exigir orientação contábil/fiscal definitiva do proprietário, sinalize explicitamente no início [ESCALONAR: SIM] e forneça um resumo executivo para o administrador.`
+INSTRUÇÕES DO ASSISTENTE Ô VILA!:
+- Responda dúvidas de clientes sobre honorários, prazos e serviços pelo WhatsApp.
+- Seja cordial, objetivo e use formatação limpa para leitura rápida no celular.
+- NUNCA prometa prazos nem valores que não estejam expressamente cadastrados no sistema.
+- Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
+- Se a solicitação exigir parecer definitivo do sócio administrador, informe que o caso foi direcionado a ele com prioridade.`
 
         const agentResult = $ai.agent('o-vila').chat({
           user_id: defaultAdminId,
@@ -513,190 +516,44 @@ INSTRUÇÕES DO MODO TRIAGEM + ESCALONAMENTO E ECOSSISTEMA META:
         })
 
         agentReply = (agentResult.content || '').trim()
-        conversationId = agentResult.conversation_id || ''
-
-        if (
-          agentReply.includes('[ESCALONAR: SIM]') ||
-          priority === 'alta' ||
-          lowerContent.includes('falar com o dono') ||
-          lowerContent.includes('falar com felipe') ||
-          lowerContent.includes('orientacao fiscal')
-        ) {
+        if (agentReply.includes('[ESCALONAR: SIM]')) {
           isEscalated = true
         }
       } catch (agentErr) {
-        $app
-          .logger()
-          .warn(
-            'Aviso: Agente Ô Vila indisponível para triagem automática',
-            'error',
-            agentErr.message,
-          )
+        console.warn('[whatsapp_webhook] Agente Ô Vila indisponível:', agentErr.message)
       }
     }
 
-    // 7. Encaminhamento / Escalonamento
-    if (isEscalated || priority === 'alta') {
-      msgRecord.set('status', 'encaminhada')
-      if (conversationId) msgRecord.set('agent_conversation_id', conversationId)
-      $app.save(msgRecord)
+    const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
+    const defaultGreeting =
+      (waConfig && waConfig.getString('default_greeting')) ||
+      'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
+    const finalReply = cleanedReply || defaultGreeting
 
-      // Criar Notificação no sino interno do sistema para o gestor
-      try {
-        const notif = new Record(notifsCol)
-        notif.set('user_id', defaultAdminId)
-        notif.set(
-          'title',
-          `WhatsApp Escalonado [${priority.toUpperCase()}]: ${contactDisplayName || cleanDigits}`,
-        )
-        const summaryText = `Mensagem: "${content}". Interlocutor classificado como ${classification}. Requer atenção direta do gestor.`
-        notif.set('body', summaryText)
-        notif.set('message', summaryText)
-        notif.set('type', 'whatsapp_escalonado')
-        notif.set('entity_id', msgRecord.id)
-        notif.set('read', false)
-        $app.save(notif)
-      } catch (nErr) {
-        $app.logger().warn('Erro ao criar notificação de escalonamento', 'error', nErr.message)
-      }
+    msgRecord.set('status', isEscalated ? 'encaminhada' : 'triada')
+    $app.save(msgRecord)
 
-      // Enviar e-mail de alerta caso configurado
-      if (defaultAdminEmail) {
-        try {
-          const senderEmail =
-            $app.settings()?.meta?.senderAddress || 'notificacoes@vilamaiorcontabilidade.com.br'
-          const senderName = $app.settings()?.meta?.senderName || 'Vilamaior Contabilidade'
-          const emailSubject = `[URGENTE WHATSAPP] Atendimento Escalonado - ${contactDisplayName || cleanDigits}`
-          const emailHtml = `
-            <div style="font-family: sans-serif; padding: 20px; color: #1e293b;">
-              <h2 style="color: #b91c1c;">Atenção: Mensagem de WhatsApp Escalonada</h2>
-              <p>O agente Ô Vila! identificou uma solicitação que requer intervenção direta do gestor:</p>
-              <table style="width: 100%; border-collapse: collapse; margin: 15px 0;">
-                <tr><td style="padding: 6px 0; font-weight: bold;">Contato:</td><td>${contactDisplayName} (${cleanDigits})</td></tr>
-                <tr><td style="padding: 6px 0; font-weight: bold;">Classificação:</td><td>${classification}</td></tr>
-                <tr><td style="padding: 6px 0; font-weight: bold;">Prioridade:</td><td><span style="color: red; font-weight: bold;">${priority.toUpperCase()}</span></td></tr>
-                <tr><td style="padding: 6px 0; font-weight: bold;">Mensagem:</td><td style="background: #f1f5f9; padding: 10px; border-radius: 6px;">${content}</td></tr>
-              </table>
-              <p style="font-size: 13px; color: #64748b;">Acesse a aba de WhatsApp no painel para responder.</p>
-            </div>
-          `
-          const mailMsg = new MailerMessage({
-            from: { address: senderEmail, name: senderName },
-            to: [{ address: defaultAdminEmail }],
-            subject: emailSubject,
-            html: emailHtml,
-          })
-          $app.newMailClient().send(mailMsg)
-        } catch (_) {}
-      }
+    // Disparar resposta automática
+    enviarRespostaWhatsApp(
+      cleanDigits,
+      finalReply,
+      clientId,
+      contactDisplayName,
+      waConfig,
+      msgCol,
+      priority,
+      classification,
+    )
 
-      results.push({
-        id: msgRecord.id,
-        phone: cleanDigits,
-        status: 'encaminhada',
-        escalated: true,
-        priority: priority,
-        classification: classification,
-        auto_reply: null,
-      })
-    } else {
-      // Triagem padrão / resposta informativa
-      const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
-      let finalReply =
-        cleanedReply ||
-        (waConfig && waConfig.getString('default_greeting')) ||
-        'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua solicitação foi recebida e nossa equipe já está verificando.'
-
-      // Salvaguarda final: se o interlocutor não é autenticado e a resposta gerada contiver menção de sigilo fiscal sem auth
-      if (!isClientAuthenticated && asksFiscalSensitiveData) {
-        finalReply = LGPD_REFUSAL_MESSAGE
-      }
-
-      msgRecord.set('status', 'triada')
-      if (conversationId) msgRecord.set('agent_conversation_id', conversationId)
-      $app.save(msgRecord)
-
-      // Registrar mensagem de saída outbound em whatsapp_messages
-      const outRecord = new Record(msgCol)
-      outRecord.set('phone', cleanDigits || rawPhone)
-      outRecord.set('contact_name', contactDisplayName || 'Interlocutor WhatsApp')
-      if (clientId) outRecord.set('client_id', clientId)
-      outRecord.set('direction', 'outbound')
-      outRecord.set('content', finalReply)
-      outRecord.set('classification', classification)
-      outRecord.set('priority', priority)
-      outRecord.set('status', 'pending')
-      if (conversationId) outRecord.set('agent_conversation_id', conversationId)
-      $app.save(outRecord)
-
-      // Disparo externo conforme provedor
-      const provider = (waConfig && waConfig.getString('provider')) || 'none'
-      let sentSuccess = false
-
-      if (provider === 'meta_cloud') {
-        const phoneId = waConfig.getString('phone_number_id')
-        const token = waConfig.getString('api_token')
-        if (phoneId && token) {
-          try {
-            const metaRes = $http.send({
-              url: `https://graph.facebook.com/v19.0/${phoneId}/messages`,
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${token}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                messaging_product: 'whatsapp',
-                recipient_type: 'individual',
-                to: cleanDigits,
-                type: 'text',
-                text: { preview_url: false, body: finalReply },
-              }),
-              timeout: 15,
-            })
-            if (metaRes.statusCode >= 200 && metaRes.statusCode < 300) sentSuccess = true
-          } catch (_) {}
-        }
-      } else if (provider === 'gateway') {
-        const apiUrl = waConfig.getString('api_url')
-        const instanceName = waConfig.getString('instance_name')
-        const token = waConfig.getString('api_token')
-        if (apiUrl && token) {
-          try {
-            const sendUrl = apiUrl.replace(/\/+$/, '') + '/message/sendText/' + instanceName
-            const gRes = $http.send({
-              url: sendUrl,
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', apikey: token },
-              body: JSON.stringify({ number: cleanDigits, textMessage: { text: finalReply } }),
-              timeout: 15,
-            })
-            if (gRes.statusCode >= 200 && gRes.statusCode < 300) sentSuccess = true
-          } catch (_) {}
-        }
-      }
-
-      if (provider === 'none') {
-        outRecord.set('status', 'triada')
-        msgRecord.set('status', 'respondida')
-      } else {
-        outRecord.set('status', sentSuccess ? 'sent' : 'failed')
-        msgRecord.set('status', sentSuccess ? 'respondida' : 'erro')
-      }
-      $app.save(outRecord)
-      $app.save(msgRecord)
-
-      results.push({
-        id: msgRecord.id,
-        phone: cleanDigits,
-        status: msgRecord.getString('status'),
-        escalated: false,
-        priority: priority,
-        classification: classification,
-        auto_reply: finalReply,
-        outbound_id: outRecord.id,
-      })
-    }
+    results.push({
+      id: msgRecord.id,
+      phone: cleanDigits,
+      status: msgRecord.getString('status'),
+      escalated: isEscalated,
+      priority: priority,
+      classification: classification,
+      auto_reply: finalReply,
+    })
   }
 
   return e.json(200, {
@@ -704,4 +561,85 @@ INSTRUÇÕES DO MODO TRIAGEM + ESCALONAMENTO E ECOSSISTEMA META:
     processed_count: results.length,
     results: results,
   })
+
+  // Função auxiliar de envio dentro do mesmo escopo
+  function enviarRespostaWhatsApp(
+    toPhone,
+    text,
+    cId,
+    cName,
+    config,
+    messagesCollection,
+    prio,
+    classif,
+  ) {
+    if (!toPhone || !text) return
+
+    const outRecord = new Record(messagesCollection)
+    outRecord.set('phone', toPhone)
+    outRecord.set('contact_name', cName || 'Interlocutor WhatsApp')
+    if (cId) outRecord.set('client_id', cId)
+    outRecord.set('direction', 'outbound')
+    outRecord.set('content', text)
+    outRecord.set('classification', classif || 'desconhecido')
+    outRecord.set('priority', prio || 'baixa')
+    outRecord.set('status', 'pending')
+    outRecord.set('meta', { auto_reply: true, sent_at: new Date().toISOString() })
+    $app.save(outRecord)
+
+    const provider = (config && config.getString('provider')) || 'none'
+    let sentSuccess = false
+
+    if (provider === 'gateway') {
+      const apiUrl = config.getString('api_url')
+      const instanceName = config.getString('instance_name')
+      const token = config.getString('api_token')
+      if (apiUrl && token && instanceName) {
+        try {
+          const baseUrl = apiUrl.replace(/\/+$/, '')
+          const sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
+          const gRes = $http.send({
+            url: sendUrl,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: token },
+            body: JSON.stringify({
+              number: toPhone,
+              text: text,
+              textMessage: { text: text },
+            }),
+            timeout: 20,
+          })
+          if (gRes.statusCode >= 200 && gRes.statusCode < 300) sentSuccess = true
+        } catch (_) {}
+      }
+    } else if (provider === 'meta_cloud') {
+      const phoneId = config.getString('phone_number_id')
+      const token = config.getString('api_token')
+      if (phoneId && token) {
+        try {
+          const metaRes = $http.send({
+            url: `https://graph.facebook.com/v19.0/${phoneId}/messages`,
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              messaging_product: 'whatsapp',
+              recipient_type: 'individual',
+              to: toPhone,
+              type: 'text',
+              text: { preview_url: false, body: text },
+            }),
+            timeout: 20,
+          })
+          if (metaRes.statusCode >= 200 && metaRes.statusCode < 300) sentSuccess = true
+        } catch (_) {}
+      }
+    }
+
+    if (provider === 'none') {
+      outRecord.set('status', 'triada')
+    } else {
+      outRecord.set('status', sentSuccess ? 'sent' : 'failed')
+    }
+    $app.save(outRecord)
+  }
 })

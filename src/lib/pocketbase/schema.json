@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-01T15:22:07.341Z",
+  "generatedAt": "2026-10-08T15:23:15.691Z",
   "collections": [
     {
       "name": "users",
@@ -777,6 +777,12 @@
         {
           "name": "escalation_keywords",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "auto_reply_enabled",
+          "type": "bool",
           "required": false,
           "system": false
         }

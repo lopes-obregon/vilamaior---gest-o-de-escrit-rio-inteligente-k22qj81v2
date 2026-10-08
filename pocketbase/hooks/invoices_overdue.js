@@ -7,7 +7,7 @@
  * /backend/v1/billing/mark-overdue route that does the same promotion in bulk
  * (used by the frontend notification flow).
  */
-onRecordListRequest((e) => {
+onRecordsListRequest((e) => {
   // onRecordListRequest fires for EVERY collection; the second argument of the
   // registration is a priority, not a collection filter. Guard explicitly so
   // the overdue promotion only runs for `invoices` and never touches other
@@ -28,9 +28,26 @@ onRecordListRequest((e) => {
       { today: todayStr },
     )
     for (var i = 0; i < overdue.length; i++) {
-      var inv = overdue[i]
-      inv.set('status', 'em_atraso')
-      $app.save(inv)
+      try {
+        var inv = overdue[i]
+        var rawDue = inv.getString('due_date') || ''
+        if (rawDue) {
+          var parsedDate = new Date(rawDue)
+          if (isNaN(parsedDate.getTime())) {
+            console.warn('[invoices_overdue] Invalid due_date on invoice ' + inv.id + ': ' + rawDue)
+            continue
+          }
+        }
+        inv.set('status', 'em_atraso')
+        $app.save(inv)
+      } catch (itemErr) {
+        console.error(
+          '[invoices_overdue] Erro ao processar fatura individual ' +
+            (overdue[i] && overdue[i].id) +
+            ':',
+          String(itemErr),
+        )
+      }
     }
   } catch (err) {
     console.error('[invoices_overdue]', String(err))
@@ -56,10 +73,27 @@ routerAdd(
       )
       var count = 0
       for (var i = 0; i < overdue.length; i++) {
-        var inv = overdue[i]
-        inv.set('status', 'em_atraso')
-        $app.save(inv)
-        count++
+        try {
+          var inv = overdue[i]
+          var rawDue = inv.getString('due_date') || ''
+          if (rawDue) {
+            var parsedDate = new Date(rawDue)
+            if (isNaN(parsedDate.getTime())) {
+              console.warn(
+                '[invoices_overdue mark-overdue] Data invalida na fatura ' + inv.id + ': ' + rawDue,
+              )
+              continue
+            }
+          }
+          inv.set('status', 'em_atraso')
+          $app.save(inv)
+          count++
+        } catch (singleErr) {
+          console.error(
+            '[invoices_overdue mark-overdue] Erro na fatura ' + (overdue[i] && overdue[i].id) + ':',
+            String(singleErr),
+          )
+        }
       }
       return e.json(200, { updated: count })
     } catch (err) {

@@ -22,6 +22,7 @@ import Contratos from './pages/Contratos'
 import ContratoDetalhes from './pages/ContratoDetalhes'
 import AssistenteVila from './pages/AssistenteVila'
 import Integracoes from './pages/Integracoes'
+import WhatsAppPage from './pages/WhatsApp'
 import NotFound from './pages/NotFound'
 
 const App = () => (
@@ -130,6 +131,14 @@ const App = () => (
                   element={
                     <ErrorBoundary fallbackTitle="Erro no Contrato">
                       <ContratoDetalhes />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/whatsapp"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro na Caixa de Entrada WhatsApp">
+                      <WhatsAppPage />
                     </ErrorBoundary>
                   }
                 />

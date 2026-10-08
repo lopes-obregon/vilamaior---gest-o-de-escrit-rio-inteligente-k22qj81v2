@@ -127,6 +127,12 @@ export default function Layout() {
       roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
     },
     {
+      name: 'WhatsApp',
+      href: '/whatsapp',
+      icon: MessageSquare,
+      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+    },
+    {
       name: 'Ô Vila!',
       href: '/assistente',
       icon: Bot,

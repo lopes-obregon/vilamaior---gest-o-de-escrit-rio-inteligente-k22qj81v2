@@ -166,7 +166,7 @@ routerAdd(
       }
 
       // Mensagem para WhatsApp
-      let lines = []
+      const lines = []
       lines.push(`Olá, *${clientName}*! Tudo bem?`)
       lines.push(
         `Segue a cobrança da fatura *${invNumber}* no valor de *${fmtAmount}*, com vencimento em *${fmtDueDate}*.`,
@@ -205,7 +205,7 @@ routerAdd(
       lines.push(`Atenciosamente,`)
       lines.push(`*${officeName}*`)
       if (officePhone) lines.push(`Contato: ${officePhone}`)
-      const messageText = lines.join('\n')
+      const messageContent = lines.join('\n')
 
       let itemSuccess = false
       let itemStatus = 'sent'
@@ -220,7 +220,7 @@ routerAdd(
           msgRecord.set('phone', clientPhone)
           msgRecord.set('contact_name', clientName)
           msgRecord.set('direction', 'outbound')
-          msgRecord.set('content', messageText)
+          msgRecord.set('content', messageContent)
           msgRecord.set('status', 'pending')
           msgRecord.set('sender_id', authRecord.id)
           msgRecord.set('priority', 'alta')
@@ -251,7 +251,7 @@ routerAdd(
                   recipient_type: 'individual',
                   to: clientPhone,
                   type: 'text',
-                  text: { preview_url: false, body: messageText },
+                  text: { preview_url: false, body: messageContent },
                 }),
                 timeout: 20,
               })
@@ -313,17 +313,17 @@ routerAdd(
                 timeout: 20,
               })
               if (res.statusCode >= 200 && res.statusCode < 300) {
-                dispatchSuccess = true
-                dispatchStatus = 'sent'
+                itemSuccess = true
+                itemStatus = 'sent'
                 if (msgRecord) {
                   msgRecord.set('status', 'sent')
                   $app.save(msgRecord)
                 }
               } else {
-                const rawBody = (res.raw || '').toString()
+                const rawResp = (res.raw || '').toString()
                 let detailed = `Gateway retornou HTTP ${res.statusCode}`
                 try {
-                  const parsed = res.json || JSON.parse(rawBody || '{}')
+                  const parsed = res.json || JSON.parse(rawResp || '{}')
                   if (parsed.response && parsed.response.message) {
                     const m = parsed.response.message
                     detailed = Array.isArray(m) ? m.join('; ') : String(m)
@@ -331,9 +331,9 @@ routerAdd(
                     detailed = String(parsed.message)
                   }
                 } catch (_) {}
-                dispatchSuccess = false
-                dispatchStatus = 'failed'
-                dispatchError = detailed
+                itemSuccess = false
+                itemStatus = 'failed'
+                itemError = detailed
                 if (msgRecord) {
                   msgRecord.set('status', 'failed')
                   $app.save(msgRecord)
@@ -469,33 +469,38 @@ routerAdd(
         }
       }
 
-      // 6. Atualizar histórico na fatura
+      // 6. Atualizar histórico na fatura garantindo objeto JS serializável (sem undefined ou classes nativas)
       try {
         let history = []
         const rawHistory = invoice.get('asaas_send_history')
         if (rawHistory) {
-          if (Array.isArray(rawHistory)) history = rawHistory
-          else if (typeof rawHistory === 'string') {
+          if (Array.isArray(rawHistory)) {
+            history = rawHistory
+          } else if (typeof rawHistory === 'string') {
             try {
-              history = JSON.parse(rawHistory)
+              const parsed = JSON.parse(rawHistory)
+              if (Array.isArray(parsed)) history = parsed
             } catch (_) {}
           }
         }
         history.push({
           id: 'bulk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
-          channel: channelToUse,
-          destination: channelToUse === 'whatsapp' ? clientPhone : clientEmail,
-          status: itemStatus,
-          sent_at: nowIso,
-          sent_by_id: authRecord.id,
-          sent_by_name: authRecord.getString('name') || 'Usuário',
-          error: itemError || null,
+          channel: String(channelToUse || 'whatsapp'),
+          destination: String(channelToUse === 'whatsapp' ? clientPhone : clientEmail),
+          status: String(itemStatus || 'pending'),
+          sent_at: String(nowIso),
+          sent_by_id: String(authRecord.id || ''),
+          sent_by_name: String(authRecord.getString('name') || 'Usuário'),
+          error: itemError ? String(itemError) : null,
         })
-        invoice.set('asaas_send_history', history)
+        const cleanHistory = JSON.parse(JSON.stringify(history))
+        invoice.set('asaas_send_history', cleanHistory)
         invoice.set('asaas_last_sent_channel', channelToUse)
         invoice.set('asaas_last_sent_at', nowIso)
         $app.save(invoice)
-      } catch (_) {}
+      } catch (histErr) {
+        console.log('[asaas_send_bulk] Erro ao salvar histórico na fatura:', histErr)
+      }
 
       if (itemSuccess) {
         totalSent++

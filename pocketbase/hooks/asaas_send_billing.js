@@ -473,23 +473,27 @@ routerAdd(
           history = rawHistory
         } else if (typeof rawHistory === 'string') {
           try {
-            history = JSON.parse(rawHistory)
+            const parsed = JSON.parse(rawHistory)
+            if (Array.isArray(parsed)) history = parsed
           } catch (_) {}
         }
       }
 
-      history.push({
+      const newEntry = {
         id: 'send_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
-        channel: channel,
-        destination: targetDestination,
-        status: dispatchStatus,
-        sent_at: nowIso,
-        sent_by_id: authRecord.id,
-        sent_by_name: authRecord.getString('name') || 'Usuário',
-        error: dispatchError || null,
-      })
+        channel: String(channel || 'whatsapp'),
+        destination: String(targetDestination || ''),
+        status: String(dispatchStatus || 'pending'),
+        sent_at: String(nowIso),
+        sent_by_id: String(authRecord.id || ''),
+        sent_by_name: String(authRecord.getString('name') || 'Usuário'),
+        error: dispatchError ? String(dispatchError) : null,
+      }
+      history.push(newEntry)
 
-      invoice.set('asaas_send_history', history)
+      // Garantir objeto JS puro serializável (sem undefined nem referências circulares)
+      const sanitizedHistory = JSON.parse(JSON.stringify(history))
+      invoice.set('asaas_send_history', sanitizedHistory)
       invoice.set('asaas_last_sent_channel', channel)
       invoice.set('asaas_last_sent_at', nowIso)
       $app.save(invoice)

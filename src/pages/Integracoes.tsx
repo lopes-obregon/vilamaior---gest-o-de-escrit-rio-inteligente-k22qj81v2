@@ -240,13 +240,13 @@ export function Integracoes() {
     try {
       setLoading(true)
       const results = await Promise.allSettled([
-        getIntegrations(),
-        getFiscalDocuments(),
-        getUsers({ role: 'client' }),
-        api.getWhatsAppConfig(),
-        api.getAllWhatsAppMessages(50),
-        googleCalendarService.getStatus(),
-        googleCalendarService.getSyncLogs(15),
+        getIntegrations().catch(() => []),
+        getFiscalDocuments().catch(() => []),
+        getUsers({ role: 'client' }).catch(() => []),
+        api.getWhatsAppConfig().catch(() => []),
+        api.getAllWhatsAppMessages(50).catch(() => ({ items: [] })),
+        googleCalendarService.getStatus().catch(() => null),
+        googleCalendarService.getSyncLogs(15).catch(() => []),
       ])
 
       const savedIntegrations =
@@ -1161,7 +1161,7 @@ export function Integracoes() {
                             <span>Chave de API (access_token)</span>
                             {asaasConfig?.has_api_key && (
                               <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                Atual: {asaasConfig.masked_api_key}
+                                Atual: {asaasConfig?.masked_api_key}
                               </span>
                             )}
                           </Label>
@@ -1187,7 +1187,9 @@ export function Integracoes() {
                           {asaasConfig?.last_sync ? (
                             <span>
                               Última sincronização:{' '}
-                              <strong>{formatBRDateTime(asaasConfig.last_sync)}</strong>
+                              <strong>
+                                {formatBRDateTime(asaasConfig?.last_sync, { fallback: 'Pendente' })}
+                              </strong>
                             </span>
                           ) : (
                             <span>Nenhuma sincronização de clientes realizada ainda.</span>
@@ -1226,7 +1228,7 @@ export function Integracoes() {
                       </div>
                       {asaasLastSyncResult?.timestamp && (
                         <Badge variant="outline" className="text-[10px] font-mono">
-                          {formatBRDateTime(asaasLastSyncResult.timestamp)}
+                          {formatBRDateTime(asaasLastSyncResult?.timestamp, { fallback: '-' })}
                         </Badge>
                       )}
                     </div>
@@ -1618,7 +1620,7 @@ export function Integracoes() {
                             <span>Client Secret da Aplicação Inter</span>
                             {interConfig?.has_client_secret && (
                               <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                Atual: {interConfig.masked_client_secret}
+                                Atual: {interConfig?.masked_client_secret}
                               </span>
                             )}
                           </Label>
@@ -1706,7 +1708,9 @@ export function Integracoes() {
                           {interConfig?.last_sync ? (
                             <span>
                               Último handshake:{' '}
-                              <strong>{formatBRDateTime(interConfig.last_sync)}</strong>
+                              <strong>
+                                {formatBRDateTime(interConfig?.last_sync, { fallback: 'Pendente' })}
+                              </strong>
                             </span>
                           ) : (
                             <span>Nenhum teste de conexão executado ainda.</span>
@@ -1875,7 +1879,7 @@ export function Integracoes() {
                                 Conta Google Conectada
                               </p>
                               <p className="text-xs text-emerald-800 font-mono mt-0.5">
-                                {googleStatus.connected_email || 'Conta Principal (primary)'}
+                                {googleStatus?.connected_email || 'Conta Principal (primary)'}
                               </p>
                             </div>
                           </div>
@@ -1896,7 +1900,7 @@ export function Integracoes() {
                           <div>
                             <span className="text-emerald-700/80 block">Última Sincronização:</span>
                             <span className="font-semibold">
-                              {formatBRDateTime(googleStatus.last_sync, { fallback: 'Pendente' })}
+                              {formatBRDateTime(googleStatus?.last_sync, { fallback: 'Pendente' })}
                             </span>
                           </div>
                           <div>
@@ -1904,7 +1908,7 @@ export function Integracoes() {
                               Eventos Sincronizados:
                             </span>
                             <span className="font-semibold">
-                              {googleStatus.synced_appointments_count} compromisso(s)
+                              {googleStatus?.synced_appointments_count ?? 0} compromisso(s)
                             </span>
                           </div>
                           <div>
@@ -1927,7 +1931,7 @@ export function Integracoes() {
                                 Sessão do Google Calendar Expirada
                               </p>
                               <p className="text-xs text-amber-800 mt-0.5">
-                                {googleStatus.last_error ||
+                                {googleStatus?.last_error ||
                                   'A autorização do Google expirou ou foi revogada. É necessário reconectar para retomar a sincronização.'}
                               </p>
                             </div>
@@ -3397,7 +3401,7 @@ export function Integracoes() {
               <div className="space-y-1">
                 <Label className="text-xs font-semibold">Cliente / Tomador do Serviço</Label>
                 <Select
-                  value={emitForm.client_id}
+                  value={emitForm.client_id || undefined}
                   onValueChange={(val) => setEmitForm({ ...emitForm, client_id: val })}
                 >
                   <SelectTrigger>
@@ -3406,11 +3410,14 @@ export function Integracoes() {
                   <SelectContent>
                     {clients
                       .filter((c) => Boolean(c && c.id && String(c.id).trim()))
-                      .map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name} {c.tax_id ? `(${c.tax_id})` : ''}
-                        </SelectItem>
-                      ))}
+                      .map((c, index) => {
+                        const safeId = (c.id && String(c.id).trim()) || `client-${index}`
+                        return (
+                          <SelectItem key={safeId} value={safeId}>
+                            {c.name || 'Cliente sem nome'} {c.tax_id ? `(${c.tax_id})` : ''}
+                          </SelectItem>
+                        )
+                      })}
                   </SelectContent>
                 </Select>
               </div>
