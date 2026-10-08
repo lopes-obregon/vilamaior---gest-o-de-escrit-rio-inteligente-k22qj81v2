@@ -125,10 +125,89 @@ function getSafeText(val: any): string {
   }
 }
 
-export default function WhatsAppPage() {
+// Normalizador unificado de registro de mensagem (elimina qualquer campo inválido antes do setState)
+function normalizeMessageRecord(raw: any): WhatsAppMessageRecord | null {
+  if (!raw || typeof raw !== 'object') return null
+  try {
+    const id = String(raw.id || '')
+    const phone = String(raw.phone || '')
+    const content = getSafeText(raw.content)
+
+    // Se não tem nem id nem telefone nem conteúdo, descarta
+    if (!id && !phone && !content) return null
+
+    const direction: 'inbound' | 'outbound' = raw.direction === 'inbound' ? 'inbound' : 'outbound'
+
+    let classification: 'cliente_atual' | 'lead_qualificado' | 'lead_inativo' | 'desconhecido' =
+      'desconhecido'
+    if (
+      raw.classification === 'cliente_atual' ||
+      raw.classification === 'lead_qualificado' ||
+      raw.classification === 'lead_inativo'
+    ) {
+      classification = raw.classification
+    }
+
+    let priority: 'baixa' | 'media' | 'alta' = 'media'
+    if (raw.priority === 'baixa' || raw.priority === 'alta') {
+      priority = raw.priority
+    }
+
+    // Tratar expand com segurança total
+    let safeExpand: WhatsAppMessageRecord['expand'] = undefined
+    if (raw.expand && typeof raw.expand === 'object') {
+      const c = raw.expand.client_id
+      if (c && typeof c === 'object') {
+        safeExpand = {
+          client_id: {
+            id: String(c.id || ''),
+            name: c.name ? String(c.name) : undefined,
+            email: c.email ? String(c.email) : undefined,
+            phone: c.phone ? String(c.phone) : undefined,
+            tax_id: c.tax_id ? String(c.tax_id) : undefined,
+            corporate_name: c.corporate_name ? String(c.corporate_name) : undefined,
+          },
+        }
+      }
+    }
+
+    return {
+      id: id || `tmp_${Math.random().toString(36).slice(2, 9)}`,
+      client_id: raw.client_id ? String(raw.client_id) : undefined,
+      phone: phone,
+      contact_name: raw.contact_name ? String(raw.contact_name) : undefined,
+      direction: direction,
+      content: content,
+      classification: classification,
+      priority: priority,
+      status: raw.status ? String(raw.status) : undefined,
+      read: Boolean(raw.read),
+      meta: raw.meta && typeof raw.meta === 'object' ? raw.meta : undefined,
+      created: raw.created ? String(raw.created) : new Date().toISOString(),
+      expand: safeExpand,
+    }
+  } catch (err) {
+    console.warn('[normalizeMessageRecord] Erro ao normalizar registro:', err)
+    return null
+  }
+}
+
+// Normaliza array de mensagens com filtro defensivo
+function sanitizeMessageList(items: any[]): WhatsAppMessageRecord[] {
+  if (!Array.isArray(items)) return []
+  const list: WhatsAppMessageRecord[] = []
+  for (let i = 0; i < items.length; i++) {
+    const norm = normalizeMessageRecord(items[i])
+    if (norm) list.push(norm)
+  }
+  return list
+}
+
+function WhatsAppView() {
   // Mensagens e estado de carregamento
   const [messages, setMessages] = useState<WhatsAppMessageRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterType, setFilterType] = useState<'all' | 'unread' | 'clients' | 'unregistered'>('all')
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null)
@@ -161,10 +240,12 @@ export default function WhatsAppPage() {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
 
-  // Carregar dados de mensagens e configuração de forma blindada
+  // Carregar dados de mensagens e configuração com fallback total
   const loadData = useCallback(async () => {
     try {
       setLoading(true)
+      setLoadError(null)
+
       const [msgsRes, cfgRes] = await Promise.allSettled([
         api.getAllWhatsAppMessages(300),
         api.getWhatsAppConfig(),
@@ -172,18 +253,11 @@ export default function WhatsAppPage() {
 
       if (msgsRes.status === 'fulfilled' && msgsRes.value) {
         const rawItems = (msgsRes.value.items as any) || []
-        const sanitized = rawItems
-          .filter((m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content))
-          .map((m: any) => ({
-            ...m,
-            id: String(m.id || ''),
-            phone: String(m.phone || ''),
-            content: getSafeText(m.content),
-            contact_name: m.contact_name ? String(m.contact_name) : undefined,
-            direction: m.direction === 'inbound' ? 'inbound' : 'outbound',
-            created: m.created || new Date().toISOString(),
-          }))
+        const sanitized = sanitizeMessageList(rawItems)
         setMessages(sanitized)
+      } else if (msgsRes.status === 'rejected') {
+        console.warn('[WhatsAppPage] Falha ao carregar mensagens:', msgsRes.reason)
+        setLoadError('Não foi possível obter mensagens do WhatsApp no momento.')
       }
 
       if (cfgRes.status === 'fulfilled' && Array.isArray(cfgRes.value) && cfgRes.value.length > 0) {
@@ -191,8 +265,9 @@ export default function WhatsAppPage() {
         setWaConfig(cfg)
         setAutoReplyEnabled(Boolean(cfg.auto_reply_enabled))
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Erro ao carregar mensagens do WhatsApp:', err)
+      setLoadError(err?.message || 'Erro inesperado ao consultar mensagens.')
     } finally {
       setLoading(false)
     }
@@ -208,17 +283,7 @@ export default function WhatsAppPage() {
       .getAllWhatsAppMessages(300)
       .then((res) => {
         const raw = (res?.items as any) || []
-        const sanitized = raw
-          .filter((m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content))
-          .map((m: any) => ({
-            ...m,
-            id: String(m.id || ''),
-            phone: String(m.phone || ''),
-            content: getSafeText(m.content),
-            contact_name: m.contact_name ? String(m.contact_name) : undefined,
-            direction: m.direction === 'inbound' ? 'inbound' : 'outbound',
-            created: m.created || new Date().toISOString(),
-          }))
+        const sanitized = sanitizeMessageList(raw)
         setMessages(sanitized)
       })
       .catch((err) => {
@@ -230,7 +295,8 @@ export default function WhatsAppPage() {
   const threads = useMemo(() => {
     const map = new Map<string, ConversationThread>()
 
-    for (const msg of messages) {
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i]
       if (!msg) continue
       const rawPhone = normalizePhone(msg.phone) || 'sem_numero'
       const key = rawPhone
@@ -309,12 +375,13 @@ export default function WhatsAppPage() {
 
   // Total de conversas e total de mensagens não lidas
   const totalUnreadConversations = useMemo(() => {
-    return threads.filter((t) => t.unread_count > 0).length
+    return threads.filter((t) => t && t.unread_count > 0).length
   }, [threads])
 
   // Filtrar threads com suporte a filtro "Não lidas"
   const filteredThreads = useMemo(() => {
     return threads.filter((t) => {
+      if (!t) return false
       if (filterType === 'unread') {
         if (t.unread_count === 0) return false
       } else if (filterType === 'clients') {
@@ -384,7 +451,7 @@ export default function WhatsAppPage() {
     } catch (err) {
       console.warn('Erro ao processar mensagens lidas:', err)
     }
-  }, [activeThreadKey])
+  }, [activeThreadKey, threads])
 
   // Mensagens da conversa ativa ordenadas cronologicamente (da mais antiga para a mais recente)
   const activeMessages = useMemo(() => {
@@ -462,20 +529,10 @@ export default function WhatsAppPage() {
       setReplyText('')
       toast.success('Mensagem enviada com sucesso!')
 
-      // Recarregar mensagens
+      // Recarregar mensagens com o normalizador defensivo
       const res = await api.getAllWhatsAppMessages(300)
       const raw = (res?.items as any) || []
-      const sanitized = raw
-        .filter((m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content))
-        .map((m: any) => ({
-          ...m,
-          id: String(m.id || ''),
-          phone: String(m.phone || ''),
-          content: getSafeText(m.content),
-          contact_name: m.contact_name ? String(m.contact_name) : undefined,
-          direction: m.direction === 'inbound' ? 'inbound' : 'outbound',
-          created: m.created || new Date().toISOString(),
-        }))
+      const sanitized = sanitizeMessageList(raw)
       setMessages(sanitized)
     } catch (err: any) {
       console.error('Erro no disparo WhatsApp:', err)
@@ -505,10 +562,10 @@ export default function WhatsAppPage() {
       toast.info('Iniciando sincronização com o WhatsApp...')
       const res = await api.syncWhatsAppHistory()
 
-      if (res.success) {
+      if (res && res.success) {
         setSyncFeedback({
           type: res.imported_messages > 0 ? 'success' : 'info',
-          message: res.message,
+          message: res.message || 'Sincronização concluída com sucesso.',
         })
         if (res.imported_messages > 0) {
           toast.success(res.message)
@@ -518,7 +575,9 @@ export default function WhatsAppPage() {
         // Recarregar mensagens na tela
         await loadData()
       } else {
-        const errMsg = res.error || res.message || 'Falha ao sincronizar histórico.'
+        const errMsg =
+          (res && (res.message || res.error)) ||
+          'Falha ao sincronizar histórico. Verifique a conexão com a Evolution API.'
         setSyncFeedback({
           type: 'error',
           message: errMsg,
@@ -592,129 +651,141 @@ export default function WhatsAppPage() {
 
   return (
     <div className="flex flex-col flex-1 min-h-0 w-full max-w-7xl mx-auto gap-3 sm:gap-4 overflow-hidden">
-      {/* Barra superior de cabeçalho e Toggle do Agente (blindada com ErrorBoundary inline) */}
-      <ErrorBoundary
-        inline
-        fallbackTitle="Barra de Atendimento"
-        fallbackMessage="Instabilidade temporária na barra superior."
-      >
-        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-xs shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 sm:p-2.5 bg-emerald-600 text-white rounded-xl shadow-xs shrink-0">
-              <MessageSquare className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                  Caixa de Entrada WhatsApp
-                </h1>
-                <Badge
-                  variant="outline"
-                  className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-semibold"
-                >
-                  Ô Vila! Atendimento
-                </Badge>
-                {totalUnreadConversations > 0 && (
-                  <Badge className="bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-bold px-2 h-5 animate-pulse">
-                    {totalUnreadConversations}{' '}
-                    {totalUnreadConversations === 1 ? 'não lida' : 'não lidas'}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5 truncate sm:whitespace-normal">
-                Central de conversas, triagem de clientes e respostas com inteligência artificial.
-              </p>
-            </div>
+      {/* Barra superior de cabeçalho e Toggle do Agente */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-xs shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2 sm:p-2.5 bg-emerald-600 text-white rounded-xl shadow-xs shrink-0">
+            <MessageSquare className="w-5 h-5" />
           </div>
-
-          {/* Toggle de Atendimento Automático com Agente Ô Vila! */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:p-2.5 shrink-0">
-            <div className="flex items-center gap-2">
-              <Bot
-                className={`w-4 h-4 ${autoReplyEnabled ? 'text-emerald-600 animate-pulse' : 'text-slate-400'}`}
-              />
-              <div className="text-left">
-                <span className="text-xs font-bold text-slate-900 block leading-none">
-                  Atendimento Automático (Ô Vila!)
-                </span>
-                <span className="text-[10px] text-slate-500">
-                  {autoReplyEnabled ? 'Respostas ativas por IA' : 'Somente atendimento humano'}
-                </span>
-              </div>
-            </div>
-            <Switch
-              checked={autoReplyEnabled}
-              onCheckedChange={handleToggleAutoReply}
-              disabled={togglingAutoReply}
-            />
-            <div className="h-6 w-px bg-slate-200 hidden sm:block" />
-            <Link to="/integracoes?tab=whatsapp">
-              <Button
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                Caixa de Entrada WhatsApp
+              </h1>
+              <Badge
                 variant="outline"
-                size="sm"
-                className="text-xs h-8 gap-1 border-slate-300 text-slate-700 hover:text-blue-900"
+                className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-semibold"
               >
-                <span className="hidden sm:inline">Configurações</span>
-                <span className="sm:hidden">Ajustes</span>
-                <ExternalLink className="w-3 h-3" />
-              </Button>
-            </Link>
-            {/* Botão Sincronizar Histórico */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleSyncHistory}
-              disabled={syncing || loading}
-              className="text-xs h-8 gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-semibold"
-              title="Sincronizar histórico de conversas antigas da Evolution API"
-            >
-              <DownloadCloud className={`w-3.5 h-3.5 ${syncing ? 'animate-bounce' : ''}`} />
-              <span>{syncing ? 'Sincronizando...' : 'Sincronizar conversas'}</span>
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={loadData}
-              disabled={loading || syncing}
-              className="text-xs h-8 px-2 text-slate-600"
-              title="Atualizar conversas"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            </Button>
+                Ô Vila! Atendimento
+              </Badge>
+              {totalUnreadConversations > 0 && (
+                <Badge className="bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-bold px-2 h-5 animate-pulse">
+                  {totalUnreadConversations}{' '}
+                  {totalUnreadConversations === 1 ? 'não lida' : 'não lidas'}
+                </Badge>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 truncate sm:whitespace-normal">
+              Central de conversas, triagem de clientes e respostas com inteligência artificial.
+            </p>
           </div>
         </div>
 
-        {/* Banner de feedback da sincronização */}
-        {syncFeedback && (
-          <div
-            className={`p-2.5 sm:p-3 rounded-lg border text-xs flex items-start justify-between gap-2 shrink-0 ${
-              syncFeedback.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : syncFeedback.type === 'error'
-                  ? 'bg-rose-50 border-rose-200 text-rose-900'
-                  : 'bg-blue-50 border-blue-200 text-blue-900'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {syncFeedback.type === 'error' ? (
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              ) : (
-                <DownloadCloud className="w-4 h-4 text-emerald-600 shrink-0" />
-              )}
-              <span className="leading-snug">{syncFeedback.message}</span>
+        {/* Toggle de Atendimento Automático com Agente Ô Vila! */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:p-2.5 shrink-0">
+          <div className="flex items-center gap-2">
+            <Bot
+              className={`w-4 h-4 ${autoReplyEnabled ? 'text-emerald-600 animate-pulse' : 'text-slate-400'}`}
+            />
+            <div className="text-left">
+              <span className="text-xs font-bold text-slate-900 block leading-none">
+                Atendimento Automático (Ô Vila!)
+              </span>
+              <span className="text-[10px] text-slate-500">
+                {autoReplyEnabled ? 'Respostas ativas por IA' : 'Somente atendimento humano'}
+              </span>
             </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setSyncFeedback(null)}
-              className="h-6 px-1.5 text-xs opacity-75 hover:opacity-100"
-            >
-              ✕
-            </Button>
           </div>
-        )}
-      </ErrorBoundary>
+          <Switch
+            checked={autoReplyEnabled}
+            onCheckedChange={handleToggleAutoReply}
+            disabled={togglingAutoReply}
+          />
+          <div className="h-6 w-px bg-slate-200 hidden sm:block" />
+          <Link to="/integracoes?tab=whatsapp">
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs h-8 gap-1 border-slate-300 text-slate-700 hover:text-blue-900"
+            >
+              <span className="hidden sm:inline">Configurações</span>
+              <span className="sm:hidden">Ajustes</span>
+              <ExternalLink className="w-3 h-3" />
+            </Button>
+          </Link>
+          {/* Botão Sincronizar Histórico */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSyncHistory}
+            disabled={syncing || loading}
+            className="text-xs h-8 gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-semibold"
+            title="Sincronizar histórico de conversas antigas da Evolution API"
+          >
+            <DownloadCloud className={`w-3.5 h-3.5 ${syncing ? 'animate-bounce' : ''}`} />
+            <span>{syncing ? 'Sincronizando...' : 'Sincronizar conversas'}</span>
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={loadData}
+            disabled={loading || syncing}
+            className="text-xs h-8 px-2 text-slate-600"
+            title="Atualizar conversas"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          </Button>
+        </div>
+      </div>
+
+      {/* Banner de feedback da sincronização */}
+      {syncFeedback && (
+        <div
+          className={`p-2.5 sm:p-3 rounded-lg border text-xs flex items-start justify-between gap-2 shrink-0 ${
+            syncFeedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : syncFeedback.type === 'error'
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-blue-50 border-blue-200 text-blue-900'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {syncFeedback.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            ) : (
+              <DownloadCloud className="w-4 h-4 text-emerald-600 shrink-0" />
+            )}
+            <span className="leading-snug">{syncFeedback.message}</span>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSyncFeedback(null)}
+            className="h-6 px-1.5 text-xs opacity-75 hover:opacity-100"
+          >
+            ✕
+          </Button>
+        </div>
+      )}
+
+      {/* Alerta de erro no carregamento se houver */}
+      {loadError && (
+        <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-xs flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={loadData}
+            className="h-7 text-xs border-amber-300 text-amber-900 bg-white"
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      )}
 
       {/* Grid Principal: Lista de Conversas (Esquerda) + Chat da Conversa Ativa (Direita) */}
       <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
@@ -724,183 +795,173 @@ export default function WhatsAppPage() {
             mobileChatView ? 'hidden md:flex' : 'flex'
           }`}
         >
-          <ErrorBoundary
-            inline
-            fallbackTitle="Lista de Conversas"
-            fallbackMessage="Erro ao carregar a lista de conversas."
-          >
-            {/* Barra de Busca e Filtros */}
-            <div className="p-3 border-b border-slate-200 space-y-2.5 bg-white shrink-0">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
-                <Input
-                  placeholder="Buscar conversa ou telefone..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-9 text-xs h-8 bg-slate-50"
-                />
-              </div>
-              <div className="flex items-center gap-1 flex-wrap">
-                <Button
-                  variant={filterType === 'all' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setFilterType('all')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md ${
-                    filterType === 'all'
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Todas ({threads.length})
-                </Button>
-                <Button
-                  variant={filterType === 'unread' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setFilterType('unread')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md ${
-                    filterType === 'unread'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Não lidas ({totalUnreadConversations})
-                </Button>
-                <Button
-                  variant={filterType === 'clients' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setFilterType('clients')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md ${
-                    filterType === 'clients'
-                      ? 'bg-emerald-700 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Clientes
-                </Button>
-                <Button
-                  variant={filterType === 'unregistered' ? 'default' : 'ghost'}
-                  size="sm"
-                  onClick={() => setFilterType('unregistered')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md ${
-                    filterType === 'unregistered'
-                      ? 'bg-amber-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Não Cadastrados
-                </Button>
-              </div>
+          {/* Barra de Busca e Filtros */}
+          <div className="p-3 border-b border-slate-200 space-y-2.5 bg-white shrink-0">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+              <Input
+                placeholder="Buscar conversa ou telefone..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 text-xs h-8 bg-slate-50"
+              />
             </div>
+            <div className="flex items-center gap-1 flex-wrap">
+              <Button
+                variant={filterType === 'all' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setFilterType('all')}
+                className={`text-[11px] h-7 px-2.5 rounded-md ${
+                  filterType === 'all'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Todas ({threads.length})
+              </Button>
+              <Button
+                variant={filterType === 'unread' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setFilterType('unread')}
+                className={`text-[11px] h-7 px-2.5 rounded-md ${
+                  filterType === 'unread'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Não lidas ({totalUnreadConversations})
+              </Button>
+              <Button
+                variant={filterType === 'clients' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setFilterType('clients')}
+                className={`text-[11px] h-7 px-2.5 rounded-md ${
+                  filterType === 'clients'
+                    ? 'bg-emerald-700 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Clientes
+              </Button>
+              <Button
+                variant={filterType === 'unregistered' ? 'default' : 'ghost'}
+                size="sm"
+                onClick={() => setFilterType('unregistered')}
+                className={`text-[11px] h-7 px-2.5 rounded-md ${
+                  filterType === 'unregistered'
+                    ? 'bg-amber-600 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Não Cadastrados
+              </Button>
+            </div>
+          </div>
 
-            {/* Lista de Threads com scroll interno independente */}
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
-              {loading && threads.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">
-                  Carregando conversas...
-                </div>
-              ) : filteredThreads.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-400 space-y-1">
-                  <MessageSquare className="w-8 h-8 mx-auto text-slate-300 mb-1" />
-                  <p className="font-semibold text-slate-600">Nenhuma conversa encontrada</p>
-                  <p className="text-[11px] text-slate-400">
-                    {searchTerm
-                      ? 'Nenhum resultado para a busca.'
-                      : filterType === 'unread'
-                        ? 'Todas as conversas foram lidas!'
-                        : 'Mensagens recebidas pelo webhook aparecerão aqui.'}
-                  </p>
-                </div>
-              ) : (
-                filteredThreads.map((thread) => {
-                  const isSelected = activeThread?.phone === thread.phone
-                  const isClient =
-                    thread.classification === 'cliente_atual' || Boolean(thread.client_id)
-                  const isUrgent = thread.priority === 'alta'
-                  const hasUnread = thread.unread_count > 0
+          {/* Lista de Threads com scroll interno independente */}
+          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
+            {loading && threads.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400">Carregando conversas...</div>
+            ) : filteredThreads.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400 space-y-1">
+                <MessageSquare className="w-8 h-8 mx-auto text-slate-300 mb-1" />
+                <p className="font-semibold text-slate-600">Nenhuma conversa encontrada</p>
+                <p className="text-[11px] text-slate-400">
+                  {searchTerm
+                    ? 'Nenhum resultado para a busca.'
+                    : filterType === 'unread'
+                      ? 'Todas as conversas foram lidas!'
+                      : 'Mensagens recebidas pelo webhook aparecerão aqui.'}
+                </p>
+              </div>
+            ) : (
+              filteredThreads.map((thread) => {
+                const isSelected = activeThread?.phone === thread.phone
+                const isClient =
+                  thread.classification === 'cliente_atual' || Boolean(thread.client_id)
+                const isUrgent = thread.priority === 'alta'
+                const hasUnread = thread.unread_count > 0
 
-                  return (
-                    <div
-                      key={thread.phone || thread.contact_name}
-                      onClick={() => {
-                        setSelectedPhone(thread.phone)
-                        setSendInlineError(null)
-                        setMobileChatView(true)
-                      }}
-                      className={`p-3 cursor-pointer transition-colors relative border-l-4 ${
-                        isSelected
-                          ? 'bg-blue-50/80 border-l-blue-600'
-                          : hasUnread
-                            ? 'bg-emerald-50/40 border-l-emerald-600 font-semibold'
-                            : isUrgent
-                              ? 'border-l-rose-500 hover:bg-slate-100/70'
-                              : isClient
-                                ? 'border-l-emerald-500 hover:bg-slate-100/70'
-                                : 'border-l-amber-500 hover:bg-slate-100/70'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className={`text-xs truncate ${
-                                hasUnread ? 'font-black text-slate-950' : 'font-bold text-slate-900'
-                              }`}
-                            >
-                              {thread.contact_name || 'Contato'}
-                            </span>
-                            {/* Badges de classificação */}
-                            {isClient ? (
-                              <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
-                                Cliente
-                              </Badge>
-                            ) : (
-                              <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
-                                Não Cadastrado
-                              </Badge>
-                            )}
-                            {isUrgent && (
-                              <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-[9px] px-1 py-0 h-4 font-bold flex items-center gap-0.5">
-                                <Flame className="w-2.5 h-2.5 text-rose-600" /> Urgente
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
-                            {thread.phone || 'Sem número'}
-                          </p>
-                        </div>
-                        <div className="flex flex-col items-end gap-1 shrink-0">
-                          <span className="text-[10px] text-slate-400 whitespace-nowrap">
-                            {formatSafeTime(thread.last_message_at) || '-'}
+                return (
+                  <div
+                    key={thread.phone || thread.contact_name}
+                    onClick={() => {
+                      setSelectedPhone(thread.phone)
+                      setSendInlineError(null)
+                      setMobileChatView(true)
+                    }}
+                    className={`p-3 cursor-pointer transition-colors relative border-l-4 ${
+                      isSelected
+                        ? 'bg-blue-50/80 border-l-blue-600'
+                        : hasUnread
+                          ? 'bg-emerald-50/40 border-l-emerald-600 font-semibold'
+                          : isUrgent
+                            ? 'border-l-rose-500 hover:bg-slate-100/70'
+                            : isClient
+                              ? 'border-l-emerald-500 hover:bg-slate-100/70'
+                              : 'border-l-amber-500 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`text-xs truncate ${
+                              hasUnread ? 'font-black text-slate-950' : 'font-bold text-slate-900'
+                            }`}
+                          >
+                            {thread.contact_name || 'Contato'}
                           </span>
-                          {/* Badge de contador de mensagens não lidas nesta conversa */}
-                          {hasUnread && (
-                            <span className="inline-flex items-center justify-center min-w-4.5 h-4.5 px-1.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-xs">
-                              {thread.unread_count}
-                            </span>
+                          {/* Badges de classificação */}
+                          {isClient ? (
+                            <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
+                              Cliente
+                            </Badge>
+                          ) : (
+                            <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
+                              Não Cadastrado
+                            </Badge>
+                          )}
+                          {isUrgent && (
+                            <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-[9px] px-1 py-0 h-4 font-bold flex items-center gap-0.5">
+                              <Flame className="w-2.5 h-2.5 text-rose-600" /> Urgente
+                            </Badge>
                           )}
                         </div>
+                        <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
+                          {thread.phone || 'Sem número'}
+                        </p>
                       </div>
-
-                      <p
-                        className={`text-xs truncate mt-1.5 flex items-center gap-1 ${
-                          hasUnread ? 'text-slate-900 font-medium' : 'text-slate-600'
-                        }`}
-                      >
-                        {thread.last_direction === 'inbound' ? (
-                          <ArrowDownLeft className="w-3 h-3 text-blue-600 shrink-0" />
-                        ) : (
-                          <ArrowUpRight className="w-3 h-3 text-emerald-600 shrink-0" />
-                        )}
-                        <span className="truncate">
-                          {thread.last_message || '[Mensagem vazia]'}
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                          {formatSafeTime(thread.last_message_at) || '-'}
                         </span>
-                      </p>
+                        {/* Badge de contador de mensagens não lidas nesta conversa */}
+                        {hasUnread && (
+                          <span className="inline-flex items-center justify-center min-w-4.5 h-4.5 px-1.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-xs">
+                            {thread.unread_count}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  )
-                })
-              )}
-            </div>
-          </ErrorBoundary>
+
+                    <p
+                      className={`text-xs truncate mt-1.5 flex items-center gap-1 ${
+                        hasUnread ? 'text-slate-900 font-medium' : 'text-slate-600'
+                      }`}
+                    >
+                      {thread.last_direction === 'inbound' ? (
+                        <ArrowDownLeft className="w-3 h-3 text-blue-600 shrink-0" />
+                      ) : (
+                        <ArrowUpRight className="w-3 h-3 text-emerald-600 shrink-0" />
+                      )}
+                      <span className="truncate">{thread.last_message || '[Mensagem vazia]'}</span>
+                    </p>
+                  </div>
+                )
+              })
+            )}
+          </div>
         </div>
 
         {/* Coluna Direita: Conversa Ativa e Caixa de Resposta (8 colunas no lg, 7 no md, visível se chat ativo no mobile) */}
@@ -909,210 +970,204 @@ export default function WhatsAppPage() {
             !mobileChatView ? 'hidden md:flex' : 'flex'
           }`}
         >
-          <ErrorBoundary
-            inline
-            fallbackTitle="Painel da Conversa"
-            fallbackMessage="Erro ao exibir a conversa selecionada."
-          >
-            {activeThread ? (
-              <>
-                {/* Header da Conversa */}
-                <div className="p-3 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
-                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                    {/* Botão Voltar para lista em mobile */}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setMobileChatView(false)}
-                      className="md:hidden h-8 w-8 text-slate-700 shrink-0 -ml-1"
-                      title="Voltar para lista de conversas"
-                    >
-                      <ChevronLeft className="w-5 h-5" />
-                    </Button>
+          {activeThread ? (
+            <>
+              {/* Header da Conversa */}
+              <div className="p-3 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  {/* Botão Voltar para lista em mobile */}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setMobileChatView(false)}
+                    className="md:hidden h-8 w-8 text-slate-700 shrink-0 -ml-1"
+                    title="Voltar para lista de conversas"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </Button>
 
-                    <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                        activeThread.classification === 'cliente_atual'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {getSafeInitials(activeThread.contact_name)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                        <h2 className="text-sm font-bold text-slate-900 truncate">
-                          {activeThread.contact_name || 'Contato WhatsApp'}
-                        </h2>
-                        {activeThread.classification === 'cliente_atual' ? (
-                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold">
-                            Cliente
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-semibold">
-                            Não Cadastrado
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500 font-mono flex-wrap">
-                        <span>{activeThread.phone || 'Sem número'}</span>
-                        {activeThread.client?.tax_id && (
-                          <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
-                        )}
-                      </div>
-                    </div>
+                  <div
+                    className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                      activeThread.classification === 'cliente_atual'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {getSafeInitials(activeThread.contact_name)}
                   </div>
-
-                  {/* Ações da conversa */}
-                  <div className="flex items-center gap-2 ml-auto">
-                    {/* Botão Cadastrar como Cliente quando não cadastrado */}
-                    {activeThread.classification !== 'cliente_atual' && !activeThread.client_id && (
-                      <Button
-                        size="sm"
-                        onClick={() => handleOpenQuickClient(activeThread)}
-                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5 h-8 shadow-xs"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Cadastrar como Cliente</span>
-                        <span className="sm:hidden">Cadastrar</span>
-                      </Button>
-                    )}
-                    {activeThread.client_id && (
-                      <Link to="/usuarios">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-xs h-8 gap-1 border-slate-300"
-                        >
-                          <User className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Ver Cadastro</span>
-                        </Button>
-                      </Link>
-                    )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                      <h2 className="text-sm font-bold text-slate-900 truncate">
+                        {activeThread.contact_name || 'Contato WhatsApp'}
+                      </h2>
+                      {activeThread.classification === 'cliente_atual' ? (
+                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold">
+                          Cliente
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-semibold">
+                          Não Cadastrado
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-slate-500 font-mono flex-wrap">
+                      <span>{activeThread.phone || 'Sem número'}</span>
+                      {activeThread.client?.tax_id && (
+                        <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                {/* Alerta de erro inline (nunca derruba a página) */}
-                {sendInlineError && (
-                  <div className="mx-3 sm:mx-4 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                      <span>
-                        <strong>Erro ao enviar mensagem:</strong> {sendInlineError}
-                      </span>
-                    </div>
+                {/* Ações da conversa */}
+                <div className="flex items-center gap-2 ml-auto">
+                  {/* Botão Cadastrar como Cliente quando não cadastrado */}
+                  {activeThread.classification !== 'cliente_atual' && !activeThread.client_id && (
                     <Button
-                      variant="ghost"
                       size="sm"
-                      onClick={() => setSendInlineError(null)}
-                      className="h-6 px-1.5 text-xs text-rose-700 hover:bg-rose-100"
+                      onClick={() => handleOpenQuickClient(activeThread)}
+                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5 h-8 shadow-xs"
                     >
-                      Fechar
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Cadastrar como Cliente</span>
+                      <span className="sm:hidden">Cadastrar</span>
+                    </Button>
+                  )}
+                  {activeThread.client_id && (
+                    <Link to="/usuarios">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-xs h-8 gap-1 border-slate-300"
+                      >
+                        <User className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Ver Cadastro</span>
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              {/* Alerta de erro inline (nunca derruba a página) */}
+              {sendInlineError && (
+                <div className="mx-3 sm:mx-4 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>
+                      <strong>Erro ao enviar mensagem:</strong> {sendInlineError}
+                    </span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSendInlineError(null)}
+                    className="h-6 px-1.5 text-xs text-rose-700 hover:bg-rose-100"
+                  >
+                    Fechar
+                  </Button>
+                </div>
+              )}
+
+              {/* Área de Mensagens (Thread) com scroll interno independente */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
+                {activeMessages.map((msg) => {
+                  if (!msg) return null
+                  const isInbound = msg.direction === 'inbound'
+                  const isAiReply = Boolean(msg.meta?.auto_reply)
+                  const timeStr = formatSafeTime(msg.created)
+
+                  return (
+                    <div
+                      key={msg.id || Math.random().toString()}
+                      className={`flex flex-col ${isInbound ? 'items-start' : 'items-end'}`}
+                    >
+                      <div
+                        className={`max-w-[85%] sm:max-w-[80%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs shadow-2xs space-y-1 ${
+                          isInbound
+                            ? 'bg-white text-slate-900 border border-slate-200/80 rounded-tl-xs'
+                            : isAiReply
+                              ? 'bg-teal-700 text-white rounded-tr-xs'
+                              : 'bg-blue-900 text-white rounded-tr-xs'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 mb-0.5">
+                          <span className="font-semibold flex items-center gap-1">
+                            {isInbound ? (
+                              msg.contact_name || activeThread.contact_name || 'Interlocutor'
+                            ) : isAiReply ? (
+                              <>
+                                <Bot className="w-3 h-3" /> Ô Vila! (IA Automática)
+                              </>
+                            ) : (
+                              'Equipe Ô Vila!'
+                            )}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            {timeStr || '-'}
+                            {!isInbound && (
+                              <CheckCheck className="w-3 h-3 text-emerald-300 inline" />
+                            )}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words">
+                          {getSafeText(msg.content)}
+                        </p>
+                      </div>
+                    </div>
+                  )
+                })}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Caixa de Entrada de Resposta */}
+              <div className="p-3 bg-white border-t border-slate-200 shrink-0">
+                <form onSubmit={handleSendMessage} className="space-y-2">
+                  <Textarea
+                    placeholder={`Responder para ${activeThread.contact_name || 'contato'}...`}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    rows={2}
+                    className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        handleSendMessage(e)
+                      }
+                    }}
+                  />
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-[10px] text-slate-400 hidden sm:block">
+                      Pressione <kbd className="font-mono bg-slate-100 px-1 rounded">Enter</kbd>{' '}
+                      para enviar ou{' '}
+                      <kbd className="font-mono bg-slate-100 px-1 rounded">Shift+Enter</kbd> para
+                      quebra de linha.
+                    </p>
+                    <Button
+                      type="submit"
+                      disabled={sending || !replyText.trim()}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs ml-auto"
+                    >
+                      {sending ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Send className="w-3.5 h-3.5" />
+                      )}
+                      {sending ? 'Enviando...' : 'Enviar Resposta'}
                     </Button>
                   </div>
-                )}
-
-                {/* Área de Mensagens (Thread) com scroll interno independente */}
-                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
-                  {activeMessages.map((msg) => {
-                    if (!msg) return null
-                    const isInbound = msg.direction === 'inbound'
-                    const isAiReply = Boolean(msg.meta?.auto_reply)
-                    const timeStr = formatSafeTime(msg.created)
-
-                    return (
-                      <div
-                        key={msg.id || Math.random().toString()}
-                        className={`flex flex-col ${isInbound ? 'items-start' : 'items-end'}`}
-                      >
-                        <div
-                          className={`max-w-[85%] sm:max-w-[80%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs shadow-2xs space-y-1 ${
-                            isInbound
-                              ? 'bg-white text-slate-900 border border-slate-200/80 rounded-tl-xs'
-                              : isAiReply
-                                ? 'bg-teal-700 text-white rounded-tr-xs'
-                                : 'bg-blue-900 text-white rounded-tr-xs'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 mb-0.5">
-                            <span className="font-semibold flex items-center gap-1">
-                              {isInbound ? (
-                                msg.contact_name || activeThread.contact_name || 'Interlocutor'
-                              ) : isAiReply ? (
-                                <>
-                                  <Bot className="w-3 h-3" /> Ô Vila! (IA Automática)
-                                </>
-                              ) : (
-                                'Equipe Ô Vila!'
-                              )}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              {timeStr || '-'}
-                              {!isInbound && (
-                                <CheckCheck className="w-3 h-3 text-emerald-300 inline" />
-                              )}
-                            </span>
-                          </div>
-                          <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words">
-                            {getSafeText(msg.content)}
-                          </p>
-                        </div>
-                      </div>
-                    )
-                  })}
-                  <div ref={messagesEndRef} />
-                </div>
-
-                {/* Caixa de Entrada de Resposta */}
-                <div className="p-3 bg-white border-t border-slate-200 shrink-0">
-                  <form onSubmit={handleSendMessage} className="space-y-2">
-                    <Textarea
-                      placeholder={`Responder para ${activeThread.contact_name || 'contato'}...`}
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      rows={2}
-                      className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          handleSendMessage(e)
-                        }
-                      }}
-                    />
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <p className="text-[10px] text-slate-400 hidden sm:block">
-                        Pressione <kbd className="font-mono bg-slate-100 px-1 rounded">Enter</kbd>{' '}
-                        para enviar ou{' '}
-                        <kbd className="font-mono bg-slate-100 px-1 rounded">Shift+Enter</kbd> para
-                        quebra de linha.
-                      </p>
-                      <Button
-                        type="submit"
-                        disabled={sending || !replyText.trim()}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs ml-auto"
-                      >
-                        {sending ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Send className="w-3.5 h-3.5" />
-                        )}
-                        {sending ? 'Enviando...' : 'Enviar Resposta'}
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              </>
-            ) : (
-              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
-                <MessageSquare className="w-12 h-12 text-slate-300 mb-2" />
-                <p className="font-semibold text-slate-600">Nenhuma conversa selecionada</p>
-                <p className="text-xs text-slate-400 mt-1 max-w-sm">
-                  Selecione uma conversa na barra lateral para visualizar o histórico e responder
-                  via WhatsApp.
-                </p>
+                </form>
               </div>
-            )}
-          </ErrorBoundary>
+            </>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+              <MessageSquare className="w-12 h-12 text-slate-300 mb-2" />
+              <p className="font-semibold text-slate-600">Nenhuma conversa selecionada</p>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm">
+                Selecione uma conversa na barra lateral para visualizar o histórico e responder via
+                WhatsApp.
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1205,5 +1260,21 @@ export default function WhatsAppPage() {
         </DialogContent>
       </Dialog>
     </div>
+  )
+}
+
+// Export com ErrorBoundary de topo com botão Tentar Novamente sem recarregar o app inteiro
+export default function WhatsAppPage() {
+  const [resetKey, setResetKey] = useState(0)
+
+  return (
+    <ErrorBoundary
+      key={resetKey}
+      fallbackTitle="Caixa de Entrada WhatsApp"
+      fallbackMessage="Ocorreu uma instabilidade ao renderizar as mensagens do WhatsApp. Clique em Tentar Novamente para recarregar esta tela sem fechar o sistema."
+      onReset={() => setResetKey((k) => k + 1)}
+    >
+      <WhatsAppView />
+    </ErrorBoundary>
   )
 }

@@ -72,7 +72,7 @@ routerAdd(
     const headers = {
       'Content-Type': 'application/json',
       apikey: apiToken,
-      'User-Agent': 'Vilamaior-WhatsApp-Sync/1.0',
+      'User-Agent': 'Vilamaior-WhatsApp-Sync/2.0',
     }
 
     // Pré-carregar usuários para mapeamento rápido de client_id por telefone
@@ -111,12 +111,13 @@ routerAdd(
 
     // 2. Buscar lista de chats / contatos na Evolution API
     // Tentativa 1: POST /chat/findChats/{instance} (Evolution v2 padrão)
-    // Tentativa 2: GET /chat/findChats/{instance} (Evolution v1 / v2 alternativo)
+    // Tentativa 2: GET /chat/findChats/{instance}
     // Tentativa 3: POST /chat/findContacts/{instance}
     // Tentativa 4: GET /chat/findContacts/{instance}
     let chatsList = []
     let fetchMethodUsed = ''
     let lastHttpError = ''
+    const listAttempts = []
 
     const chatEndpoints = [
       {
@@ -136,7 +137,7 @@ routerAdd(
     for (let i = 0; i < chatEndpoints.length; i++) {
       const ep = chatEndpoints[i]
       try {
-        console.log('[whatsapp_sync] Tentando listar conversas:', ep.method, ep.url)
+        console.log('[whatsapp_sync] Tentando listar conversas/contatos:', ep.method, ep.url)
         const sendOpts = {
           url: ep.url,
           method: ep.method,
@@ -146,7 +147,9 @@ routerAdd(
         if (ep.body) sendOpts.body = ep.body
 
         const res = $http.send(sendOpts)
-        console.log('[whatsapp_sync] Resposta chats HTTP', res.statusCode)
+        const snippet = (res.raw || '').toString().slice(0, 150)
+        listAttempts.push(`${ep.method} ${ep.url} -> HTTP ${res.statusCode}: ${snippet}`)
+        console.log('[whatsapp_sync] Resposta chats HTTP', res.statusCode, 'trecho:', snippet)
 
         if (res.statusCode >= 200 && res.statusCode < 300) {
           let parsed = res.json
@@ -171,10 +174,12 @@ routerAdd(
             }
           }
         } else {
-          lastHttpError = `HTTP ${res.statusCode}: ${(res.raw || '').toString().slice(0, 200)}`
+          lastHttpError = `HTTP ${res.statusCode}: ${snippet}`
         }
       } catch (err) {
-        lastHttpError = (err && err.message) || String(err)
+        const errMsg = (err && err.message) || String(err)
+        lastHttpError = errMsg
+        listAttempts.push(`${ep.method} ${ep.url} -> Erro: ${errMsg}`)
         console.warn('[whatsapp_sync] Exceção ao consultar endpoint de chats:', ep.url, err)
       }
     }
@@ -188,8 +193,19 @@ routerAdd(
       lastHttpError,
     )
 
+    // Logar 2 a 3 exemplos do objeto bruto para depuração (conforme instrução da task)
+    if (chatsList.length > 0) {
+      try {
+        const sample1 = JSON.stringify(chatsList[0] || {}).slice(0, 300)
+        const sample2 = chatsList[1] ? JSON.stringify(chatsList[1]).slice(0, 300) : null
+        const sample3 = chatsList[2] ? JSON.stringify(chatsList[2]).slice(0, 300) : null
+        console.log('[whatsapp_sync] Amostra contato 1:', sample1)
+        if (sample2) console.log('[whatsapp_sync] Amostra contato 2:', sample2)
+        if (sample3) console.log('[whatsapp_sync] Amostra contato 3:', sample3)
+      } catch (_) {}
+    }
+
     if (chatsList.length === 0) {
-      // Se não encontrou chats via endpoints de lista, testar se a instância está conectada
       let stateMsg = ''
       try {
         const stateRes = $http.send({
@@ -207,14 +223,15 @@ routerAdd(
       } catch (_) {}
 
       return e.json(200, {
-        success: true,
+        success: false,
         synced_conversations: 0,
         imported_messages: 0,
         duplicates_skipped: 0,
-        errors_count: 0,
+        errors_count: 1,
         message:
-          'Nenhuma conversa encontrada no WhatsApp da instância para importar.' +
+          'Nenhuma conversa ou contato encontrado na Evolution API para sincronizar.' +
           (stateMsg || (lastHttpError ? ` Detalhes: ${lastHttpError}` : '')),
+        details: listAttempts.slice(-3),
       })
     }
 
@@ -226,7 +243,7 @@ routerAdd(
       const item = chatsList[i]
       if (!item) continue
 
-      // Extrair JID / RemoteJid
+      // Extrair JID / RemoteJid em todas as variações conhecidas da Evolution
       let jid =
         item.id ||
         item.remoteJid ||
@@ -236,8 +253,17 @@ routerAdd(
         item.phone ||
         ''
 
-      if (typeof jid !== 'string') continue
+      if (typeof jid !== 'string') {
+        if (typeof jid === 'number') jid = String(jid)
+        else continue
+      }
       jid = jid.trim()
+
+      // Se for apenas dígitos de telefone, anexar @s.whatsapp.net para padronizar busca na Evolution
+      if (/^\d{8,15}$/.test(jid)) {
+        jid = `${jid}@s.whatsapp.net`
+      }
+
       if (
         !jid ||
         jid.includes('@g.us') ||
@@ -255,13 +281,14 @@ routerAdd(
         item.name ||
         item.pushName ||
         item.contactName ||
-        (item.contact && item.contact.name) ||
         item.verifiedName ||
+        item.notify ||
+        (item.contact && (item.contact.name || item.contact.pushName)) ||
         ''
 
       targets.push({
         jid: jid,
-        name: name,
+        name: typeof name === 'string' ? name.trim() : '',
         item: item,
       })
     }
@@ -270,6 +297,18 @@ routerAdd(
       '[whatsapp_sync] Alvos de conversa após filtro individual (máx 50):',
       targets.length,
     )
+
+    if (targets.length === 0) {
+      return e.json(200, {
+        success: false,
+        synced_conversations: 0,
+        imported_messages: 0,
+        duplicates_skipped: 0,
+        errors_count: 1,
+        message:
+          'Nenhum contato individual válido foi encontrado (todos eram grupos ou transmissões).',
+      })
+    }
 
     // 4. Carregar mensagens já existentes no banco para checar duplicatas em memória
     // Chave composta de unicidade: phone + content + direction + dateKey OU external_id
@@ -304,80 +343,161 @@ routerAdd(
     let totalErrors = 0
     let syncedConversations = 0
 
-    // Endpoint preferido de busca de mensagens por conversa
+    // Endpoints e tentativas de busca de mensagens por conversa
     const findMessagesUrl = `${baseUrl}/chat/findMessages/${encodeURIComponent(instanceName)}`
+    const fetchMessagesUrl = `${baseUrl}/messages/fetch/${encodeURIComponent(instanceName)}`
+    const findMessagesV1Url = `${baseUrl}/messages/findMessages/${encodeURIComponent(instanceName)}`
+
+    // Registro das últimas falhas HTTP de busca de mensagens para diagnóstico claro
+    let lastMsgHttpError = ''
+    let loggedAttemptsCount = 0
+
+    // Helper para extrair lista de mensagens de qualquer formato de resposta
+    function parseMessagesResponse(rawRes) {
+      if (!rawRes) return []
+      let p = rawRes.json
+      if (!p) {
+        try {
+          p = JSON.parse((rawRes.raw || '').toString() || '[]')
+        } catch (_) {
+          return []
+        }
+      }
+
+      if (Array.isArray(p)) return p
+      if (p && typeof p === 'object') {
+        const rec =
+          p.messages?.records || p.messages || p.records || p.data || p.result || p.response || []
+        if (Array.isArray(rec)) return rec
+      }
+      return []
+    }
 
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i]
       const cleanDigits = target.jid.replace(/@.*$/, '').replace(/\D/g, '')
       if (!cleanDigits) continue
 
-      // Identificar cliente vinculado
+      // Identificar cliente vinculado na base do escritório
       const matchedClient = findClientMatch(cleanDigits)
       const clientId = matchedClient ? matchedClient.id : ''
       const contactDisplayName = (matchedClient && matchedClient.name) || target.name || cleanDigits
 
-      // Tentar buscar mensagens dessa conversa na Evolution
+      // Tentar buscar mensagens dessa conversa na Evolution através de múltiplos formatos
       let remoteMsgs = []
+      let lastAttemptStatus = ''
 
-      try {
-        // Tentativa Evolution v2: POST /chat/findMessages/{instance} com where { key: { remoteJid } }
-        const searchPayload = {
-          where: {
-            key: {
-              remoteJid: target.jid,
-            },
-          },
-          take: 25,
-        }
+      // JID oficial e variações
+      const fullJid = target.jid.includes('@') ? target.jid : `${target.jid}@s.whatsapp.net`
+      const phoneOnly = cleanDigits
 
-        const msgRes = $http.send({
+      // Configuração das tentativas:
+      // Formato A: POST /chat/findMessages com { where: { key: { remoteJid } }, take: 25 } (Evolution v2 padrão com prisma)
+      // Formato B: POST /chat/findMessages com { where: { remoteJid }, take: 25 } (Evolution v2 prisma flat)
+      // Formato C: POST /chat/findMessages com { remoteJid, limit: 25 }
+      // Formato D: GET /chat/findMessages?remoteJid=...&take=25
+      // Formato E: GET /messages/fetch/{instance}?remoteJid=... (Evolution v1/v2 alternativo)
+      // Formato F: POST /messages/findMessages/{instance} com { remoteJid }
+      const attempts = [
+        {
+          name: 'POST where.key.remoteJid',
           url: findMessagesUrl,
           method: 'POST',
-          headers: headers,
-          body: JSON.stringify(searchPayload),
-          timeout: 20,
-        })
+          body: JSON.stringify({
+            where: {
+              key: {
+                remoteJid: fullJid,
+              },
+            },
+            take: 25,
+          }),
+        },
+        {
+          name: 'POST where.remoteJid',
+          url: findMessagesUrl,
+          method: 'POST',
+          body: JSON.stringify({
+            where: {
+              remoteJid: fullJid,
+            },
+            take: 25,
+          }),
+        },
+        {
+          name: 'POST flat remoteJid & limit',
+          url: findMessagesUrl,
+          method: 'POST',
+          body: JSON.stringify({
+            remoteJid: fullJid,
+            limit: 25,
+            take: 25,
+          }),
+        },
+        {
+          name: 'GET findMessages query remoteJid',
+          url: `${findMessagesUrl}?remoteJid=${encodeURIComponent(fullJid)}&take=25`,
+          method: 'GET',
+        },
+        {
+          name: 'GET fetchMessages query',
+          url: `${fetchMessagesUrl}?remoteJid=${encodeURIComponent(fullJid)}&limit=25`,
+          method: 'GET',
+        },
+        {
+          name: 'POST messages/findMessages',
+          url: findMessagesV1Url,
+          method: 'POST',
+          body: JSON.stringify({
+            remoteJid: fullJid,
+            limit: 25,
+          }),
+        },
+      ]
 
-        if (msgRes.statusCode >= 200 && msgRes.statusCode < 300) {
-          let p = msgRes.json
-          if (!p) {
-            try {
-              p = JSON.parse((msgRes.raw || '').toString() || '[]')
-            } catch (_) {
-              p = []
-            }
-          }
-
-          if (Array.isArray(p)) {
-            remoteMsgs = p
-          } else if (p && typeof p === 'object') {
-            const records = p.messages?.records || p.messages || p.records || p.data || []
-            if (Array.isArray(records)) remoteMsgs = records
-          }
-        } else if (msgRes.statusCode === 404 || msgRes.statusCode === 400) {
-          // Tentativa alternativa com query param: GET /chat/findMessages/{instance}?remoteJid=...
-          const altRes = $http.send({
-            url: `${findMessagesUrl}?remoteJid=${encodeURIComponent(target.jid)}&take=25`,
-            method: 'GET',
+      for (let aIdx = 0; aIdx < attempts.length; aIdx++) {
+        const att = attempts[aIdx]
+        try {
+          const reqOpts = {
+            url: att.url,
+            method: att.method,
             headers: headers,
             timeout: 15,
-          })
-          if (altRes.statusCode >= 200 && altRes.statusCode < 300) {
-            let p = altRes.json
-            if (Array.isArray(p)) remoteMsgs = p
-            else if (p && typeof p === 'object') {
-              const records = p.messages?.records || p.messages || p.records || p.data || []
-              if (Array.isArray(records)) remoteMsgs = records
+          }
+          if (att.body) reqOpts.body = att.body
+
+          const res = $http.send(reqOpts)
+          const snippet = (res.raw || '').toString().slice(0, 180)
+
+          // Log em nível warn apenas para as primeiras conversas para depuração detalhada sem poluir
+          if (loggedAttemptsCount < 12) {
+            console.warn(
+              `[whatsapp_sync] Tentativa [${att.name}] para ${fullJid} -> HTTP ${res.statusCode}: ${snippet}`,
+            )
+            loggedAttemptsCount++
+          }
+
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            const list = parseMessagesResponse(res)
+            if (list.length > 0) {
+              remoteMsgs = list
+              lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (${list.length} msgs)`
+              break
+            } else {
+              lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (vazio)`
             }
+          } else {
+            lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}]: ${snippet}`
+            lastMsgHttpError = lastAttemptStatus
+          }
+        } catch (callErr) {
+          const errMsg = (callErr && callErr.message) || String(callErr)
+          lastAttemptStatus = `Erro via [${att.name}]: ${errMsg}`
+          lastMsgHttpError = lastAttemptStatus
+          if (loggedAttemptsCount < 12) {
+            console.warn(`[whatsapp_sync] Exceção em [${att.name}]:`, errMsg)
+            loggedAttemptsCount++
           }
         }
-      } catch (fMsgErr) {
-        console.warn(
-          '[whatsapp_sync] Erro ao buscar mensagens de:',
-          target.jid,
-          fMsgErr && fMsgErr.message,
-        )
       }
 
       // Se o target já veio do findChats com última mensagem (lastMessage) e remoteMsgs veio vazio
@@ -390,9 +510,13 @@ routerAdd(
         remoteMsgs = [lm]
       }
 
-      if (remoteMsgs.length > 0) {
-        syncedConversations++
+      // Se nenhuma mensagem foi encontrada para este alvo e todas as tentativas falharam
+      if (remoteMsgs.length === 0) {
+        totalErrors++
+        continue
       }
+
+      syncedConversations++
 
       // Processar cada mensagem encontrada
       for (let mIdx = 0; mIdx < remoteMsgs.length; mIdx++) {
@@ -403,7 +527,7 @@ routerAdd(
         const fromMe = Boolean(key.fromMe || m.fromMe)
         const msgId = String(key.id || m.id || m.messageId || '')
 
-        // Extrair texto da mensagem
+        // Extrair texto da mensagem em todos os nós conhecidos da Evolution
         let text = ''
         const msgObj = m.message || m
         if (typeof msgObj === 'string') {
@@ -422,6 +546,10 @@ routerAdd(
           text = msgObj.videoMessage.caption || '[Vídeo]'
         } else if (msgObj.buttonsResponseMessage?.selectedDisplayText) {
           text = msgObj.buttonsResponseMessage.selectedDisplayText
+        } else if (msgObj.templateButtonReplyMessage?.selectedDisplayText) {
+          text = msgObj.templateButtonReplyMessage.selectedDisplayText
+        } else if (msgObj.listResponseMessage?.title) {
+          text = msgObj.listResponseMessage.title
         } else if (m.text) {
           text = m.text
         } else if (m.content) {
@@ -431,7 +559,7 @@ routerAdd(
         text = (text || '').trim()
         if (!text) continue
 
-        // Timestamp
+        // Timestamp da mensagem
         let createdIso = new Date().toISOString()
         const ts = m.messageTimestamp || m.timestamp || (key && key.timestamp)
         if (ts) {
@@ -473,7 +601,7 @@ routerAdd(
           rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
           rec.set('priority', 'media')
           rec.set('status', fromMe ? 'sent' : 'recebida')
-          // Mensagens importadas do histórico antigo são marcadas como lidas para não sujar o contador
+          // Mensagens importadas do histórico antigo são marcadas como lidas
           rec.set('read', true)
           rec.set('meta', {
             origin: 'evolution_sync',
@@ -501,16 +629,34 @@ routerAdd(
       `[whatsapp_sync] Concluído: conversas=${syncedConversations}, importadas=${totalImported}, duplicadas=${totalDuplicates}, erros=${totalErrors}`,
     )
 
+    // Se nenhuma mensagem foi importada e houve erros, retornar resposta clara e honesta
+    if (totalImported === 0 && totalDuplicates === 0) {
+      const reasonMsg = lastMsgHttpError
+        ? `Nenhuma mensagem pôde ser importada da Evolution API. Motivo: ${lastMsgHttpError}`
+        : 'Nenhuma mensagem pôde ser importada. As conversas foram localizadas, mas a busca de histórico retornou vazia.'
+
+      return e.json(200, {
+        success: false,
+        synced_conversations: syncedConversations,
+        imported_messages: 0,
+        duplicates_skipped: 0,
+        errors_count: totalErrors > 0 ? totalErrors : targets.length,
+        last_error: lastMsgHttpError || null,
+        message: reasonMsg,
+      })
+    }
+
     return e.json(200, {
       success: true,
       synced_conversations: syncedConversations,
       imported_messages: totalImported,
       duplicates_skipped: totalDuplicates,
       errors_count: totalErrors,
+      last_error: lastMsgHttpError || null,
       message:
         totalImported > 0
           ? `Sincronização concluída! ${totalImported} nova(s) mensagem(ns) importada(s) de ${syncedConversations} conversa(s).`
-          : `Sincronização finalizada. Todas as conversas já estavam atualizadas (${totalDuplicates} mensagens já existentes).`,
+          : `Sincronização finalizada. Todas as conversas já estavam atualizadas (${totalDuplicates} mensagens já existentes no histórico).`,
     })
   },
   $apis.requireAuth(),

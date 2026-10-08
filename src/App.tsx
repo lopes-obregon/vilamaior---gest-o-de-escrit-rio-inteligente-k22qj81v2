@@ -134,14 +134,7 @@ const App = () => (
                     </ErrorBoundary>
                   }
                 />
-                <Route
-                  path="/whatsapp"
-                  element={
-                    <ErrorBoundary fallbackTitle="Erro na Caixa de Entrada WhatsApp">
-                      <WhatsAppPage />
-                    </ErrorBoundary>
-                  }
-                />
+                <Route path="/whatsapp" element={<WhatsAppPage />} />
                 <Route
                   path="/integracoes"
                   element={

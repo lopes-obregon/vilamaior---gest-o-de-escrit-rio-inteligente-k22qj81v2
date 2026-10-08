@@ -110,11 +110,41 @@ export const api = {
       .collection('whatsapp_messages')
       .getFullList({ filter: `client_id = "${clientId}"`, sort: '-created', expand: 'sender_id' }),
 
-  getAllWhatsAppMessages: (limit = 100) =>
-    pb.collection('whatsapp_messages').getList(1, limit, {
-      sort: '-created',
-      expand: 'client_id,sender_id',
-    }),
+  getAllWhatsAppMessages: async (limit = 100) => {
+    try {
+      // 1. Tentativa com expand completo
+      return await pb.collection('whatsapp_messages').getList(1, limit, {
+        sort: '-created',
+        expand: 'client_id,sender_id',
+      })
+    } catch (firstErr) {
+      console.warn(
+        '[getAllWhatsAppMessages] Falha com expand duplo, tentando apenas client_id:',
+        firstErr,
+      )
+      try {
+        // 2. Fallback: tentar apenas expand=client_id (caso sender_id cause erro 400 se relation quebrada)
+        return await pb.collection('whatsapp_messages').getList(1, limit, {
+          sort: '-created',
+          expand: 'client_id',
+        })
+      } catch (secondErr) {
+        console.warn(
+          '[getAllWhatsAppMessages] Falha com expand client_id, tentando sem expand:',
+          secondErr,
+        )
+        try {
+          // 3. Fallback sem expand
+          return await pb.collection('whatsapp_messages').getList(1, limit, {
+            sort: '-created',
+          })
+        } catch (thirdErr) {
+          console.error('[getAllWhatsAppMessages] Falha geral ao carregar mensagens:', thirdErr)
+          return { items: [], page: 1, perPage: limit, totalItems: 0, totalPages: 0 }
+        }
+      }
+    }
+  },
 
   markWhatsAppMessageRead: (id: string) =>
     pb.collection('whatsapp_messages').update(id, { read: true, status: 'triada' }),

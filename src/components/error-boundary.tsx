@@ -114,7 +114,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 className="bg-blue-700 hover:bg-blue-800 text-white text-xs"
               >
                 <RefreshCw className="w-3.5 h-3.5 mr-1" />
-                Recarregar Página
+                {this.props.onReset ? 'Tentar Novamente' : 'Recarregar Página'}
               </Button>
             </div>
           </div>
