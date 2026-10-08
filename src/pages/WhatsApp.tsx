@@ -15,6 +15,7 @@ import {
   ArrowUpRight,
   CheckCheck,
   ChevronLeft,
+  DownloadCloud,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -137,6 +138,13 @@ export default function WhatsAppPage() {
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
   const [sendInlineError, setSendInlineError] = useState<string | null>(null)
+
+  // Sincronização de Histórico
+  const [syncing, setSyncing] = useState(false)
+  const [syncFeedback, setSyncFeedback] = useState<{
+    type: 'success' | 'error' | 'info'
+    message: string
+  } | null>(null)
 
   // Toggle do Agente Ô Vila!
   const [waConfig, setWaConfig] = useState<any | null>(null)
@@ -293,8 +301,8 @@ export default function WhatsAppPage() {
 
     // Ordenar as conversas: mais recente primeiro
     return Array.from(map.values()).sort((a, b) => {
-      const timeA = new Date(a.last_message_at || 0).getTime()
-      const timeB = new Date(b.last_message_at || 0).getTime()
+      const timeA = new Date(a?.last_message_at || 0).getTime()
+      const timeB = new Date(b?.last_message_at || 0).getTime()
       return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA)
     })
   }, [messages])
@@ -338,14 +346,21 @@ export default function WhatsAppPage() {
     return match || filteredThreads[0] || threads[0] || null
   }, [threads, filteredThreads, selectedPhone])
 
+  // Chave segura para a conversa ativa
+  const activeThreadKey = activeThread?.phone || null
+
   // Marcar conversa como lida ao abrir/selecionar de forma 100% blindada
   useEffect(() => {
-    if (!activeThread) return
+    if (!activeThreadKey) return
 
     try {
-      const unreadMsgs = (activeThread.messages || []).filter(
+      const curThread = threads.find((t) => t.phone === activeThreadKey)
+      if (!curThread || !Array.isArray(curThread.messages)) return
+
+      const unreadMsgs = curThread.messages.filter(
         (m) =>
           m &&
+          typeof m === 'object' &&
           m.direction === 'inbound' &&
           m.read !== true &&
           m.status !== 'triada' &&
@@ -359,7 +374,7 @@ export default function WhatsAppPage() {
 
       // Atualização otimista no estado local
       setMessages((prev) =>
-        prev.map((m) => (unreadIds.has(m.id) ? { ...m, read: true, status: 'triada' } : m)),
+        prev.map((m) => (m && unreadIds.has(m.id) ? { ...m, read: true, status: 'triada' } : m)),
       )
 
       // Persistir no backend de forma assíncrona protegida
@@ -369,14 +384,14 @@ export default function WhatsAppPage() {
     } catch (err) {
       console.warn('Erro ao processar mensagens lidas:', err)
     }
-  }, [activeThread?.phone])
+  }, [activeThreadKey])
 
   // Mensagens da conversa ativa ordenadas cronologicamente (da mais antiga para a mais recente)
   const activeMessages = useMemo(() => {
     if (!activeThread || !Array.isArray(activeThread.messages)) return []
-    return [...activeThread.messages].sort((a, b) => {
-      const timeA = new Date(a.created || 0).getTime()
-      const timeB = new Date(b.created || 0).getTime()
+    return [...activeThread.messages].filter(Boolean).sort((a, b) => {
+      const timeA = new Date(a?.created || 0).getTime()
+      const timeB = new Date(b?.created || 0).getTime()
       return (isNaN(timeA) ? 0 : timeA) - (isNaN(timeB) ? 0 : timeB)
     })
   }, [activeThread])
@@ -478,6 +493,53 @@ export default function WhatsAppPage() {
     setQuickClientEmail('')
     setQuickClientTaxId('')
     setQuickClientModalOpen(true)
+  }
+
+  // Sincronizar Histórico de Conversas via backend
+  const handleSyncHistory = async () => {
+    if (syncing) return
+    setSyncing(true)
+    setSyncFeedback(null)
+
+    try {
+      toast.info('Iniciando sincronização com o WhatsApp...')
+      const res = await api.syncWhatsAppHistory()
+
+      if (res.success) {
+        setSyncFeedback({
+          type: res.imported_messages > 0 ? 'success' : 'info',
+          message: res.message,
+        })
+        if (res.imported_messages > 0) {
+          toast.success(res.message)
+        } else {
+          toast.info(res.message)
+        }
+        // Recarregar mensagens na tela
+        await loadData()
+      } else {
+        const errMsg = res.error || res.message || 'Falha ao sincronizar histórico.'
+        setSyncFeedback({
+          type: 'error',
+          message: errMsg,
+        })
+        toast.error(errMsg)
+      }
+    } catch (err: any) {
+      console.error('Erro na sincronização WhatsApp:', err)
+      const msg =
+        err?.data?.error ||
+        err?.data?.message ||
+        err?.message ||
+        'Não foi possível conectar ao servidor para sincronizar o WhatsApp.'
+      setSyncFeedback({
+        type: 'error',
+        message: msg,
+      })
+      toast.error(msg)
+    } finally {
+      setSyncing(false)
+    }
   }
 
   // Salvar novo cliente e vincular conversa
@@ -597,11 +659,24 @@ export default function WhatsAppPage() {
                 <ExternalLink className="w-3 h-3" />
               </Button>
             </Link>
+            {/* Botão Sincronizar Histórico */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSyncHistory}
+              disabled={syncing || loading}
+              className="text-xs h-8 gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-semibold"
+              title="Sincronizar histórico de conversas antigas da Evolution API"
+            >
+              <DownloadCloud className={`w-3.5 h-3.5 ${syncing ? 'animate-bounce' : ''}`} />
+              <span>{syncing ? 'Sincronizando...' : 'Sincronizar conversas'}</span>
+            </Button>
+
             <Button
               variant="ghost"
               size="sm"
               onClick={loadData}
-              disabled={loading}
+              disabled={loading || syncing}
               className="text-xs h-8 px-2 text-slate-600"
               title="Atualizar conversas"
             >
@@ -609,6 +684,36 @@ export default function WhatsAppPage() {
             </Button>
           </div>
         </div>
+
+        {/* Banner de feedback da sincronização */}
+        {syncFeedback && (
+          <div
+            className={`p-2.5 sm:p-3 rounded-lg border text-xs flex items-start justify-between gap-2 shrink-0 ${
+              syncFeedback.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : syncFeedback.type === 'error'
+                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                  : 'bg-blue-50 border-blue-200 text-blue-900'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {syncFeedback.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              ) : (
+                <DownloadCloud className="w-4 h-4 text-emerald-600 shrink-0" />
+              )}
+              <span className="leading-snug">{syncFeedback.message}</span>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSyncFeedback(null)}
+              className="h-6 px-1.5 text-xs opacity-75 hover:opacity-100"
+            >
+              ✕
+            </Button>
+          </div>
+        )}
       </ErrorBoundary>
 
       {/* Grid Principal: Lista de Conversas (Esquerda) + Chat da Conversa Ativa (Direita) */}

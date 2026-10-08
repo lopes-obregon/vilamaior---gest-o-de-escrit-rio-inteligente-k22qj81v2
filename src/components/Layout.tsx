@@ -68,16 +68,21 @@ export default function Layout() {
       return api
         .getAllWhatsAppMessages(300)
         .then((res) => {
-          const items = (res?.items as any[]) || []
-          const unread = items.filter(
-            (m) =>
-              m &&
-              m.direction === 'inbound' &&
-              m.read !== true &&
-              m.status !== 'triada' &&
-              m.status !== 'respondida',
-          ).length
-          setWaUnreadCount(unread)
+          try {
+            const items = (res?.items as any[]) || []
+            const unread = items.filter(
+              (m) =>
+                m &&
+                typeof m === 'object' &&
+                m.direction === 'inbound' &&
+                m.read !== true &&
+                m.status !== 'triada' &&
+                m.status !== 'respondida',
+            ).length
+            setWaUnreadCount(unread)
+          } catch {
+            // ignore
+          }
         })
         .catch(() => {})
   }

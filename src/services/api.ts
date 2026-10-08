@@ -166,4 +166,18 @@ export const api = {
       body: JSON.stringify(data),
       headers: { 'Content-Type': 'application/json' },
     }),
+
+  syncWhatsAppHistory: (): Promise<{
+    success: boolean
+    synced_conversations: number
+    imported_messages: number
+    duplicates_skipped: number
+    errors_count: number
+    message: string
+    error?: string
+  }> =>
+    pb.send('/backend/v1/whatsapp/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    }),
 }
