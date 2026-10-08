@@ -120,12 +120,17 @@ export const api = {
     pb.collection('whatsapp_messages').update(id, { read: true, status: 'triada' }),
 
   markWhatsAppThreadRead: async (messageIds: string[]) => {
-    if (!messageIds || messageIds.length === 0) return
-    const promises = messageIds.map((id) =>
+    if (!messageIds || !Array.isArray(messageIds) || messageIds.length === 0) return
+    const validIds = messageIds.filter((id) => typeof id === 'string' && id.trim().length > 0)
+    if (validIds.length === 0) return
+    const promises = validIds.map((id) =>
       pb
         .collection('whatsapp_messages')
         .update(id, { read: true })
-        .catch(() => null),
+        .catch((err) => {
+          console.warn('[markWhatsAppThreadRead] falha ao marcar lida:', id, err)
+          return null
+        }),
     )
     await Promise.allSettled(promises)
   },

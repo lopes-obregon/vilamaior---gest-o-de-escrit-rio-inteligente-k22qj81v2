@@ -171,6 +171,7 @@ export default function Layout() {
 
   const sidebarWidth = collapsed ? 'w-16' : 'w-64'
   const showText = !collapsed
+  const isWhatsAppRoute = location.pathname === '/whatsapp'
 
   const renderNavLink = (item: (typeof nav)[number]) => {
     const isActive =
@@ -236,34 +237,47 @@ export default function Layout() {
 
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden">
-      {/* Sidebar Desktop */}
+      {/* Backdrop mobile quando a barra lateral está aberta */}
+      {menuOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 bg-slate-950/60 z-40 md:hidden backdrop-blur-xs transition-opacity"
+        />
+      )}
+
+      {/* Sidebar Desktop e Drawer Mobile */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 bg-blue-900 text-white transform transition-all duration-300 md:relative md:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 bg-blue-900 text-white transform transition-all duration-300 md:relative md:translate-x-0 shrink-0 flex flex-col',
           sidebarWidth,
-          menuOpen ? 'translate-x-0' : '-translate-x-full',
+          menuOpen ? 'w-64 translate-x-0 shadow-2xl' : '-translate-x-full md:translate-x-0',
         )}
       >
         <div
           className={cn(
             'flex items-center border-b border-blue-800 h-16 shrink-0',
-            collapsed ? 'justify-center p-2' : 'justify-between p-4',
+            collapsed ? 'md:justify-center p-2' : 'justify-between p-4',
+            menuOpen && 'justify-between p-4',
           )}
         >
-          {!collapsed && <span className="text-xl font-bold tracking-tight">Gestor Office</span>}
+          {(!collapsed || menuOpen) && (
+            <span className="text-xl font-bold tracking-tight">Gestor Office</span>
+          )}
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden text-white"
+            className="md:hidden text-white hover:bg-blue-800"
             onClick={() => setMenuOpen(false)}
+            aria-label="Fechar menu"
           >
             ✕
           </Button>
         </div>
         <nav
           className={cn(
-            'space-y-1 overflow-y-auto overflow-x-hidden h-[calc(100vh-8rem)]',
-            collapsed ? 'p-2' : 'p-4',
+            'space-y-1 overflow-y-auto overflow-x-hidden flex-1 py-3',
+            collapsed ? 'p-2' : 'p-3 md:p-4',
           )}
         >
           {filteredNav.map(renderNavLink)}
@@ -271,7 +285,7 @@ export default function Layout() {
         {/* Escritório Settings Button in Sidebar & Collapse Toggle */}
         <div
           className={cn(
-            'absolute bottom-0 left-0 right-0 border-t border-blue-800 h-16 flex items-center',
+            'border-t border-blue-800 h-16 shrink-0 flex items-center bg-blue-900',
             collapsed ? 'justify-center p-2' : 'justify-between px-3',
           )}
         >
@@ -349,7 +363,14 @@ export default function Layout() {
             </Button>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50">
+        <main
+          className={cn(
+            'flex-1 min-h-0 bg-slate-50',
+            isWhatsAppRoute
+              ? 'p-2 sm:p-3 md:p-4 lg:p-6 overflow-hidden flex flex-col'
+              : 'overflow-y-auto p-4 md:p-8',
+          )}
+        >
           <Outlet />
         </main>
       </div>

@@ -14,6 +14,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCheck,
+  ChevronLeft,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -52,7 +53,7 @@ export interface WhatsAppMessageRecord {
   expand?: {
     client_id?: {
       id: string
-      name: string
+      name?: string
       email?: string
       phone?: string
       tax_id?: string
@@ -96,7 +97,31 @@ function formatSafeTime(isoDate?: string | null): string {
 // Normaliza dígitos de telefone com fallback
 function normalizePhone(phone?: string | null): string {
   if (!phone) return ''
-  return String(phone).replace(/\D/g, '')
+  try {
+    return String(phone).replace(/\D/g, '')
+  } catch {
+    return ''
+  }
+}
+
+// Extrai iniciais seguras sem estourar exceção
+function getSafeInitials(name?: string | null, fallback = 'CO'): string {
+  if (!name || typeof name !== 'string') return fallback
+  const clean = name.trim()
+  if (!clean) return fallback
+  return clean.slice(0, 2).toUpperCase()
+}
+
+// Garante que o conteúdo seja sempre string
+function getSafeText(val: any): string {
+  if (val === null || val === undefined) return ''
+  if (typeof val === 'string') return val
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val)
+  try {
+    return JSON.stringify(val)
+  } catch {
+    return ''
+  }
 }
 
 export default function WhatsAppPage() {
@@ -106,6 +131,7 @@ export default function WhatsAppPage() {
   const [searchTerm, setSearchTerm] = useState('')
   const [filterType, setFilterType] = useState<'all' | 'unread' | 'clients' | 'unregistered'>('all')
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null)
+  const [mobileChatView, setMobileChatView] = useState(false)
 
   // Resposta rápida
   const [replyText, setReplyText] = useState('')
@@ -138,10 +164,17 @@ export default function WhatsAppPage() {
 
       if (msgsRes.status === 'fulfilled' && msgsRes.value) {
         const rawItems = (msgsRes.value.items as any) || []
-        // Filtrar e sanitizar registros completamente nulos para evitar qualquer crash
-        const sanitized = rawItems.filter(
-          (m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content),
-        )
+        const sanitized = rawItems
+          .filter((m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content))
+          .map((m: any) => ({
+            ...m,
+            id: String(m.id || ''),
+            phone: String(m.phone || ''),
+            content: getSafeText(m.content),
+            contact_name: m.contact_name ? String(m.contact_name) : undefined,
+            direction: m.direction === 'inbound' ? 'inbound' : 'outbound',
+            created: m.created || new Date().toISOString(),
+          }))
         setMessages(sanitized)
       }
 
@@ -167,15 +200,25 @@ export default function WhatsAppPage() {
       .getAllWhatsAppMessages(300)
       .then((res) => {
         const raw = (res?.items as any) || []
-        const sanitized = raw.filter(
-          (m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content),
-        )
+        const sanitized = raw
+          .filter((m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content))
+          .map((m: any) => ({
+            ...m,
+            id: String(m.id || ''),
+            phone: String(m.phone || ''),
+            content: getSafeText(m.content),
+            contact_name: m.contact_name ? String(m.contact_name) : undefined,
+            direction: m.direction === 'inbound' ? 'inbound' : 'outbound',
+            created: m.created || new Date().toISOString(),
+          }))
         setMessages(sanitized)
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.warn('[WhatsAppPage] Falha ao atualizar via realtime:', err)
+      })
   })
 
-  // Agrupar mensagens em conversas (threads) por número — 100% blindado
+  // Agrupar mensagens em conversas (threads) por número — 100% blindado contra nulos
   const threads = useMemo(() => {
     const map = new Map<string, ConversationThread>()
 
@@ -192,8 +235,9 @@ export default function WhatsAppPage() {
         msg.status !== 'respondida'
 
       const msgCreated = msg.created || new Date().toISOString()
-      const msgContent = msg.content || ''
-      const msgDirection = msg.direction || 'outbound'
+      const msgContent = getSafeText(msg.content)
+      const msgDirection: 'inbound' | 'outbound' =
+        msg.direction === 'inbound' ? 'inbound' : 'outbound'
 
       if (!map.has(key)) {
         const isClient = msg.classification === 'cliente_atual' || Boolean(msg.client_id)
@@ -206,7 +250,7 @@ export default function WhatsAppPage() {
 
         map.set(key, {
           phone: msg.phone || rawPhone,
-          contact_name: contactName,
+          contact_name: String(contactName || 'Contato'),
           client_id: msg.client_id || msg.expand?.client_id?.id,
           classification: classification,
           priority: msg.priority || 'baixa',
@@ -233,7 +277,9 @@ export default function WhatsAppPage() {
         if (msg.expand?.client_id) {
           thread.client = msg.expand.client_id
           thread.client_id = msg.expand.client_id.id
-          thread.contact_name = msg.expand.client_id.name || thread.contact_name
+          if (msg.expand.client_id.name) {
+            thread.contact_name = msg.expand.client_id.name
+          }
           thread.classification = 'cliente_atual'
         }
         if (msg.priority === 'alta') {
@@ -292,36 +338,42 @@ export default function WhatsAppPage() {
     return match || filteredThreads[0] || threads[0] || null
   }, [threads, filteredThreads, selectedPhone])
 
-  // Marcar conversa como lida ao abrir/selecionar
+  // Marcar conversa como lida ao abrir/selecionar de forma 100% blindada
   useEffect(() => {
     if (!activeThread) return
 
-    // Buscar mensagens não lidas desta conversa
-    const unreadMsgs = activeThread.messages.filter(
-      (m) =>
-        m.direction === 'inbound' &&
-        m.read !== true &&
-        m.status !== 'triada' &&
-        m.status !== 'respondida',
-    )
+    try {
+      const unreadMsgs = (activeThread.messages || []).filter(
+        (m) =>
+          m &&
+          m.direction === 'inbound' &&
+          m.read !== true &&
+          m.status !== 'triada' &&
+          m.status !== 'respondida',
+      )
 
-    if (unreadMsgs.length === 0) return
+      if (unreadMsgs.length === 0) return
 
-    // Atualização otimista no estado local imediatamente
-    const unreadIds = new Set(unreadMsgs.map((m) => m.id))
-    setMessages((prev) =>
-      prev.map((m) => (unreadIds.has(m.id) ? { ...m, read: true, status: 'triada' } : m)),
-    )
+      const unreadIds = new Set(unreadMsgs.map((m) => m.id).filter(Boolean))
+      if (unreadIds.size === 0) return
 
-    // Persistir no backend
-    api.markWhatsAppThreadRead(Array.from(unreadIds)).catch((err) => {
-      console.warn('Falha ao persistir status de lida no backend:', err)
-    })
+      // Atualização otimista no estado local
+      setMessages((prev) =>
+        prev.map((m) => (unreadIds.has(m.id) ? { ...m, read: true, status: 'triada' } : m)),
+      )
+
+      // Persistir no backend de forma assíncrona protegida
+      api.markWhatsAppThreadRead(Array.from(unreadIds)).catch((err) => {
+        console.warn('Falha ao persistir status de lida no backend:', err)
+      })
+    } catch (err) {
+      console.warn('Erro ao processar mensagens lidas:', err)
+    }
   }, [activeThread?.phone])
 
   // Mensagens da conversa ativa ordenadas cronologicamente (da mais antiga para a mais recente)
   const activeMessages = useMemo(() => {
-    if (!activeThread) return []
+    if (!activeThread || !Array.isArray(activeThread.messages)) return []
     return [...activeThread.messages].sort((a, b) => {
       const timeA = new Date(a.created || 0).getTime()
       const timeB = new Date(b.created || 0).getTime()
@@ -331,7 +383,11 @@ export default function WhatsAppPage() {
 
   // Scroll automático para o final da conversa
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    try {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    } catch {
+      // ignore
+    }
   }, [activeMessages.length])
 
   // Toggle do Atendimento Automático
@@ -394,9 +450,17 @@ export default function WhatsAppPage() {
       // Recarregar mensagens
       const res = await api.getAllWhatsAppMessages(300)
       const raw = (res?.items as any) || []
-      const sanitized = raw.filter(
-        (m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content),
-      )
+      const sanitized = raw
+        .filter((m: any) => m && typeof m === 'object' && (m.id || m.phone || m.content))
+        .map((m: any) => ({
+          ...m,
+          id: String(m.id || ''),
+          phone: String(m.phone || ''),
+          content: getSafeText(m.content),
+          contact_name: m.contact_name ? String(m.contact_name) : undefined,
+          direction: m.direction === 'inbound' ? 'inbound' : 'outbound',
+          created: m.created || new Date().toISOString(),
+        }))
       setMessages(sanitized)
     } catch (err: any) {
       console.error('Erro no disparo WhatsApp:', err)
@@ -465,21 +529,21 @@ export default function WhatsAppPage() {
   }
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto h-[calc(100vh-8.5rem)] flex flex-col">
+    <div className="flex flex-col flex-1 min-h-0 w-full max-w-7xl mx-auto gap-3 sm:gap-4 overflow-hidden">
       {/* Barra superior de cabeçalho e Toggle do Agente (blindada com ErrorBoundary inline) */}
       <ErrorBoundary
         inline
         fallbackTitle="Barra de Atendimento"
         fallbackMessage="Instabilidade temporária na barra superior."
       >
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-xs shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-emerald-600 text-white rounded-xl shadow-xs">
+            <div className="p-2 sm:p-2.5 bg-emerald-600 text-white rounded-xl shadow-xs shrink-0">
               <MessageSquare className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
                   Caixa de Entrada WhatsApp
                 </h1>
                 <Badge
@@ -495,14 +559,14 @@ export default function WhatsAppPage() {
                   </Badge>
                 )}
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5 truncate sm:whitespace-normal">
                 Central de conversas, triagem de clientes e respostas com inteligência artificial.
               </p>
             </div>
           </div>
 
           {/* Toggle de Atendimento Automático com Agente Ô Vila! */}
-          <div className="flex flex-wrap items-center gap-3 bg-slate-50 border border-slate-200/80 rounded-lg p-2.5">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:p-2.5 shrink-0">
             <div className="flex items-center gap-2">
               <Bot
                 className={`w-4 h-4 ${autoReplyEnabled ? 'text-emerald-600 animate-pulse' : 'text-slate-400'}`}
@@ -528,7 +592,8 @@ export default function WhatsAppPage() {
                 size="sm"
                 className="text-xs h-8 gap-1 border-slate-300 text-slate-700 hover:text-blue-900"
               >
-                Configurações
+                <span className="hidden sm:inline">Configurações</span>
+                <span className="sm:hidden">Ajustes</span>
                 <ExternalLink className="w-3 h-3" />
               </Button>
             </Link>
@@ -547,16 +612,20 @@ export default function WhatsAppPage() {
       </ErrorBoundary>
 
       {/* Grid Principal: Lista de Conversas (Esquerda) + Chat da Conversa Ativa (Direita) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-        {/* Coluna Esquerda: Lista de Conversas (4 colunas) */}
-        <div className="md:col-span-5 lg:col-span-4 border-r border-slate-200 flex flex-col h-full bg-slate-50/40">
+      <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+        {/* Coluna Esquerda: Lista de Conversas (4 colunas no lg, 5 no md, oculta em mobile se chat aberto) */}
+        <div
+          className={`md:col-span-5 lg:col-span-4 border-r border-slate-200 flex flex-col h-full bg-slate-50/40 min-h-0 ${
+            mobileChatView ? 'hidden md:flex' : 'flex'
+          }`}
+        >
           <ErrorBoundary
             inline
             fallbackTitle="Lista de Conversas"
             fallbackMessage="Erro ao carregar a lista de conversas."
           >
             {/* Barra de Busca e Filtros */}
-            <div className="p-3 border-b border-slate-200 space-y-2.5 bg-white">
+            <div className="p-3 border-b border-slate-200 space-y-2.5 bg-white shrink-0">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
                 <Input
@@ -618,8 +687,8 @@ export default function WhatsAppPage() {
               </div>
             </div>
 
-            {/* Lista de Threads */}
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            {/* Lista de Threads com scroll interno independente */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
               {loading && threads.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-400">
                   Carregando conversas...
@@ -650,6 +719,7 @@ export default function WhatsAppPage() {
                       onClick={() => {
                         setSelectedPhone(thread.phone)
                         setSendInlineError(null)
+                        setMobileChatView(true)
                       }}
                       className={`p-3 cursor-pointer transition-colors relative border-l-4 ${
                         isSelected
@@ -728,8 +798,12 @@ export default function WhatsAppPage() {
           </ErrorBoundary>
         </div>
 
-        {/* Coluna Direita: Conversa Ativa e Caixa de Resposta (8 colunas) */}
-        <div className="md:col-span-7 lg:col-span-8 flex flex-col h-full bg-slate-50/20">
+        {/* Coluna Direita: Conversa Ativa e Caixa de Resposta (8 colunas no lg, 7 no md, visível se chat ativo no mobile) */}
+        <div
+          className={`md:col-span-7 lg:col-span-8 flex flex-col h-full bg-slate-50/20 min-h-0 ${
+            !mobileChatView ? 'hidden md:flex' : 'flex'
+          }`}
+        >
           <ErrorBoundary
             inline
             fallbackTitle="Painel da Conversa"
@@ -738,19 +812,30 @@ export default function WhatsAppPage() {
             {activeThread ? (
               <>
                 {/* Header da Conversa */}
-                <div className="p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
-                  <div className="flex items-center gap-3 min-w-0">
+                <div className="p-3 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                    {/* Botão Voltar para lista em mobile */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setMobileChatView(false)}
+                      className="md:hidden h-8 w-8 text-slate-700 shrink-0 -ml-1"
+                      title="Voltar para lista de conversas"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </Button>
+
                     <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs ${
+                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                         activeThread.classification === 'cliente_atual'
                           ? 'bg-emerald-100 text-emerald-800'
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
-                      {(activeThread.contact_name || 'CO').slice(0, 2).toUpperCase()}
+                      {getSafeInitials(activeThread.contact_name)}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                         <h2 className="text-sm font-bold text-slate-900 truncate">
                           {activeThread.contact_name || 'Contato WhatsApp'}
                         </h2>
@@ -764,7 +849,7 @@ export default function WhatsAppPage() {
                           </Badge>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
+                      <div className="flex items-center gap-2 text-xs text-slate-500 font-mono flex-wrap">
                         <span>{activeThread.phone || 'Sem número'}</span>
                         {activeThread.client?.tax_id && (
                           <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
@@ -774,7 +859,7 @@ export default function WhatsAppPage() {
                   </div>
 
                   {/* Ações da conversa */}
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 ml-auto">
                     {/* Botão Cadastrar como Cliente quando não cadastrado */}
                     {activeThread.classification !== 'cliente_atual' && !activeThread.client_id && (
                       <Button
@@ -783,7 +868,8 @@ export default function WhatsAppPage() {
                         className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5 h-8 shadow-xs"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
-                        Cadastrar como Cliente
+                        <span className="hidden sm:inline">Cadastrar como Cliente</span>
+                        <span className="sm:hidden">Cadastrar</span>
                       </Button>
                     )}
                     {activeThread.client_id && (
@@ -794,7 +880,7 @@ export default function WhatsAppPage() {
                           className="text-xs h-8 gap-1 border-slate-300"
                         >
                           <User className="w-3.5 h-3.5" />
-                          Ver Cadastro
+                          <span className="hidden sm:inline">Ver Cadastro</span>
                         </Button>
                       </Link>
                     )}
@@ -803,7 +889,7 @@ export default function WhatsAppPage() {
 
                 {/* Alerta de erro inline (nunca derruba a página) */}
                 {sendInlineError && (
-                  <div className="mx-4 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start justify-between gap-2">
+                  <div className="mx-3 sm:mx-4 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-2">
                       <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
                       <span>
@@ -821,8 +907,8 @@ export default function WhatsAppPage() {
                   </div>
                 )}
 
-                {/* Área de Mensagens (Thread) */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {/* Área de Mensagens (Thread) com scroll interno independente */}
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
                   {activeMessages.map((msg) => {
                     if (!msg) return null
                     const isInbound = msg.direction === 'inbound'
@@ -835,7 +921,7 @@ export default function WhatsAppPage() {
                         className={`flex flex-col ${isInbound ? 'items-start' : 'items-end'}`}
                       >
                         <div
-                          className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-xs shadow-2xs space-y-1 ${
+                          className={`max-w-[85%] sm:max-w-[80%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs shadow-2xs space-y-1 ${
                             isInbound
                               ? 'bg-white text-slate-900 border border-slate-200/80 rounded-tl-xs'
                               : isAiReply
@@ -862,8 +948,8 @@ export default function WhatsAppPage() {
                               )}
                             </span>
                           </div>
-                          <p className="whitespace-pre-wrap leading-relaxed text-[12px]">
-                            {msg.content || ''}
+                          <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words">
+                            {getSafeText(msg.content)}
                           </p>
                         </div>
                       </div>
@@ -888,8 +974,8 @@ export default function WhatsAppPage() {
                         }
                       }}
                     />
-                    <div className="flex items-center justify-between">
-                      <p className="text-[10px] text-slate-400">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-[10px] text-slate-400 hidden sm:block">
                         Pressione <kbd className="font-mono bg-slate-100 px-1 rounded">Enter</kbd>{' '}
                         para enviar ou{' '}
                         <kbd className="font-mono bg-slate-100 px-1 rounded">Shift+Enter</kbd> para
@@ -898,7 +984,7 @@ export default function WhatsAppPage() {
                       <Button
                         type="submit"
                         disabled={sending || !replyText.trim()}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs ml-auto"
                       >
                         {sending ? (
                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
