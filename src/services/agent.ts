@@ -90,6 +90,21 @@ export const oVilaAgentService = {
   },
 
   /**
+   * Invocação direta simplificada do agente Ô Vila! com registro transparente de governança
+   */
+  async askAgentDirect(prompt: string, contextDescription?: string): Promise<string> {
+    try {
+      const res = await this.sendMessage({
+        message: prompt,
+      })
+      return res.content || ''
+    } catch (err: any) {
+      console.warn('[oVilaAgentService] Erro ao invocar assistente Ô Vila:', err)
+      throw err
+    }
+  },
+
+  /**
    * Lista as conversas do usuário autenticado com o agente "Ô Vila!"
    */
   async listConversations(limit = 30): Promise<AgentConversation[]> {

@@ -611,7 +611,86 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       continue
     }
 
-    // Caso 7.2: Processar resposta com o agente nativo "o-vila"
+    // Caso 7.2: Detecção de Atos Críticos (Governança Ô Vila: IA sugere, humano aprova obrigatoriamente!)
+    // Demanda de: lançamento contábil, envio de obrigação fiscal, cálculo tributário, cobrança financeira, guia DAS
+    const criticalActionRegex =
+      /(lan[çc]amento\s+cont[áa]bil|lan[çc]ar\s+nota|emitir\s+guia|guia\s+das|darf|imposto\s+de\s+renda|declarar|dctf|sped|fechamento\s+fiscal|al[íi]quota|enquadramento|abrir\s+empresa|altera[çc][ãa]o\s+contratual|rescis[ãa]o|recis[ãa]o|folha\s+de\s+pagamento|cobran[çc]a|pagar\s+imposto)/i
+    const isCriticalAction = criticalActionRegex.test(content)
+
+    if (isCriticalAction) {
+      console.log('[whatsapp_webhook] Ato crítico detectado! Propondo ação na ai_action_queue...')
+      try {
+        const actionQueueCol = $app.findCollectionByNameOrId('ai_action_queue')
+        const actionEntry = new Record(actionQueueCol)
+        actionEntry.set('action_type', 'orientacao_tributaria')
+        actionEntry.set('title', `Demanda crítica: "${content.slice(0, 60)}"`)
+        actionEntry.set('whatsapp_message_id', msgRecord.id)
+        if (clientId) actionEntry.set('client_id', clientId)
+        actionEntry.set(
+          'context_summary',
+          `Interlocutor: ${contactDisplayName || 'Contato'} (${cleanDigits}). Solicitação recebida: "${content}"`,
+        )
+        actionEntry.set('proposed_payload', {
+          sender_phone: cleanDigits,
+          contact_name: contactDisplayName,
+          raw_message: content,
+          received_at: new Date().toISOString(),
+        })
+        actionEntry.set('status', 'pending_review')
+        $app.save(actionEntry)
+
+        // Registrar uso da IA no ai_usage_logs
+        try {
+          const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+          const usageRec = new Record(aiUsageCol)
+          usageRec.set('agent_slug', 'o-vila')
+          if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
+          if (clientId) usageRec.set('client_id', clientId)
+          usageRec.set('action_type', 'critical_action_proposed')
+          usageRec.set('accessed_data', { phone: cleanDigits, name: contactDisplayName })
+          usageRec.set('input_summary', content.slice(0, 500))
+          usageRec.set(
+            'output_summary',
+            'Demanda crítica identificada e enviada para Fila de Revisão Humana.',
+          )
+          usageRec.set('status', 'success')
+          $app.save(usageRec)
+        } catch (_) {}
+      } catch (queueErr) {
+        console.warn('[whatsapp_webhook] Erro ao gravar ai_action_queue:', queueErr)
+      }
+
+      // Resposta ao cliente: avisa com transparência que exige validação humana
+      const criticalReply = `Olá, ${contactDisplayName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de segurança e validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
+
+      msgRecord.set('status', 'encaminhada')
+      $app.save(msgRecord)
+
+      enviarRespostaWhatsApp(
+        cleanDigits,
+        criticalReply,
+        clientId,
+        contactDisplayName,
+        waConfig,
+        msgCol,
+        'alta',
+        classification,
+      )
+
+      results.push({
+        id: msgRecord.id,
+        phone: cleanDigits,
+        status: 'encaminhada',
+        escalated: true,
+        priority: 'alta',
+        classification: classification,
+        auto_reply: criticalReply,
+        critical_action_queued: true,
+      })
+      continue
+    }
+
+    // Caso 7.3: Processar resposta informativa padrão com o agente nativo "o-vila"
     let agentReply = ''
     let isEscalated = isUrgent
 
@@ -648,6 +727,25 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
         if (agentReply.includes('[ESCALONAR: SIM]')) {
           isEscalated = true
         }
+
+        // Registrar no ai_usage_logs
+        try {
+          const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+          const usageRec = new Record(aiUsageCol)
+          usageRec.set('agent_slug', 'o-vila')
+          if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
+          if (clientId) usageRec.set('client_id', clientId)
+          usageRec.set('action_type', 'whatsapp_auto_reply')
+          usageRec.set('accessed_data', {
+            phone: cleanDigits,
+            name: contactDisplayName,
+            is_auth: isClientAuthenticated,
+          })
+          usageRec.set('input_summary', content.slice(0, 500))
+          usageRec.set('output_summary', agentReply.slice(0, 500))
+          usageRec.set('status', 'success')
+          $app.save(usageRec)
+        } catch (_) {}
       } catch (agentErr) {
         console.warn(
           '[whatsapp_webhook] Agente Ô Vila falhou ou indisponível:',

@@ -16,6 +16,7 @@ import {
   CheckCheck,
   ChevronLeft,
   DownloadCloud,
+  ShieldAlert,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -37,6 +38,11 @@ import pb from '@/lib/pocketbase/client'
 import { formatBRDateTime } from '@/lib/date-utils'
 import { useRealtime } from '@/hooks/use-realtime'
 import { ErrorBoundary } from '@/components/error-boundary'
+import { AIActionQueuePanel } from '@/components/AIActionQueuePanel'
+import { oVilaAgentService } from '@/services/agent'
+import { aiGovernanceService } from '@/services/ai-governance'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Sparkles, FileSearch, CheckSquare as CheckSquareIcon, Wand2 } from 'lucide-react'
 
 export interface WhatsAppMessageRecord {
   id: string
@@ -252,10 +258,28 @@ function WhatsAppView() {
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null)
   const [mobileChatView, setMobileChatView] = useState(false)
 
-  // Resposta rápida
+  // Aba principal da página: "conversas" vs "fila_revisao"
+  const [mainViewTab, setMainViewTab] = useState<'conversas' | 'fila_revisao'>('conversas')
+  const [pendingQueueCount, setPendingQueueCount] = useState(0)
+
+  // Resposta rápida e Assistência IA
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
   const [sendInlineError, setSendInlineError] = useState<string | null>(null)
+
+  // Assistência IA: Resumo da conversa
+  const [conversationSummary, setConversationSummary] = useState<string | null>(null)
+  const [generatingSummary, setGeneratingSummary] = useState(false)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
+
+  // Assistência IA: Checklist de pendências
+  const [clientChecklist, setClientChecklist] = useState<string | null>(null)
+  const [generatingChecklist, setGeneratingChecklist] = useState(false)
+  const [checklistError, setChecklistError] = useState<string | null>(null)
+
+  // Assistência IA: Sugestão de rascunho de resposta
+  const [generatingDraft, setGeneratingDraft] = useState(false)
+  const [draftError, setDraftError] = useState<string | null>(null)
 
   // Sincronização de Histórico
   const [syncing, setSyncing] = useState(false)
@@ -278,6 +302,16 @@ function WhatsAppView() {
   const [creatingClient, setCreatingClient] = useState(false)
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
+
+  // Carregar contagem de pendências da fila de revisão
+  const loadQueueCount = useCallback(async () => {
+    try {
+      const res = await aiGovernanceService.getActionQueue({ status: 'pending_review', perPage: 1 })
+      setPendingQueueCount(res.totalItems || 0)
+    } catch {
+      /* intentionally ignored */
+    }
+  }, [])
 
   // Carregar dados de mensagens e configuração com fallback total
   const loadData = useCallback(async () => {
@@ -304,13 +338,15 @@ function WhatsAppView() {
         setWaConfig(cfg)
         setAutoReplyEnabled(Boolean(cfg.auto_reply_enabled))
       }
+
+      loadQueueCount()
     } catch (err: any) {
       console.error('Erro ao carregar mensagens do WhatsApp:', err)
       setLoadError(err?.message || 'Erro inesperado ao consultar mensagens.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [loadQueueCount])
 
   useEffect(() => {
     loadData()
@@ -461,6 +497,15 @@ function WhatsAppView() {
     return match || filteredThreads[0] || threads[0] || null
   }, [threads, filteredThreads, selectedPhone])
 
+  // Limpar resumos de IA ao trocar de conversa
+  useEffect(() => {
+    setConversationSummary(null)
+    setClientChecklist(null)
+    setSummaryError(null)
+    setChecklistError(null)
+    setDraftError(null)
+  }, [selectedPhone])
+
   // Chave segura para a conversa ativa
   const activeThreadKey = activeThread?.phone || null
 
@@ -598,6 +643,179 @@ function WhatsAppView() {
     setQuickClientEmail('')
     setQuickClientTaxId('')
     setQuickClientModalOpen(true)
+  }
+
+  // 3.1. Gerar Resumo do Histórico do Cliente com Ô Vila!
+  const handleGenerateSummary = async () => {
+    if (!activeThread) return
+    setGeneratingSummary(true)
+    setSummaryError(null)
+    try {
+      const messagesText = activeMessages
+        .slice(-15)
+        .map((m) => `${m.direction === 'inbound' ? 'Cliente' : 'Escritório'}: ${m.content}`)
+        .join('\n')
+
+      const prompt = `Você é o assistente contábil Ô Vila!. Por favor, elabore um resumo executivo desta conversa do WhatsApp:
+Cliente: ${activeThread.contact_name} (${activeThread.phone})
+Histórico recente das mensagens:
+${messagesText}
+
+Estruture sua resposta estritamente com:
+1. PONTOS PRINCIPAIS TRATADOS
+2. PENDÊNCIAS / DEMANDAS EM ABERTO
+3. SENTIMENTO / TOM DO CLIENTE (Tranquilo, Urgente, Insatisfeito, etc.)
+Mantenha tom profissional, conciso e objetivo.`
+
+      const summary = await oVilaAgentService.askAgentDirect(prompt)
+      setConversationSummary(summary)
+
+      // Registrar transparência de uso (Governança 2.3)
+      await aiGovernanceService.logAIUsage({
+        clientId: activeThread.client_id,
+        actionType: 'conversation_summary',
+        accessedData: {
+          phone: activeThread.phone,
+          name: activeThread.contact_name,
+          messages_count: activeMessages.length,
+        },
+        inputSummary: `Resumo solicitado da conversa com ${activeThread.contact_name}`,
+        outputSummary: summary.slice(0, 500),
+      })
+
+      toast.success('Resumo gerado pelo Ô Vila!')
+    } catch (err: any) {
+      console.warn('Erro ao gerar resumo com IA:', err)
+      setSummaryError(err?.message || 'Falha ao consultar assistente Ô Vila. Tente novamente.')
+    } finally {
+      setGeneratingSummary(false)
+    }
+  }
+
+  // 3.2. Gerar Checklist de Pendências do Cliente (faturas, documentos, agenda)
+  const handleGenerateChecklist = async () => {
+    if (!activeThread) return
+    setGeneratingChecklist(true)
+    setChecklistError(null)
+    try {
+      // Buscar dados reais do cliente no sistema se vinculado
+      let faturasInfo = 'Nenhuma fatura pendente localizada'
+      let docsInfo = 'Nenhum documento pendente localizado'
+
+      if (activeThread.client_id) {
+        try {
+          const invs = await pb.collection('invoices').getList(1, 5, {
+            filter: `client_id = "${activeThread.client_id}" && (status = 'pendente' || status = 'em_atraso')`,
+            sort: 'due_date',
+            requestKey: null,
+          })
+          if (invs.items.length > 0) {
+            faturasInfo = invs.items
+              .map(
+                (i) => `Fatura #${i.invoice_number || i.id}: R$ ${i.amount} (Venc: ${i.due_date})`,
+              )
+              .join('; ')
+          }
+
+          const docs = await pb.collection('documents').getList(1, 5, {
+            filter: `client_id = "${activeThread.client_id}" && status = 'ativo'`,
+            sort: '-created',
+            requestKey: null,
+          })
+          if (docs.items.length > 0) {
+            docsInfo = docs.items
+              .map(
+                (d) =>
+                  `Doc: ${d.name} (${d.type || 'Geral'}${d.expiry_date ? ', expira em ' + d.expiry_date : ''})`,
+              )
+              .join('; ')
+          }
+        } catch {
+          /* intentionally ignored */
+        }
+      }
+
+      const prompt = `Você é o assistente contábil Ô Vila!. Gere um CHECKLIST DE PENDÊNCIAS em formato de rascunho revisável para a equipe contábil sobre este cliente:
+Cliente: ${activeThread.contact_name} (${activeThread.phone})
+Dados do sistema:
+- Faturas em aberto: ${faturasInfo}
+- Documentos recentes: ${docsInfo}
+- Contexto da última mensagem: "${activeThread.last_message}"
+
+Instruções:
+- Apresente um checklist de itens para o escritório ou para o cliente verificar.
+- Destaque que este resultado é um RASCUNHO REVISÁVEL, necessitando de conferência humana antes de qualquer cobrança ou envio.
+- Seja claro e pontual.`
+
+      const checklist = await oVilaAgentService.askAgentDirect(prompt)
+      setClientChecklist(checklist)
+
+      // Registrar transparência de uso (Governança 2.3)
+      await aiGovernanceService.logAIUsage({
+        clientId: activeThread.client_id,
+        actionType: 'pending_checklist',
+        accessedData: {
+          client_id: activeThread.client_id,
+          phone: activeThread.phone,
+          consulted_invoices: faturasInfo,
+          consulted_docs: docsInfo,
+        },
+        inputSummary: `Checklist de pendências para ${activeThread.contact_name}`,
+        outputSummary: checklist.slice(0, 500),
+      })
+
+      toast.success('Checklist de pendências formulado pelo Ô Vila!')
+    } catch (err: any) {
+      console.warn('Erro ao gerar checklist com IA:', err)
+      setChecklistError(err?.message || 'Falha ao formular checklist. Tente novamente.')
+    } finally {
+      setGeneratingChecklist(false)
+    }
+  }
+
+  // 3.3. Sugerir Rascunho de Resposta no campo de texto
+  const handleSuggestDraft = async () => {
+    if (!activeThread) return
+    setGeneratingDraft(true)
+    setDraftError(null)
+    try {
+      const lastInbound = [...activeMessages].reverse().find((m) => m && m.direction === 'inbound')
+      const clientQuery = lastInbound ? lastInbound.content : activeThread.last_message
+
+      const prompt = `Você é o assistente contábil Ô Vila!. Sugira um rascunho de resposta para a equipe enviar a este cliente via WhatsApp.
+Cliente: ${activeThread.contact_name}
+Última mensagem do cliente: "${clientQuery}"
+
+Regras obrigatórias:
+- Responda apenas com o texto pronto para envio (sem saudações meta como "Aqui está uma sugestão:").
+- Seja cordial, profissional e claro.
+- Não invente valores nem prometa atos fiscais definitivos.
+- Se a mensagem exigir documentos, peça gentilmente.`
+
+      const draft = await oVilaAgentService.askAgentDirect(prompt)
+      const cleanDraft = draft.trim().replace(/^["']|["']$/g, '')
+      setReplyText(cleanDraft)
+
+      // Registrar transparência de uso (Governança 2.3)
+      await aiGovernanceService.logAIUsage({
+        clientId: activeThread.client_id,
+        actionType: 'response_draft',
+        accessedData: {
+          phone: activeThread.phone,
+          name: activeThread.contact_name,
+        },
+        inputSummary: `Sugestão de resposta para: "${clientQuery?.slice(0, 200)}"`,
+        outputSummary: cleanDraft.slice(0, 500),
+      })
+
+      toast.success('Rascunho sugerido no campo de texto! Revise antes de enviar.')
+    } catch (err: any) {
+      console.warn('Erro ao sugerir rascunho com IA:', err)
+      setDraftError(err?.message || 'Falha ao sugerir resposta.')
+      toast.error('Não foi possível obter sugestão da IA no momento.')
+    } finally {
+      setGeneratingDraft(false)
+    }
   }
 
   // Sincronizar Histórico de Conversas via backend
@@ -787,6 +1005,45 @@ function WhatsAppView() {
         </div>
       </div>
 
+      {/* Abas Superiores: Conversas vs Fila de Revisão Humana */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2 shrink-0">
+        <Button
+          variant={mainViewTab === 'conversas' ? 'default' : 'ghost'}
+          size="sm"
+          onClick={() => setMainViewTab('conversas')}
+          className={`text-xs gap-1.5 h-8 font-semibold ${
+            mainViewTab === 'conversas'
+              ? 'bg-slate-900 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <MessageSquare className="w-4 h-4" />
+          Conversas & Atendimento
+        </Button>
+
+        <Button
+          variant={mainViewTab === 'fila_revisao' ? 'default' : 'ghost'}
+          size="sm"
+          onClick={() => {
+            setMainViewTab('fila_revisao')
+            loadQueueCount()
+          }}
+          className={`text-xs gap-1.5 h-8 font-semibold relative ${
+            mainViewTab === 'fila_revisao'
+              ? 'bg-amber-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <ShieldAlert className="w-4 h-4" />
+          Fila de Validação Humana
+          {pendingQueueCount > 0 && (
+            <Badge className="bg-rose-500 hover:bg-rose-600 text-white text-[10px] px-1.5 py-0 h-4 ml-1">
+              {pendingQueueCount}
+            </Badge>
+          )}
+        </Button>
+      </div>
+
       {/* Banner de feedback da sincronização */}
       {syncFeedback && (
         <div
@@ -835,391 +1092,539 @@ function WhatsAppView() {
         </div>
       )}
 
-      {/* Grid Principal: Lista de Conversas (Esquerda) + Chat da Conversa Ativa (Direita) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-        {/* Coluna Esquerda: Lista de Conversas (4 colunas no lg, 5 no md, oculta em mobile se chat aberto) */}
-        <div
-          className={`md:col-span-5 lg:col-span-4 border-r border-slate-200 flex flex-col h-full bg-slate-50/40 min-h-0 ${
-            mobileChatView ? 'hidden md:flex' : 'flex'
-          }`}
-        >
-          {/* Barra de Busca e Filtros */}
-          <div className="p-3 border-b border-slate-200 space-y-2.5 bg-white shrink-0">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
-              <Input
-                placeholder="Buscar conversa ou telefone..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 text-xs h-8 bg-slate-50"
-              />
-            </div>
-            <div className="flex items-center gap-1 flex-wrap">
-              <Button
-                variant={filterType === 'all' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setFilterType('all')}
-                className={`text-[11px] h-7 px-2.5 rounded-md ${
-                  filterType === 'all'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Todas ({threads.length})
-              </Button>
-              <Button
-                variant={filterType === 'unread' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setFilterType('unread')}
-                className={`text-[11px] h-7 px-2.5 rounded-md ${
-                  filterType === 'unread'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Não lidas ({totalUnreadConversations})
-              </Button>
-              <Button
-                variant={filterType === 'clients' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setFilterType('clients')}
-                className={`text-[11px] h-7 px-2.5 rounded-md ${
-                  filterType === 'clients'
-                    ? 'bg-emerald-700 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Clientes
-              </Button>
-              <Button
-                variant={filterType === 'unregistered' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setFilterType('unregistered')}
-                className={`text-[11px] h-7 px-2.5 rounded-md ${
-                  filterType === 'unregistered'
-                    ? 'bg-amber-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Não Cadastrados
-              </Button>
-            </div>
-          </div>
-
-          {/* Lista de Threads com scroll interno independente */}
-          <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
-            {loading && threads.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400">Carregando conversas...</div>
-            ) : filteredThreads.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400 space-y-1">
-                <MessageSquare className="w-8 h-8 mx-auto text-slate-300 mb-1" />
-                <p className="font-semibold text-slate-600">Nenhuma conversa encontrada</p>
-                <p className="text-[11px] text-slate-400">
-                  {searchTerm
-                    ? 'Nenhum resultado para a busca.'
-                    : filterType === 'unread'
-                      ? 'Todas as conversas foram lidas!'
-                      : 'Mensagens recebidas pelo webhook aparecerão aqui.'}
-                </p>
-              </div>
-            ) : (
-              filteredThreads.map((thread) => {
-                const isSelected = activeThread?.phone === thread.phone
-                const isClient =
-                  thread.classification === 'cliente_atual' || Boolean(thread.client_id)
-                const isUrgent = thread.priority === 'alta'
-                const hasUnread = thread.unread_count > 0
-
-                return (
-                  <div
-                    key={thread.phone || thread.contact_name}
-                    onClick={() => {
-                      setSelectedPhone(thread.phone)
-                      setSendInlineError(null)
-                      setMobileChatView(true)
-                    }}
-                    className={`p-3 cursor-pointer transition-colors relative border-l-4 ${
-                      isSelected
-                        ? 'bg-blue-50/80 border-l-blue-600'
-                        : hasUnread
-                          ? 'bg-emerald-50/40 border-l-emerald-600 font-semibold'
-                          : isUrgent
-                            ? 'border-l-rose-500 hover:bg-slate-100/70'
-                            : isClient
-                              ? 'border-l-emerald-500 hover:bg-slate-100/70'
-                              : 'border-l-amber-500 hover:bg-slate-100/70'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`text-xs truncate ${
-                              hasUnread ? 'font-black text-slate-950' : 'font-bold text-slate-900'
-                            }`}
-                          >
-                            {thread.contact_name || 'Contato'}
-                          </span>
-                          {/* Badges de classificação */}
-                          {isClient ? (
-                            <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
-                              Cliente
-                            </Badge>
-                          ) : (
-                            <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
-                              Não Cadastrado
-                            </Badge>
-                          )}
-                          {isUrgent && (
-                            <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-[9px] px-1 py-0 h-4 font-bold flex items-center gap-0.5">
-                              <Flame className="w-2.5 h-2.5 text-rose-600" /> Urgente
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
-                          {formatPhoneBR(thread.phone)}
-                        </p>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span className="text-[10px] text-slate-400 whitespace-nowrap">
-                          {formatSafeTime(thread.last_message_at) || '-'}
-                        </span>
-                        {/* Badge de contador de mensagens não lidas nesta conversa */}
-                        {hasUnread && (
-                          <span className="inline-flex items-center justify-center min-w-4.5 h-4.5 px-1.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-xs">
-                            {thread.unread_count}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <p
-                      className={`text-xs truncate mt-1.5 flex items-center gap-1 ${
-                        hasUnread ? 'text-slate-900 font-medium' : 'text-slate-600'
-                      }`}
-                    >
-                      {thread.last_direction === 'inbound' ? (
-                        <ArrowDownLeft className="w-3 h-3 text-blue-600 shrink-0" />
-                      ) : (
-                        <ArrowUpRight className="w-3 h-3 text-emerald-600 shrink-0" />
-                      )}
-                      <span className="truncate">{thread.last_message || '[Mensagem vazia]'}</span>
-                    </p>
-                  </div>
-                )
-              })
-            )}
-          </div>
+      {mainViewTab === 'fila_revisao' ? (
+        <div className="flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+          <AIActionQueuePanel onRefreshNeeded={loadQueueCount} />
         </div>
-
-        {/* Coluna Direita: Conversa Ativa e Caixa de Resposta (8 colunas no lg, 7 no md, visível se chat ativo no mobile) */}
-        <div
-          className={`md:col-span-7 lg:col-span-8 flex flex-col h-full bg-slate-50/20 min-h-0 ${
-            !mobileChatView ? 'hidden md:flex' : 'flex'
-          }`}
-        >
-          {activeThread ? (
-            <>
-              {/* Header da Conversa */}
-              <div className="p-3 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
-                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                  {/* Botão Voltar para lista em mobile */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setMobileChatView(false)}
-                    className="md:hidden h-8 w-8 text-slate-700 shrink-0 -ml-1"
-                    title="Voltar para lista de conversas"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </Button>
-
-                  <div
-                    className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
-                      activeThread.classification === 'cliente_atual'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {getSafeInitials(activeThread.contact_name)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                      <h2 className="text-sm font-bold text-slate-900 truncate">
-                        {activeThread.contact_name || 'Contato WhatsApp'}
-                      </h2>
-                      {activeThread.classification === 'cliente_atual' ? (
-                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold">
-                          Cliente
-                        </Badge>
-                      ) : (
-                        <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-semibold">
-                          Não Cadastrado
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 text-xs text-slate-500 font-mono flex-wrap">
-                      <span className="font-medium text-slate-700">
-                        {formatPhoneBR(activeThread.phone)}
-                      </span>
-                      {activeThread.client?.tax_id && (
-                        <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Ações da conversa */}
-                <div className="flex items-center gap-2 ml-auto">
-                  {/* Botão Cadastrar como Cliente quando não cadastrado */}
-                  {activeThread.classification !== 'cliente_atual' && !activeThread.client_id && (
-                    <Button
-                      size="sm"
-                      onClick={() => handleOpenQuickClient(activeThread)}
-                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5 h-8 shadow-xs"
-                    >
-                      <UserPlus className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Cadastrar como Cliente</span>
-                      <span className="sm:hidden">Cadastrar</span>
-                    </Button>
-                  )}
-                  {activeThread.client_id && (
-                    <Link to="/usuarios">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-xs h-8 gap-1 border-slate-300"
-                      >
-                        <User className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Ver Cadastro</span>
-                      </Button>
-                    </Link>
-                  )}
-                </div>
+      ) : (
+        /* Grid Principal: Lista de Conversas (Esquerda) + Chat da Conversa Ativa (Direita) */
+        <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+          {/* Coluna Esquerda: Lista de Conversas (4 colunas no lg, 5 no md, oculta em mobile se chat aberto) */}
+          <div
+            className={`md:col-span-5 lg:col-span-4 border-r border-slate-200 flex flex-col h-full bg-slate-50/40 min-h-0 ${
+              mobileChatView ? 'hidden md:flex' : 'flex'
+            }`}
+          >
+            {/* Barra de Busca e Filtros */}
+            <div className="p-3 border-b border-slate-200 space-y-2.5 bg-white shrink-0">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-400" />
+                <Input
+                  placeholder="Buscar conversa ou telefone..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9 text-xs h-8 bg-slate-50"
+                />
               </div>
+              <div className="flex items-center gap-1 flex-wrap">
+                <Button
+                  variant={filterType === 'all' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilterType('all')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md ${
+                    filterType === 'all'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Todas ({threads.length})
+                </Button>
+                <Button
+                  variant={filterType === 'unread' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilterType('unread')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md ${
+                    filterType === 'unread'
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Não lidas ({totalUnreadConversations})
+                </Button>
+                <Button
+                  variant={filterType === 'clients' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilterType('clients')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md ${
+                    filterType === 'clients'
+                      ? 'bg-emerald-700 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Clientes
+                </Button>
+                <Button
+                  variant={filterType === 'unregistered' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilterType('unregistered')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md ${
+                    filterType === 'unregistered'
+                      ? 'bg-amber-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Não Cadastrados
+                </Button>
+              </div>
+            </div>
 
-              {/* Alerta de erro inline (nunca derruba a página) */}
-              {sendInlineError && (
-                <div className="mx-3 sm:mx-4 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start justify-between gap-2 shrink-0">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>
-                      <strong>Erro ao enviar mensagem:</strong> {sendInlineError}
-                    </span>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSendInlineError(null)}
-                    className="h-6 px-1.5 text-xs text-rose-700 hover:bg-rose-100"
-                  >
-                    Fechar
-                  </Button>
+            {/* Lista de Threads com scroll interno independente */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
+              {loading && threads.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">
+                  Carregando conversas...
                 </div>
-              )}
-
-              {/* Área de Mensagens (Thread) com scroll interno independente */}
-              <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
-                {activeMessages.map((msg) => {
-                  if (!msg) return null
-                  const isInbound = msg.direction === 'inbound'
-                  const isAiReply = Boolean(msg.meta?.auto_reply)
-                  const timeStr = formatSafeTime(msg.created)
+              ) : filteredThreads.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400 space-y-1">
+                  <MessageSquare className="w-8 h-8 mx-auto text-slate-300 mb-1" />
+                  <p className="font-semibold text-slate-600">Nenhuma conversa encontrada</p>
+                  <p className="text-[11px] text-slate-400">
+                    {searchTerm
+                      ? 'Nenhum resultado para a busca.'
+                      : filterType === 'unread'
+                        ? 'Todas as conversas foram lidas!'
+                        : 'Mensagens recebidas pelo webhook aparecerão aqui.'}
+                  </p>
+                </div>
+              ) : (
+                filteredThreads.map((thread) => {
+                  const isSelected = activeThread?.phone === thread.phone
+                  const isClient =
+                    thread.classification === 'cliente_atual' || Boolean(thread.client_id)
+                  const isUrgent = thread.priority === 'alta'
+                  const hasUnread = thread.unread_count > 0
 
                   return (
                     <div
-                      key={msg.id || Math.random().toString()}
-                      className={`flex flex-col ${isInbound ? 'items-start' : 'items-end'}`}
+                      key={thread.phone || thread.contact_name}
+                      onClick={() => {
+                        setSelectedPhone(thread.phone)
+                        setSendInlineError(null)
+                        setMobileChatView(true)
+                      }}
+                      className={`p-3 cursor-pointer transition-colors relative border-l-4 ${
+                        isSelected
+                          ? 'bg-blue-50/80 border-l-blue-600'
+                          : hasUnread
+                            ? 'bg-emerald-50/40 border-l-emerald-600 font-semibold'
+                            : isUrgent
+                              ? 'border-l-rose-500 hover:bg-slate-100/70'
+                              : isClient
+                                ? 'border-l-emerald-500 hover:bg-slate-100/70'
+                                : 'border-l-amber-500 hover:bg-slate-100/70'
+                      }`}
                     >
-                      <div
-                        className={`max-w-[85%] sm:max-w-[80%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs shadow-2xs space-y-1 ${
-                          isInbound
-                            ? 'bg-white text-slate-900 border border-slate-200/80 rounded-tl-xs'
-                            : isAiReply
-                              ? 'bg-teal-700 text-white rounded-tr-xs'
-                              : 'bg-blue-900 text-white rounded-tr-xs'
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-xs truncate ${
+                                hasUnread ? 'font-black text-slate-950' : 'font-bold text-slate-900'
+                              }`}
+                            >
+                              {thread.contact_name || 'Contato'}
+                            </span>
+                            {/* Badges de classificação */}
+                            {isClient ? (
+                              <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
+                                Cliente
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
+                                Não Cadastrado
+                              </Badge>
+                            )}
+                            {isUrgent && (
+                              <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-[9px] px-1 py-0 h-4 font-bold flex items-center gap-0.5">
+                                <Flame className="w-2.5 h-2.5 text-rose-600" /> Urgente
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
+                            {formatPhoneBR(thread.phone)}
+                          </p>
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                            {formatSafeTime(thread.last_message_at) || '-'}
+                          </span>
+                          {/* Badge de contador de mensagens não lidas nesta conversa */}
+                          {hasUnread && (
+                            <span className="inline-flex items-center justify-center min-w-4.5 h-4.5 px-1.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-xs">
+                              {thread.unread_count}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <p
+                        className={`text-xs truncate mt-1.5 flex items-center gap-1 ${
+                          hasUnread ? 'text-slate-900 font-medium' : 'text-slate-600'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 mb-0.5">
-                          <span className="font-semibold flex items-center gap-1">
-                            {isInbound ? (
-                              msg.contact_name || activeThread.contact_name || 'Interlocutor'
-                            ) : isAiReply ? (
-                              <>
-                                <Bot className="w-3 h-3" /> Ô Vila! (IA Automática)
-                              </>
-                            ) : (
-                              'Equipe Ô Vila!'
-                            )}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            {timeStr || '-'}
-                            {!isInbound && (
-                              <CheckCheck className="w-3 h-3 text-emerald-300 inline" />
-                            )}
-                          </span>
-                        </div>
-                        <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words">
-                          {getSafeText(msg.content)}
-                        </p>
-                      </div>
+                        {thread.last_direction === 'inbound' ? (
+                          <ArrowDownLeft className="w-3 h-3 text-blue-600 shrink-0" />
+                        ) : (
+                          <ArrowUpRight className="w-3 h-3 text-emerald-600 shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {thread.last_message || '[Mensagem vazia]'}
+                        </span>
+                      </p>
                     </div>
                   )
-                })}
-                <div ref={messagesEndRef} />
-              </div>
+                })
+              )}
+            </div>
+          </div>
 
-              {/* Caixa de Entrada de Resposta */}
-              <div className="p-3 bg-white border-t border-slate-200 shrink-0">
-                <form onSubmit={handleSendMessage} className="space-y-2">
-                  <Textarea
-                    placeholder={`Responder para ${activeThread.contact_name || 'contato'}...`}
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    rows={2}
-                    className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault()
-                        handleSendMessage(e)
-                      }
-                    }}
-                  />
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <p className="text-[10px] text-slate-400 hidden sm:block">
-                      Pressione <kbd className="font-mono bg-slate-100 px-1 rounded">Enter</kbd>{' '}
-                      para enviar ou{' '}
-                      <kbd className="font-mono bg-slate-100 px-1 rounded">Shift+Enter</kbd> para
-                      quebra de linha.
-                    </p>
+          {/* Coluna Direita: Conversa Ativa e Caixa de Resposta (8 colunas no lg, 7 no md, visível se chat ativo no mobile) */}
+          <div
+            className={`md:col-span-7 lg:col-span-8 flex flex-col h-full bg-slate-50/20 min-h-0 ${
+              !mobileChatView ? 'hidden md:flex' : 'flex'
+            }`}
+          >
+            {activeThread ? (
+              <>
+                {/* Header da Conversa */}
+                <div className="p-3 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                    {/* Botão Voltar para lista em mobile */}
                     <Button
-                      type="submit"
-                      disabled={sending || !replyText.trim()}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs ml-auto"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setMobileChatView(false)}
+                      className="md:hidden h-8 w-8 text-slate-700 shrink-0 -ml-1"
+                      title="Voltar para lista de conversas"
                     >
-                      {sending ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Send className="w-3.5 h-3.5" />
-                      )}
-                      {sending ? 'Enviando...' : 'Enviar Resposta'}
+                      <ChevronLeft className="w-5 h-5" />
+                    </Button>
+
+                    <div
+                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                        activeThread.classification === 'cliente_atual'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {getSafeInitials(activeThread.contact_name)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                        <h2 className="text-sm font-bold text-slate-900 truncate">
+                          {activeThread.contact_name || 'Contato WhatsApp'}
+                        </h2>
+                        {activeThread.classification === 'cliente_atual' ? (
+                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold">
+                            Cliente
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-semibold">
+                            Não Cadastrado
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-slate-500 font-mono flex-wrap">
+                        <span className="font-medium text-slate-700">
+                          {formatPhoneBR(activeThread.phone)}
+                        </span>
+                        {activeThread.client?.tax_id && (
+                          <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {/* Ações da conversa e Botões de Assistência IA */}
+                  <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+                    {/* Botão IA: Resumir conversa */}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleGenerateSummary}
+                      disabled={generatingSummary || activeMessages.length === 0}
+                      className="text-xs h-8 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100"
+                      title="Resumir histórico da conversa com o agente Ô Vila!"
+                    >
+                      <Sparkles
+                        className={`w-3.5 h-3.5 ${generatingSummary ? 'animate-spin' : ''}`}
+                      />
+                      <span className="hidden sm:inline">Resumir conversa (IA)</span>
+                      <span className="sm:hidden">Resumir</span>
+                    </Button>
+
+                    {/* Botão IA: Checklist de pendências */}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleGenerateChecklist}
+                      disabled={generatingChecklist}
+                      className="text-xs h-8 gap-1 border-blue-200 text-blue-800 bg-blue-50/50 hover:bg-blue-100"
+                      title="Checklist de pendências do cliente com Ô Vila!"
+                    >
+                      <CheckSquareIcon
+                        className={`w-3.5 h-3.5 ${generatingChecklist ? 'animate-spin' : ''}`}
+                      />
+                      <span className="hidden sm:inline">Checklist (IA)</span>
+                      <span className="sm:hidden">Checklist</span>
+                    </Button>
+
+                    {/* Botão Cadastrar como Cliente quando não cadastrado */}
+                    {activeThread.classification !== 'cliente_atual' && !activeThread.client_id && (
+                      <Button
+                        size="sm"
+                        onClick={() => handleOpenQuickClient(activeThread)}
+                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5 h-8 shadow-xs"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Cadastrar como Cliente</span>
+                        <span className="sm:hidden">Cadastrar</span>
+                      </Button>
+                    )}
+                    {activeThread.client_id && (
+                      <Link to="/usuarios">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs h-8 gap-1 border-slate-300"
+                        >
+                          <User className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Ver Cadastro</span>
+                        </Button>
+                      </Link>
+                    )}
+                  </div>{' '}
+                </div>
+
+                {/* Alertas de erro inline (nunca derrubam a página) */}
+                {sendInlineError && (
+                  <div className="mx-3 sm:mx-4 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>
+                        <strong>Erro ao enviar mensagem:</strong> {sendInlineError}
+                      </span>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSendInlineError(null)}
+                      className="h-6 px-1.5 text-xs text-rose-700 hover:bg-rose-100"
+                    >
+                      Fechar
                     </Button>
                   </div>
-                </form>
+                )}
+
+                {summaryError && (
+                  <div className="mx-3 sm:mx-4 mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
+                    <span>{summaryError}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSummaryError(null)}
+                      className="h-6 px-1 text-xs"
+                    >
+                      ✕
+                    </Button>
+                  </div>
+                )}
+
+                {checklistError && (
+                  <div className="mx-3 sm:mx-4 mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
+                    <span>{checklistError}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setChecklistError(null)}
+                      className="h-6 px-1 text-xs"
+                    >
+                      ✕
+                    </Button>
+                  </div>
+                )}
+
+                {draftError && (
+                  <div className="mx-3 sm:mx-4 mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
+                    <span>{draftError}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDraftError(null)}
+                      className="h-6 px-1 text-xs"
+                    >
+                      ✕
+                    </Button>
+                  </div>
+                )}
+
+                {/* Painel do Resumo da Conversa (IA) */}
+                {conversationSummary && (
+                  <div className="mx-3 sm:mx-4 mt-3 p-3.5 bg-purple-50/70 border border-purple-200 rounded-xl text-xs space-y-2 shrink-0 shadow-2xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-purple-950 flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-purple-600" />
+                        Resumo da Conversa &bull; Ô Vila!
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setConversationSummary(null)}
+                        className="h-6 px-1 text-xs text-purple-700 hover:bg-purple-100"
+                      >
+                        ✕ Fechar
+                      </Button>
+                    </div>
+                    <div className="text-slate-800 whitespace-pre-wrap leading-relaxed bg-white/80 p-2.5 rounded-lg border border-purple-100 font-sans">
+                      {conversationSummary}
+                    </div>
+                  </div>
+                )}
+
+                {/* Painel do Checklist de Pendências (IA) */}
+                {clientChecklist && (
+                  <div className="mx-3 sm:mx-4 mt-3 p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl text-xs space-y-2 shrink-0 shadow-2xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-blue-950 flex items-center gap-1.5">
+                        <CheckSquareIcon className="w-4 h-4 text-blue-600" />
+                        Checklist de Pendências (Rascunho Revisável)
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setClientChecklist(null)}
+                        className="h-6 px-1 text-xs text-blue-700 hover:bg-blue-100"
+                      >
+                        ✕ Fechar
+                      </Button>
+                    </div>
+                    <div className="text-slate-800 whitespace-pre-wrap leading-relaxed bg-white/80 p-2.5 rounded-lg border border-blue-100 font-sans">
+                      {clientChecklist}
+                    </div>
+                    <p className="text-[10px] text-blue-700 italic">
+                      * Rascunho gerado pela IA com base nas faturas, documentos e conversas.
+                      Conferência humana mandatória.
+                    </p>
+                  </div>
+                )}
+
+                {/* Área de Mensagens (Thread) com scroll interno independente */}
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
+                  {activeMessages.map((msg) => {
+                    if (!msg) return null
+                    const isInbound = msg.direction === 'inbound'
+                    const isAiReply = Boolean(msg.meta?.auto_reply)
+                    const timeStr = formatSafeTime(msg.created)
+
+                    return (
+                      <div
+                        key={msg.id || Math.random().toString()}
+                        className={`flex flex-col ${isInbound ? 'items-start' : 'items-end'}`}
+                      >
+                        <div
+                          className={`max-w-[85%] sm:max-w-[80%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs shadow-2xs space-y-1 ${
+                            isInbound
+                              ? 'bg-white text-slate-900 border border-slate-200/80 rounded-tl-xs'
+                              : isAiReply
+                                ? 'bg-teal-700 text-white rounded-tr-xs'
+                                : 'bg-blue-900 text-white rounded-tr-xs'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 mb-0.5">
+                            <span className="font-semibold flex items-center gap-1">
+                              {isInbound ? (
+                                msg.contact_name || activeThread.contact_name || 'Interlocutor'
+                              ) : isAiReply ? (
+                                <>
+                                  <Bot className="w-3 h-3" /> Ô Vila! (IA Automática)
+                                </>
+                              ) : (
+                                'Equipe Ô Vila!'
+                              )}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              {timeStr || '-'}
+                              {!isInbound && (
+                                <CheckCheck className="w-3 h-3 text-emerald-300 inline" />
+                              )}
+                            </span>
+                          </div>
+                          <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words">
+                            {getSafeText(msg.content)}
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  })}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {/* Caixa de Entrada de Resposta */}
+                <div className="p-3 bg-white border-t border-slate-200 shrink-0">
+                  <form onSubmit={handleSendMessage} className="space-y-2">
+                    <Textarea
+                      placeholder={`Responder para ${activeThread.contact_name || 'contato'}...`}
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      rows={2}
+                      className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault()
+                          handleSendMessage(e)
+                        }
+                      }}
+                    />
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleSuggestDraft}
+                          disabled={generatingDraft}
+                          className="text-xs h-7 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100"
+                          title="O Ô Vila preenche um rascunho de resposta para você editar"
+                        >
+                          <Wand2
+                            className={`w-3.5 h-3.5 ${generatingDraft ? 'animate-spin' : ''}`}
+                          />
+                          <span>Sugerir resposta (IA)</span>
+                        </Button>
+
+                        <p className="text-[10px] text-slate-400 hidden sm:block">
+                          O envio é sempre manual após sua revisão.
+                        </p>
+                      </div>
+
+                      <Button
+                        type="submit"
+                        disabled={sending || !replyText.trim()}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs ml-auto"
+                      >
+                        {sending ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        {sending ? 'Enviando...' : 'Enviar Resposta'}
+                      </Button>
+                    </div>
+                  </form>
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
+                <MessageSquare className="w-12 h-12 text-slate-300 mb-2" />
+                <p className="font-semibold text-slate-600">Nenhuma conversa selecionada</p>
+                <p className="text-xs text-slate-400 mt-1 max-w-sm">
+                  Selecione uma conversa na barra lateral para visualizar o histórico e responder
+                  via WhatsApp.
+                </p>
               </div>
-            </>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
-              <MessageSquare className="w-12 h-12 text-slate-300 mb-2" />
-              <p className="font-semibold text-slate-600">Nenhuma conversa selecionada</p>
-              <p className="text-xs text-slate-400 mt-1 max-w-sm">
-                Selecione uma conversa na barra lateral para visualizar o histórico e responder via
-                WhatsApp.
-              </p>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Modal Rápido de Cadastro como Cliente */}
       <Dialog open={quickClientModalOpen} onOpenChange={setQuickClientModalOpen}>

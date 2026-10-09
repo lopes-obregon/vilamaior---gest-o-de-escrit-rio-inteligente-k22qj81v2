@@ -23,6 +23,7 @@ import ContratoDetalhes from './pages/ContratoDetalhes'
 import AssistenteVila from './pages/AssistenteVila'
 import Integracoes from './pages/Integracoes'
 import WhatsAppPage from './pages/WhatsApp'
+import Auditoria from './pages/Auditoria'
 import NotFound from './pages/NotFound'
 
 const App = () => (
@@ -89,6 +90,14 @@ const App = () => (
                   element={
                     <ErrorBoundary fallbackTitle="Erro em Resultados">
                       <Resultados />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/auditoria"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro em Auditoria">
+                      <Auditoria />
                     </ErrorBoundary>
                   }
                 />

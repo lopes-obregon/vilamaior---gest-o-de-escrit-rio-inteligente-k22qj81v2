@@ -28,7 +28,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { GlobalSearch } from '@/components/global-search'
 import { NotificationBell } from '@/components/notification-bell'
-import { Building2, Plug } from 'lucide-react'
+import { Building2, Plug, ShieldCheck } from 'lucide-react'
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -138,6 +138,12 @@ export default function Layout() {
       roles: ['admin'],
     },
     { name: 'Resultados', href: '/resultados', icon: BarChart, roles: ['admin', 'contador'] },
+    {
+      name: 'Auditoria & IA',
+      href: '/auditoria',
+      icon: ShieldCheck,
+      roles: ['admin', 'contador'],
+    },
     {
       name: 'Clientes & Equipe',
       href: '/usuarios',

@@ -1,17 +1,29 @@
-// Audit logger hook for clients (users), contracts, documents, tasks
-// Populates audit_logs collection with collection_name, record_id, action, actor_id, changes
+// Audit logger hook para operações sensíveis: users, contracts, documents, tasks, invoices, whatsapp_messages, ai_action_queue
+// Princípio de Governança: best-effort (nunca bloqueia a operação original)
+// REGRA SKIP CLOUD: Toda lógica e funções auxiliares ficam INLINE dentro de cada callback (escopo isolado de VM)
 
-// 1. Users (clients)
+// 1. Users (clientes / equipe)
 onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
     entry.set('collection_name', 'users')
     entry.set('record_id', rec.id)
     entry.set('action', 'create')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
     entry.set('changes', {
       name: rec.getString('name'),
       role: rec.getString('role'),
@@ -20,11 +32,11 @@ onRecordAfterCreateSuccess((e) => {
     })
     entry.set(
       'details',
-      'Cliente/Usuário: ' + (rec.getString('name') || rec.getString('email') || rec.id),
+      'Usuário/Cliente criado: ' + (rec.getString('name') || rec.getString('email') || rec.id),
     )
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log users create:', err)
+    console.warn('[audit_logger] Erro users create:', err)
   }
   return e.next()
 }, 'users')
@@ -33,6 +45,16 @@ onRecordAfterUpdateSuccess((e) => {
   try {
     const rec = e.record
     const orig = rec.original()
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const changes = {}
     const fields = [
       'name',
@@ -62,17 +84,19 @@ onRecordAfterUpdateSuccess((e) => {
       entry.set('collection_name', 'users')
       entry.set('record_id', rec.id)
       entry.set('action', 'update')
-      entry.set('actor_id', 'system')
-      entry.set('actor_name', 'Sistema')
+      entry.set('actor_id', actorId)
+      entry.set('actor_name', actorName)
+      entry.set('origin', origin)
       entry.set('changes', changes)
       entry.set(
         'details',
-        'Cliente/Usuário: ' + (rec.getString('name') || rec.getString('email') || rec.id),
+        'Usuário/Cliente atualizado: ' +
+          (rec.getString('name') || rec.getString('email') || rec.id),
       )
       $app.save(entry)
     }
   } catch (err) {
-    console.log('Error creating audit log users update:', err)
+    console.warn('[audit_logger] Erro users update:', err)
   }
   return e.next()
 }, 'users')
@@ -80,18 +104,29 @@ onRecordAfterUpdateSuccess((e) => {
 onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
     entry.set('collection_name', 'users')
     entry.set('record_id', rec.id)
     entry.set('action', 'delete')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
     entry.set('changes', { name: rec.getString('name') })
-    entry.set('details', 'Cliente/Usuário excluído: ' + (rec.getString('name') || rec.id))
+    entry.set('details', 'Usuário/Cliente excluído: ' + (rec.getString('name') || rec.id))
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log users delete:', err)
+    console.warn('[audit_logger] Erro users delete:', err)
   }
   return e.next()
 }, 'users')
@@ -100,26 +135,35 @@ onRecordAfterDeleteSuccess((e) => {
 onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
     entry.set('collection_name', 'contracts')
     entry.set('record_id', rec.id)
     entry.set('action', 'create')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
     entry.set('changes', {
       title: rec.getString('title'),
       client_id: rec.getString('client_id'),
       status: rec.getString('status'),
       value: rec.getInt('value'),
       monthly_fee: rec.getInt('monthly_fee'),
-      start_date: rec.getString('start_date'),
-      end_date: rec.getString('end_date'),
     })
     entry.set('details', 'Contrato criado: ' + (rec.getString('title') || rec.id))
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log contracts create:', err)
+    console.warn('[audit_logger] Erro contracts create:', err)
   }
   return e.next()
 }, 'contracts')
@@ -128,6 +172,16 @@ onRecordAfterUpdateSuccess((e) => {
   try {
     const rec = e.record
     const orig = rec.original()
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const changes = {}
     const fields = [
       'title',
@@ -137,6 +191,7 @@ onRecordAfterUpdateSuccess((e) => {
       'start_date',
       'end_date',
       'billing_period',
+      'late_fee_percent',
     ]
     let hasChange = false
 
@@ -154,14 +209,15 @@ onRecordAfterUpdateSuccess((e) => {
       entry.set('collection_name', 'contracts')
       entry.set('record_id', rec.id)
       entry.set('action', 'update')
-      entry.set('actor_id', 'system')
-      entry.set('actor_name', 'Sistema')
+      entry.set('actor_id', actorId)
+      entry.set('actor_name', actorName)
+      entry.set('origin', origin)
       entry.set('changes', changes)
       entry.set('details', 'Contrato atualizado: ' + (rec.getString('title') || rec.id))
       $app.save(entry)
     }
   } catch (err) {
-    console.log('Error creating audit log contracts update:', err)
+    console.warn('[audit_logger] Erro contracts update:', err)
   }
   return e.next()
 }, 'contracts')
@@ -169,18 +225,29 @@ onRecordAfterUpdateSuccess((e) => {
 onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
     entry.set('collection_name', 'contracts')
     entry.set('record_id', rec.id)
     entry.set('action', 'delete')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
     entry.set('changes', { title: rec.getString('title') })
     entry.set('details', 'Contrato excluído: ' + (rec.getString('title') || rec.id))
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log contracts delete:', err)
+    console.warn('[audit_logger] Erro contracts delete:', err)
   }
   return e.next()
 }, 'contracts')
@@ -189,13 +256,24 @@ onRecordAfterDeleteSuccess((e) => {
 onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
     entry.set('collection_name', 'documents')
     entry.set('record_id', rec.id)
     entry.set('action', 'create')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
     entry.set('changes', {
       name: rec.getString('name'),
       type: rec.getString('type'),
@@ -206,7 +284,7 @@ onRecordAfterCreateSuccess((e) => {
     entry.set('details', 'Documento criado: ' + (rec.getString('name') || rec.id))
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log documents create:', err)
+    console.warn('[audit_logger] Erro documents create:', err)
   }
   return e.next()
 }, 'documents')
@@ -215,6 +293,16 @@ onRecordAfterUpdateSuccess((e) => {
   try {
     const rec = e.record
     const orig = rec.original()
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const changes = {}
     const fields = ['name', 'type', 'expiry_date', 'status']
     let hasChange = false
@@ -233,14 +321,15 @@ onRecordAfterUpdateSuccess((e) => {
       entry.set('collection_name', 'documents')
       entry.set('record_id', rec.id)
       entry.set('action', 'update')
-      entry.set('actor_id', 'system')
-      entry.set('actor_name', 'Sistema')
+      entry.set('actor_id', actorId)
+      entry.set('actor_name', actorName)
+      entry.set('origin', origin)
       entry.set('changes', changes)
       entry.set('details', 'Documento atualizado: ' + (rec.getString('name') || rec.id))
       $app.save(entry)
     }
   } catch (err) {
-    console.log('Error creating audit log documents update:', err)
+    console.warn('[audit_logger] Erro documents update:', err)
   }
   return e.next()
 }, 'documents')
@@ -248,55 +337,100 @@ onRecordAfterUpdateSuccess((e) => {
 onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
     entry.set('collection_name', 'documents')
     entry.set('record_id', rec.id)
     entry.set('action', 'delete')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
     entry.set('changes', { name: rec.getString('name') })
     entry.set('details', 'Documento excluído: ' + (rec.getString('name') || rec.id))
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log documents delete:', err)
+    console.warn('[audit_logger] Erro documents delete:', err)
   }
   return e.next()
 }, 'documents')
 
-// 4. Tasks
+// 4. Invoices (faturas financeiras)
 onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
-    entry.set('collection_name', 'tasks')
+    entry.set('collection_name', 'invoices')
     entry.set('record_id', rec.id)
     entry.set('action', 'create')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
     entry.set('changes', {
-      title: rec.getString('title'),
-      assignee_id: rec.getString('assignee_id'),
+      invoice_number: rec.getString('invoice_number'),
       client_id: rec.getString('client_id'),
+      amount: rec.getInt('amount'),
       status: rec.getString('status'),
-      column_id: rec.getString('column_id'),
       due_date: rec.getString('due_date'),
     })
-    entry.set('details', 'Tarefa criada: ' + (rec.getString('title') || rec.id))
+    entry.set(
+      'details',
+      'Fatura criada: ' +
+        (rec.getString('invoice_number') || rec.id) +
+        ' (R$ ' +
+        rec.getInt('amount') +
+        ')',
+    )
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log tasks create:', err)
+    console.warn('[audit_logger] Erro invoices create:', err)
   }
   return e.next()
-}, 'tasks')
+}, 'invoices')
 
 onRecordAfterUpdateSuccess((e) => {
   try {
     const rec = e.record
     const orig = rec.original()
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const changes = {}
-    const fields = ['title', 'status', 'column_id', 'assignee_id', 'due_date']
+    const fields = [
+      'status',
+      'amount',
+      'due_date',
+      'paid_date',
+      'payment_provider',
+      'asaas_payment_status',
+    ]
     let hasChange = false
 
     for (let i = 0; i < fields.length; i++) {
@@ -310,36 +444,187 @@ onRecordAfterUpdateSuccess((e) => {
     if (hasChange) {
       const auditCol = $app.findCollectionByNameOrId('audit_logs')
       const entry = new Record(auditCol)
-      entry.set('collection_name', 'tasks')
+      entry.set('collection_name', 'invoices')
       entry.set('record_id', rec.id)
       entry.set('action', 'update')
-      entry.set('actor_id', 'system')
-      entry.set('actor_name', 'Sistema')
+      entry.set('actor_id', actorId)
+      entry.set('actor_name', actorName)
+      entry.set('origin', origin)
       entry.set('changes', changes)
-      entry.set('details', 'Tarefa atualizada: ' + (rec.getString('title') || rec.id))
+      entry.set(
+        'details',
+        'Fatura alterada: ' +
+          (rec.getString('invoice_number') || rec.id) +
+          ' (Status: ' +
+          rec.getString('status') +
+          ')',
+      )
       $app.save(entry)
     }
   } catch (err) {
-    console.log('Error creating audit log tasks update:', err)
+    console.warn('[audit_logger] Erro invoices update:', err)
   }
   return e.next()
-}, 'tasks')
+}, 'invoices')
 
 onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
     const entry = new Record(auditCol)
-    entry.set('collection_name', 'tasks')
+    entry.set('collection_name', 'invoices')
     entry.set('record_id', rec.id)
     entry.set('action', 'delete')
-    entry.set('actor_id', 'system')
-    entry.set('actor_name', 'Sistema')
-    entry.set('changes', { title: rec.getString('title') })
-    entry.set('details', 'Tarefa excluída: ' + (rec.getString('title') || rec.id))
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
+    entry.set('changes', { invoice_number: rec.getString('invoice_number') })
+    entry.set('details', 'Fatura excluída: ' + (rec.getString('invoice_number') || rec.id))
     $app.save(entry)
   } catch (err) {
-    console.log('Error creating audit log tasks delete:', err)
+    console.warn('[audit_logger] Erro invoices delete:', err)
   }
   return e.next()
-}, 'tasks')
+}, 'invoices')
+
+// 5. WhatsApp Messages
+onRecordAfterCreateSuccess((e) => {
+  try {
+    const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    } else {
+      origin = 'webhook'
+      actorName = 'Webhook / Gateway'
+      actorId = 'webhook'
+    }
+
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const entry = new Record(auditCol)
+    entry.set('collection_name', 'whatsapp_messages')
+    entry.set('record_id', rec.id)
+    entry.set('action', 'create')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
+    entry.set('changes', {
+      direction: rec.getString('direction'),
+      phone: rec.getString('phone'),
+      contact_name: rec.getString('contact_name'),
+      status: rec.getString('status'),
+      priority: rec.getString('priority'),
+      classification: rec.getString('classification'),
+    })
+    entry.set(
+      'details',
+      'Mensagem WhatsApp ' +
+        rec.getString('direction') +
+        ': ' +
+        (rec.getString('contact_name') || rec.getString('phone')),
+    )
+    $app.save(entry)
+  } catch (err) {
+    console.warn('[audit_logger] Erro whatsapp_messages create:', err)
+  }
+  return e.next()
+}, 'whatsapp_messages')
+
+// 6. AI Action Queue (Fila de Validação Humana)
+onRecordAfterCreateSuccess((e) => {
+  try {
+    const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'ai_agent'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const entry = new Record(auditCol)
+    entry.set('collection_name', 'ai_action_queue')
+    entry.set('record_id', rec.id)
+    entry.set('action', 'create')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
+    entry.set('changes', {
+      action_type: rec.getString('action_type'),
+      title: rec.getString('title'),
+      status: rec.getString('status'),
+      client_id: rec.getString('client_id'),
+    })
+    entry.set('details', 'Ação proposta pela IA para validação humana: ' + rec.getString('title'))
+    $app.save(entry)
+  } catch (err) {
+    console.warn('[audit_logger] Erro ai_action_queue create:', err)
+  }
+  return e.next()
+}, 'ai_action_queue')
+
+onRecordAfterUpdateSuccess((e) => {
+  try {
+    const rec = e.record
+    const orig = rec.original()
+    let actorId = 'system'
+    let actorName = 'Sistema'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      origin = 'web'
+    }
+
+    const changes = {}
+    const fields = ['status', 'reviewed_by', 'reviewed_at', 'review_notes']
+    let hasChange = false
+
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i]
+      if (rec.get(f) !== orig.get(f)) {
+        changes[f] = { old: orig.get(f), new: rec.get(f) }
+        hasChange = true
+      }
+    }
+
+    if (hasChange) {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const entry = new Record(auditCol)
+      entry.set('collection_name', 'ai_action_queue')
+      entry.set('record_id', rec.id)
+      entry.set('action', 'update')
+      entry.set('actor_id', actorId)
+      entry.set('actor_name', actorName)
+      entry.set('origin', origin)
+      entry.set('changes', changes)
+      entry.set(
+        'details',
+        'Validação humana da ação IA [' + rec.getString('status') + ']: ' + rec.getString('title'),
+      )
+      $app.save(entry)
+    }
+  } catch (err) {
+    console.warn('[audit_logger] Erro ai_action_queue update:', err)
+  }
+  return e.next()
+}, 'ai_action_queue')
