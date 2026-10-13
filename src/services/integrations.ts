@@ -25,6 +25,8 @@ export interface WhatsAppConfigData {
   instance_name?: string
   default_greeting?: string
   escalation_keywords?: string
+  auto_reply_enabled?: boolean
+  auto_reply_recurrent_contacts?: boolean
   is_active: boolean
 }
 

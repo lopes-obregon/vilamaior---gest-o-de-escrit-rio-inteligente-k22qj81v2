@@ -96,12 +96,15 @@ routerAdd(
 
     function findClientMatch(digits) {
       if (!digits) return null
+      const dLast8 = digits.slice(-8)
       for (let i = 0; i < clientMap.length; i++) {
         const c = clientMap[i]
+        if (!c.phoneDigits) continue
         if (
-          digits.endsWith(c.phoneDigits) ||
-          c.phoneDigits.endsWith(digits) ||
-          digits.includes(c.phoneDigits)
+          digits === c.phoneDigits ||
+          (dLast8.length >= 8 && c.phoneDigits.slice(-8) === dLast8) ||
+          (digits.length >= 8 && c.phoneDigits.endsWith(digits)) ||
+          (c.phoneDigits.length >= 8 && digits.endsWith(c.phoneDigits))
         ) {
           return c
         }

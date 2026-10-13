@@ -359,14 +359,29 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     console.warn('[whatsapp_webhook] Erro ao buscar admin:', admErr)
   }
 
-  // Verificar toggle de atendimento automático do assistente
+  // Verificar toggle de atendimento automático do assistente e flag de contatos recorrentes
   let autoReplyEnabled = false
+  // auto_reply_recurrent_contacts: true = atende recorrentes; false = só atende primeiro contato de cada pessoa
+  let autoReplyRecurrentContacts = true
   if (waConfig) {
     try {
       autoReplyEnabled = Boolean(waConfig.getBool('auto_reply_enabled'))
     } catch (_) {
       try {
         autoReplyEnabled = Boolean(waConfig.get('auto_reply_enabled'))
+      } catch (_) {}
+    }
+    try {
+      const fieldVal = waConfig.get('auto_reply_recurrent_contacts')
+      if (fieldVal !== null && fieldVal !== undefined && fieldVal !== '') {
+        autoReplyRecurrentContacts = Boolean(waConfig.getBool('auto_reply_recurrent_contacts'))
+      }
+    } catch (_) {
+      try {
+        const rawVal = waConfig.get('auto_reply_recurrent_contacts')
+        if (rawVal !== null && rawVal !== undefined && rawVal !== '') {
+          autoReplyRecurrentContacts = Boolean(rawVal)
+        }
       } catch (_) {}
     }
   }
@@ -376,6 +391,8 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     extractedMessages.length,
     '| auto_reply_enabled:',
     autoReplyEnabled,
+    '| auto_reply_recurrent_contacts:',
+    autoReplyRecurrentContacts,
     '| adminId:',
     defaultAdminId,
   )
@@ -430,16 +447,21 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       for (let uIdx = 0; uIdx < users.length; uIdx++) {
         const u = users[uIdx]
         const uPhone = (u.getString('phone') || '').replace(/\D/g, '')
-        if (
-          uPhone &&
-          (cleanDigits.endsWith(uPhone) ||
-            uPhone.endsWith(cleanDigits) ||
-            cleanDigits.includes(uPhone))
-        ) {
-          clientId = u.id
-          matchedUser = u
-          contactDisplayName = u.getString('name') || contactDisplayName
-          break
+        // Normalização flexível com DDI/DDD: match se dígitos forem iguais, ou se um terminar com o outro (com no mínimo 8 dígitos significativos)
+        if (uPhone && cleanDigits) {
+          const directMatch = uPhone === cleanDigits
+          const uLast8 = uPhone.slice(-8)
+          const cleanLast8 = cleanDigits.slice(-8)
+          const last8Match = uLast8.length >= 8 && uLast8 === cleanLast8
+          const endsMatch =
+            (cleanDigits.length >= 8 && uPhone.endsWith(cleanDigits)) ||
+            (uPhone.length >= 8 && cleanDigits.endsWith(uPhone))
+          if (directMatch || last8Match || endsMatch) {
+            clientId = u.id
+            matchedUser = u
+            contactDisplayName = u.getString('name') || contactDisplayName
+            break
+          }
         }
       }
     } catch (userErr) {
@@ -688,6 +710,39 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
         priority: priority,
         auto_reply: null,
         auto_reply_enabled: false,
+      })
+      continue
+    }
+
+    // 7.0. Verificar se o remetente já enviou mensagens anteriores (contato recorrente)
+    // Se autoReplyRecurrentContacts for falso, o agente de IA só atende o primeiro contato de cada pessoa.
+    let isRecurrentContact = false
+    try {
+      let prevFilter = `id != '${msgRecord.id}' && (phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}')`
+      if (clientId) {
+        prevFilter = `id != '${msgRecord.id}' && (client_id = '${clientId}' || phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}')`
+      }
+      const prevMsgs = $app.findRecordsByFilter('whatsapp_messages', prevFilter, '-created', 1, 0)
+      if (prevMsgs && prevMsgs.length > 0) {
+        isRecurrentContact = true
+      }
+    } catch (prevErr) {
+      console.warn('[whatsapp_webhook] Erro ao checar mensagens anteriores do contato:', prevErr)
+    }
+
+    if (isRecurrentContact && !autoReplyRecurrentContacts) {
+      console.log(
+        '[whatsapp_webhook] Contato recorrente detectado e auto_reply_recurrent_contacts está DESLIGADO. Não disparar resposta automática por IA; aguardar equipe humana.',
+      )
+      results.push({
+        id: msgRecord.id,
+        phone: cleanDigits,
+        status: 'recebida',
+        classification: classification,
+        priority: priority,
+        auto_reply: null,
+        auto_reply_enabled: true,
+        recurrent_contact_skipped: true,
       })
       continue
     }

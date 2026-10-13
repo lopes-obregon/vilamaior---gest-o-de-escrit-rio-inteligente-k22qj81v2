@@ -128,6 +128,8 @@ export function Integracoes() {
     default_greeting:
       'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua solicitação foi recebida e nossa equipe já está verificando.',
     escalation_keywords: 'urgente, multa, prazo, fiscal, autuação, rescisão, dívida',
+    auto_reply_enabled: true,
+    auto_reply_recurrent_contacts: true,
     is_active: true,
   })
   const [waMessages, setWaMessages] = useState<WhatsAppMessageItem[]>([])
@@ -286,6 +288,8 @@ export function Integracoes() {
             'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua solicitação foi recebida e nossa equipe já está verificando.',
           escalation_keywords:
             c.escalation_keywords || 'urgente, multa, prazo, fiscal, autuação, rescisão, dívida',
+          auto_reply_enabled: c.auto_reply_enabled ?? true,
+          auto_reply_recurrent_contacts: c.auto_reply_recurrent_contacts ?? true,
           is_active: c.is_active ?? true,
         })
       }
@@ -557,6 +561,8 @@ export function Integracoes() {
         instance_name: waForm.instance_name,
         default_greeting: waForm.default_greeting,
         escalation_keywords: waForm.escalation_keywords,
+        auto_reply_enabled: waForm.auto_reply_enabled ?? true,
+        auto_reply_recurrent_contacts: waForm.auto_reply_recurrent_contacts ?? true,
         is_active: waForm.is_active,
       }
 
@@ -2519,7 +2525,53 @@ export function Integracoes() {
                           </p>
                         </div>
 
-                        <div className="flex items-center justify-between pt-2">
+                        {/* Toggle de Atendimento Automático Geral */}
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                          <div>
+                            <Label className="font-semibold text-xs text-slate-800">
+                              Atendimento Automático do Ô Vila! (IA)
+                            </Label>
+                            <p className="text-[10px] text-slate-500">
+                              Permite que o assistente Ô Vila! responda automaticamente mensagens no
+                              WhatsApp
+                            </p>
+                          </div>
+                          <Switch
+                            checked={waForm.auto_reply_enabled ?? true}
+                            onCheckedChange={(val) =>
+                              setWaForm({ ...waForm, auto_reply_enabled: val })
+                            }
+                          />
+                        </div>
+
+                        {/* Nova opção: Atendimento a quem já mandou mensagem antes (contatos recorrentes) */}
+                        <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-200/80 space-y-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <Label className="font-semibold text-xs text-slate-800 block">
+                                Atender mensagens de quem já mandou mensagem antes?
+                              </Label>
+                              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                                {waForm.auto_reply_recurrent_contacts !== false
+                                  ? 'O Ô Vila! responderá tanto novos contatos quanto contatos que já conversaram anteriormente.'
+                                  : 'O Ô Vila! só responderá ao primeiro contato de cada pessoa. Mensagens subsequentes aguardarão atendimento humano manual na Caixa de Entrada.'}
+                              </p>
+                            </div>
+                            <Switch
+                              checked={waForm.auto_reply_recurrent_contacts ?? true}
+                              onCheckedChange={(val) =>
+                                setWaForm({ ...waForm, auto_reply_recurrent_contacts: val })
+                              }
+                            />
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            {waForm.auto_reply_recurrent_contacts !== false
+                              ? '✓ Ativado: atende contatos recorrentes e novos'
+                              : '✕ Desativado: atende apenas o 1º contato (primeira mensagem)'}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                           <div>
                             <Label className="font-semibold text-xs text-slate-800">
                               Módulo Ativo

@@ -97,7 +97,9 @@ export interface WhatsAppMessageRecord {
 }
 
 export interface ConversationThread {
-  phone: string
+  thread_id: string // Chave única da conversa: 'client_<client_id>' para clientes cadastrados, ou 'phone_<digits>' para contatos não cadastrados
+  phone: string // Telefone principal ou mais recente
+  all_phones?: string[] // Lista de todos os números vinculados a esta conversa
   contact_name: string
   client_id?: string
   classification: 'cliente_atual' | 'lead_qualificado' | 'lead_inativo' | 'desconhecido'
@@ -355,7 +357,7 @@ function WhatsAppView() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterType, setFilterType] = useState<'all' | 'unread' | 'clients' | 'unregistered'>('all')
-  const [selectedPhone, setSelectedPhone] = useState<string | null>(null)
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
   const [mobileChatView, setMobileChatView] = useState(false)
 
   // Aba principal da página: "conversas" vs "fila_revisao"
@@ -485,15 +487,90 @@ function WhatsAppView() {
       })
   })
 
-  // Agrupar mensagens em conversas (threads) por número — 100% blindado contra nulos
+  // Lista de clientes do sistema para resolução bidirecional de identidade (telefone <-> cliente)
+  const [registeredClients, setRegisteredClients] = useState<any[]>([])
+
+  // Carregar lista de clientes cadastrados
+  useEffect(() => {
+    getUsers({ role: 'client' })
+      .then((users) => {
+        if (Array.isArray(users)) {
+          setRegisteredClients(users)
+        }
+      })
+      .catch((err) => {
+        console.warn('[WhatsApp] Falha ao carregar lista de clientes para agrupamento:', err)
+      })
+  }, [])
+
+  // Agrupar mensagens em conversas unificadas por PESSOA / CLIENTE CADASTRADO:
+  // - Se o remetente pertence a um cliente cadastrado, TODOS os telefones desse cliente aparecem em UMA única conversa
+  // - Se o remetente não é cadastrado, agrupa por número de telefone
   const threads = useMemo(() => {
+    // 1. Mapear telefones conhecidos para o respectivo cliente
+    const phoneToClientMap = new Map<string, any>()
+    for (const c of registeredClients) {
+      if (!c) continue
+      const pRaw = normalizePhone(c.phone)
+      if (pRaw && pRaw.length >= 8) {
+        phoneToClientMap.set(pRaw, c)
+        // Guardar também os últimos 8 e 9 dígitos para match tolerante a DDI (+55) ou falta do 9º dígito
+        if (pRaw.length >= 8) phoneToClientMap.set(pRaw.slice(-8), c)
+        if (pRaw.length >= 9) phoneToClientMap.set(pRaw.slice(-9), c)
+        if (pRaw.length >= 10) phoneToClientMap.set(pRaw.slice(-10), c)
+        if (pRaw.length >= 11) phoneToClientMap.set(pRaw.slice(-11), c)
+      }
+    }
+
+    // Função de resolução de cliente
+    function resolveClientForMessage(msg: WhatsAppMessageRecord): any | null {
+      // Prioridade 1: expand.client_id
+      if (msg.expand?.client_id && msg.expand.client_id.id) {
+        return msg.expand.client_id
+      }
+      // Prioridade 2: client_id direto vinculado ao registro
+      if (msg.client_id) {
+        const found = registeredClients.find((c) => c.id === msg.client_id)
+        if (found) return found
+      }
+      // Prioridade 3: match por telefone do cliente
+      const digits = normalizePhone(msg.phone)
+      if (digits && digits.length >= 8) {
+        if (phoneToClientMap.has(digits)) return phoneToClientMap.get(digits)
+        if (digits.length >= 11 && phoneToClientMap.has(digits.slice(-11))) {
+          return phoneToClientMap.get(digits.slice(-11))
+        }
+        if (digits.length >= 9 && phoneToClientMap.has(digits.slice(-9))) {
+          return phoneToClientMap.get(digits.slice(-9))
+        }
+        if (digits.length >= 8 && phoneToClientMap.has(digits.slice(-8))) {
+          return phoneToClientMap.get(digits.slice(-8))
+        }
+      }
+      // Prioridade 4: match por nome do cliente exato se for cliente cadastrado
+      if (msg.contact_name && msg.contact_name.length >= 4) {
+        const cNameLower = msg.contact_name.toLowerCase().trim()
+        const byName = registeredClients.find((c) => {
+          const uName = (c.name || '').toLowerCase().trim()
+          return uName && uName === cNameLower
+        })
+        if (byName) return byName
+      }
+      return null
+    }
+
     const map = new Map<string, ConversationThread>()
 
     for (let i = 0; i < messages.length; i++) {
       const msg = messages[i]
       if (!msg) continue
+
+      const resolvedClient = resolveClientForMessage(msg)
       const rawPhone = normalizePhone(msg.phone) || 'sem_numero'
-      const key = rawPhone
+
+      // Chave única de agrupamento: se pertence a um cliente cadastrado, agrupa pelo ID do cliente!
+      // Caso contrário, agrupa pelo telefone limpo do remetente
+      const threadKey = resolvedClient ? `client_${resolvedClient.id}` : `phone_${rawPhone}`
 
       // Determinar se esta mensagem específica é não lida
       const isUnread =
@@ -507,8 +584,8 @@ function WhatsAppView() {
       const msgDirection: 'inbound' | 'outbound' =
         msg.direction === 'inbound' ? 'inbound' : 'outbound'
 
-      if (!map.has(key)) {
-        const isClient = msg.classification === 'cliente_atual' || Boolean(msg.client_id)
+      if (!map.has(threadKey)) {
+        const isClient = Boolean(resolvedClient) || msg.classification === 'cliente_atual'
         const classification = isClient ? 'cliente_atual' : msg.classification || 'desconhecido'
 
         // Nome de contato prioritário: Cliente cadastrado > pushName/contact_name > Telefone formatado
@@ -519,14 +596,21 @@ function WhatsAppView() {
         const phoneFormatted = formatPhoneBR(msg.phone || rawPhone)
         const fallbackName = isBrokenId ? 'Contato WhatsApp' : phoneFormatted
         const contactName =
+          (resolvedClient && (resolvedClient.name || resolvedClient.corporate_name)) ||
           msg.expand?.client_id?.name ||
           (pushOrContactName && pushOrContactName !== rawPhone ? pushOrContactName : '') ||
           fallbackName
 
-        map.set(key, {
-          phone: msg.phone || rawPhone,
+        const effectivePhone = msg.phone || rawPhone
+
+        map.set(threadKey, {
+          thread_id: threadKey,
+          phone: effectivePhone,
+          all_phones: effectivePhone ? [effectivePhone] : [],
           contact_name: String(contactName || 'Contato'),
-          client_id: msg.client_id || msg.expand?.client_id?.id,
+          client_id: resolvedClient
+            ? resolvedClient.id
+            : msg.client_id || msg.expand?.client_id?.id,
           classification: classification,
           priority: msg.priority || 'baixa',
           last_message: msgContent,
@@ -534,22 +618,38 @@ function WhatsAppView() {
           last_direction: msgDirection,
           unread_count: isUnread ? 1 : 0,
           messages: [msg],
-          client: msg.expand?.client_id,
+          client: resolvedClient || msg.expand?.client_id,
         })
       } else {
-        const thread = map.get(key)!
+        const thread = map.get(threadKey)!
         thread.messages.push(msg)
 
-        // Se a mensagem for mais recente, atualiza resumo
+        // Registrar telefone na lista de números do cliente se ainda não estiver
+        const curPhone = msg.phone || rawPhone
+        if (curPhone && thread.all_phones && !thread.all_phones.includes(curPhone)) {
+          thread.all_phones.push(curPhone)
+        }
+
+        // Se a mensagem for mais recente, atualiza resumo e telefone ativo para disparo
         const curLast = new Date(thread.last_message_at || 0).getTime()
         const thisMsgTime = new Date(msgCreated).getTime()
         if (isNaN(curLast) || (!isNaN(thisMsgTime) && thisMsgTime > curLast)) {
           thread.last_message = msgContent
           thread.last_message_at = msgCreated
           thread.last_direction = msgDirection
+          if (curPhone && curPhone !== 'sem_numero') {
+            thread.phone = curPhone
+          }
         }
 
-        if (msg.expand?.client_id) {
+        if (resolvedClient) {
+          thread.client = resolvedClient
+          thread.client_id = resolvedClient.id
+          if (resolvedClient.name) {
+            thread.contact_name = resolvedClient.name
+          }
+          thread.classification = 'cliente_atual'
+        } else if (msg.expand?.client_id) {
           thread.client = msg.expand.client_id
           thread.client_id = msg.expand.client_id.id
           if (msg.expand.client_id.name) {
@@ -563,6 +663,7 @@ function WhatsAppView() {
         ) {
           thread.contact_name = msg.contact_name
         }
+
         if (msg.priority === 'alta') {
           thread.priority = 'alta'
         }
@@ -578,7 +679,7 @@ function WhatsAppView() {
       const timeB = new Date(b?.last_message_at || 0).getTime()
       return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA)
     })
-  }, [messages])
+  }, [messages, registeredClients])
 
   // Total de conversas e total de mensagens não lidas
   const totalUnreadConversations = useMemo(() => {
@@ -609,16 +710,18 @@ function WhatsAppView() {
     })
   }, [threads, filterType, searchTerm])
 
-  // Selecionar conversa ativa
+  // Selecionar conversa ativa por thread_id (ou fallback por telefone)
   const activeThread = useMemo(() => {
-    if (!selectedPhone) {
+    if (!selectedThreadId) {
       return filteredThreads[0] || threads[0] || null
     }
     const match =
-      threads.find((t) => t.phone === selectedPhone) ||
-      threads.find((t) => normalizePhone(t.phone) === normalizePhone(selectedPhone))
+      threads.find((t) => t.thread_id === selectedThreadId) ||
+      threads.find((t) => t.phone === selectedThreadId) ||
+      threads.find((t) => t.all_phones && t.all_phones.includes(selectedThreadId)) ||
+      threads.find((t) => normalizePhone(t.phone) === normalizePhone(selectedThreadId))
     return match || filteredThreads[0] || threads[0] || null
-  }, [threads, filteredThreads, selectedPhone])
+  }, [threads, filteredThreads, selectedThreadId])
 
   // Limpar resumos de IA e estados de mídia ao trocar de conversa
   useEffect(() => {
@@ -634,7 +737,7 @@ function WhatsAppView() {
       setPendingMediaPreviewUrl(null)
     }
     setIsRecordingAudio(false)
-  }, [selectedPhone])
+  }, [selectedThreadId])
 
   // Handler para abrir visualizador ampliado de imagem
   const handleOpenImageViewer = (src: string, title?: string, sender?: string, time?: string) => {
@@ -682,14 +785,16 @@ function WhatsAppView() {
   }
 
   // Chave segura para a conversa ativa
-  const activeThreadKey = activeThread?.phone || null
+  const activeThreadKey = activeThread?.thread_id || activeThread?.phone || null
 
   // Marcar conversa como lida ao abrir/selecionar de forma 100% blindada
   useEffect(() => {
     if (!activeThreadKey) return
 
     try {
-      const curThread = threads.find((t) => t.phone === activeThreadKey)
+      const curThread = threads.find(
+        (t) => t.thread_id === activeThreadKey || t.phone === activeThreadKey,
+      )
       if (!curThread || !Array.isArray(curThread.messages)) return
 
       const unreadMsgs = curThread.messages.filter(

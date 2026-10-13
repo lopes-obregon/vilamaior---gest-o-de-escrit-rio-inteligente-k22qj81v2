@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-13T15:09:58.198Z",
+  "generatedAt": "2026-10-13T15:38:30.988Z",
   "collections": [
     {
       "name": "users",
@@ -782,6 +782,12 @@
         },
         {
           "name": "auto_reply_enabled",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "auto_reply_recurrent_contacts",
           "type": "bool",
           "required": false,
           "system": false
