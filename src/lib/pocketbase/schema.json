@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-13T13:16:31.688Z",
+  "generatedAt": "2026-10-13T14:44:27.656Z",
   "collections": [
     {
       "name": "users",
@@ -898,6 +898,37 @@
         {
           "name": "read",
           "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "media_file",
+          "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "media_type",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["text", "document", "image", "video", "audio", "voice"]
+        },
+        {
+          "name": "media_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "media_mimetype",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "media_size",
+          "type": "number",
           "required": false,
           "system": false
         }

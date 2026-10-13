@@ -1,5 +1,6 @@
 // Rota de envio de mensagem via WhatsApp (Camada de saída / serviço backend reutilizável)
 // Suporta envio direto por phone ou client_id.
+// Suporta texto, documentos, imagens, vídeos e áudios/mensagens de voz (Evolution API: sendText, sendMedia e sendWhatsAppAudio)
 // Se provider for "none" (ou não configurado), apenas grava na coleção whatsapp_messages
 // com status "pending" / "triada" sem acionar gateway externo (estrutura pronta, conectar depois).
 // Se provider for "meta_cloud" ou "gateway", dispara externamente pela API escolhida.
@@ -12,8 +13,37 @@ routerAdd(
     const userId = e.auth && e.auth.id
     if (!userId) return e.unauthorizedError('auth required')
 
-    const content = (body.content || '').trim()
-    if (!content) return e.badRequestError('content is required')
+    const rawContent = (body.content || '').toString().trim()
+    const mediaType = (body.media_type || '').toString().trim() // 'text', 'document', 'image', 'video', 'audio', 'voice'
+    const mediaBase64 = (body.media_base64 || body.media || '').toString().trim()
+    const mediaUrl = (body.media_url || '').toString().trim()
+    const fileName = (body.file_name || body.media_name || '').toString().trim()
+    const mimeType = (body.mimetype || body.media_mimetype || '').toString().trim()
+    const mediaSize = Number(body.media_size) || 0
+
+    const isMediaSend = Boolean(mediaType && mediaType !== 'text' && (mediaBase64 || mediaUrl))
+
+    if (!rawContent && !isMediaSend) {
+      return e.badRequestError('Conteúdo ou mídia é obrigatório')
+    }
+
+    // Se for mídia e content estiver em branco, criar um placeholder amigável
+    let displayContent = rawContent
+    if (!displayContent && isMediaSend) {
+      if (fileName) {
+        displayContent = fileName
+      } else if (mediaType === 'voice') {
+        displayContent = '[Mensagem de Voz]'
+      } else if (mediaType === 'audio') {
+        displayContent = '[Áudio]'
+      } else if (mediaType === 'image') {
+        displayContent = '[Imagem]'
+      } else if (mediaType === 'video') {
+        displayContent = '[Vídeo]'
+      } else {
+        displayContent = '[Documento]'
+      }
+    }
 
     let targetPhone = (body.phone || '').toString().trim()
     let clientId = body.client_id || ''
@@ -35,19 +65,15 @@ routerAdd(
 
     // Normalizar telefone para formato padrão E.164 sem + (ex: 5567998552127)
     let rawDigits = targetPhone.replace(/\D/g, '')
-    // Se começar com 0, remover (ex: 067998552127 -> 67998552127)
     while (rawDigits.startsWith('0')) {
       rawDigits = rawDigits.slice(1)
     }
-    // Se já começar com 55 e tiver 12 ou 13 dígitos, é Brasil completo
     let normalizedPhone = rawDigits
     if (rawDigits.length === 10 || rawDigits.length === 11) {
-      // DDD + número nacional -> prefixar com 55 (Brasil)
       normalizedPhone = '55' + rawDigits
     } else if (rawDigits.startsWith('55') && (rawDigits.length === 12 || rawDigits.length === 13)) {
       normalizedPhone = rawDigits
     } else if (rawDigits.startsWith('5555') && rawDigits.length >= 14) {
-      // Eventual 55 duplicado acidental
       normalizedPhone = rawDigits.slice(2)
     }
 
@@ -101,7 +127,7 @@ routerAdd(
     msgRecord.set('phone', cleanDigits || targetPhone)
     msgRecord.set('contact_name', contactName || 'Destinatário WhatsApp')
     msgRecord.set('direction', 'outbound')
-    msgRecord.set('content', content)
+    msgRecord.set('content', displayContent)
     msgRecord.set('status', 'pending')
     msgRecord.set('sender_id', userId)
     msgRecord.set('priority', body.priority || 'media')
@@ -109,13 +135,40 @@ routerAdd(
       'classification',
       body.classification || (clientId ? 'cliente_atual' : 'desconhecido'),
     )
-    msgRecord.set('meta', {
+
+    if (isMediaSend) {
+      msgRecord.set('media_type', mediaType)
+      if (fileName) msgRecord.set('media_name', fileName)
+      if (mimeType) msgRecord.set('media_mimetype', mimeType)
+      if (mediaSize > 0) msgRecord.set('media_size', mediaSize)
+    }
+
+    const metaPayload = {
       provider: provider,
       requested_at: new Date().toISOString(),
-    })
+      is_media: isMediaSend,
+      media_type: mediaType || 'text',
+      file_name: fileName || null,
+      mimetype: mimeType || null,
+      size: mediaSize || null,
+      caption: rawContent || null,
+    }
+
+    // Se houver mediaUrl pública ou se enviamos base64, salvar no meta para renderização
+    if (mediaUrl) {
+      metaPayload.media_url = mediaUrl
+    } else if (mediaBase64 && mediaBase64.length < 5000000) {
+      // Gravar data URI no meta para permitir reprodução e visualização offline/local
+      const dataUri = mediaBase64.startsWith('data:')
+        ? mediaBase64
+        : `data:${mimeType || 'application/octet-stream'};base64,${mediaBase64}`
+      metaPayload.media_data_uri = dataUri
+    }
+
+    msgRecord.set('meta', metaPayload)
     $app.save(msgRecord)
 
-    // Se provider for "none" (padrão atual: estrutura pronta, conectar depois)
+    // Se provider for "none" (estrutura pronta, conectar depois)
     if (provider === 'none') {
       msgRecord.set('status', 'pending')
       $app.save(msgRecord)
@@ -127,6 +180,7 @@ routerAdd(
         message_id: msgRecord.id,
         status: 'pending',
         provider: 'none',
+        media_type: mediaType || 'text',
       })
     }
 
@@ -148,6 +202,51 @@ routerAdd(
       }
 
       try {
+        let metaBody = null
+        if (!isMediaSend) {
+          metaBody = {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: cleanDigits,
+            type: 'text',
+            text: { preview_url: false, body: displayContent },
+          }
+        } else {
+          // Meta Cloud API envio de mídia requer link público
+          const mediaLink = mediaUrl || ''
+          const cloudMediaType =
+            mediaType === 'image'
+              ? 'image'
+              : mediaType === 'video'
+                ? 'video'
+                : mediaType === 'audio' || mediaType === 'voice'
+                  ? 'audio'
+                  : 'document'
+
+          if (!mediaLink) {
+            msgRecord.set('status', 'failed')
+            $app.save(msgRecord)
+            return e.json(400, {
+              success: false,
+              error: 'Meta Cloud API requer uma URL pública acessível para envio de mídias.',
+              message_id: msgRecord.id,
+              status: 'failed',
+            })
+          }
+
+          metaBody = {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: cleanDigits,
+            type: cloudMediaType,
+            [cloudMediaType]: {
+              link: mediaLink,
+              caption: rawContent || undefined,
+              filename: fileName || undefined,
+            },
+          }
+        }
+
         const res = $http.send({
           url: `https://graph.facebook.com/v19.0/${phoneId}/messages`,
           method: 'POST',
@@ -155,14 +254,8 @@ routerAdd(
             Authorization: `Bearer ${token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to: cleanDigits,
-            type: 'text',
-            text: { preview_url: false, body: content },
-          }),
-          timeout: 20,
+          body: JSON.stringify(metaBody),
+          timeout: 25,
         })
 
         if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -196,7 +289,7 @@ routerAdd(
       }
     }
 
-    // Provedor 2: Gateway próprio (Evolution / Z-API / Baileys)
+    // Provedor 2: Gateway próprio (Evolution API v1/v2 / Z-API / Baileys)
     if (provider === 'gateway') {
       const apiUrl = config.getString('api_url')
       const instanceName = config.getString('instance_name')
@@ -215,13 +308,82 @@ routerAdd(
 
       try {
         const baseUrl = apiUrl.replace(/\/+$/, '')
-        const sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
+        let sendUrl = ''
+        let payload = null
 
-        // Payload compatível com Evolution API v2 (campo "text") e v1 ("textMessage")
-        const payload = {
-          number: cleanDigits,
-          text: content,
-          textMessage: { text: content },
+        if (!isMediaSend) {
+          // Disparo de texto simples
+          sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
+          payload = {
+            number: cleanDigits,
+            text: displayContent,
+            textMessage: { text: displayContent },
+          }
+        } else if (mediaType === 'voice') {
+          // Envio como Voice Note (PTT / mensagem de voz gravada do WhatsApp)
+          // Evolution API: POST /message/sendWhatsAppAudio/:instance
+          // Aceita base64 puro ou data URI ou URL
+          sendUrl = baseUrl + '/message/sendWhatsAppAudio/' + encodeURIComponent(instanceName)
+
+          // Extrair base64 limpo caso tenha prefixo data:...
+          let audioData = mediaBase64 || mediaUrl
+          if (audioData.startsWith('data:')) {
+            const commaIdx = audioData.indexOf(',')
+            if (commaIdx !== -1) {
+              audioData = audioData.slice(commaIdx + 1)
+            }
+          }
+
+          payload = {
+            number: cleanDigits,
+            audio: audioData,
+            audioMessage: {
+              audio: audioData,
+            },
+            options: {
+              delay: 100,
+              presence: 'recording',
+              encoding: true,
+            },
+          }
+        } else {
+          // Envio de Documento, Imagem, Vídeo ou Áudio (como arquivo)
+          // Evolution API: POST /message/sendMedia/:instance
+          sendUrl = baseUrl + '/message/sendMedia/' + encodeURIComponent(instanceName)
+
+          let evoMediaType = 'document'
+          if (mediaType === 'image') evoMediaType = 'image'
+          else if (mediaType === 'video') evoMediaType = 'video'
+          else if (mediaType === 'audio') evoMediaType = 'audio'
+
+          let mediaPayload = mediaBase64 || mediaUrl
+          if (mediaPayload.startsWith('data:')) {
+            const commaIdx = mediaPayload.indexOf(',')
+            if (commaIdx !== -1) {
+              mediaPayload = mediaPayload.slice(commaIdx + 1)
+            }
+          }
+
+          payload = {
+            number: cleanDigits,
+            mediatype: evoMediaType,
+            mediaType: evoMediaType,
+            mimetype: mimeType || 'application/octet-stream',
+            caption: rawContent || '',
+            media: mediaPayload,
+            fileName: fileName || (mediaType === 'document' ? 'documento.pdf' : 'arquivo'),
+            mediaMessage: {
+              mediatype: evoMediaType,
+              mimetype: mimeType || 'application/octet-stream',
+              caption: rawContent || '',
+              media: mediaPayload,
+              fileName: fileName || 'arquivo',
+            },
+            options: {
+              delay: 100,
+              presence: 'composing',
+            },
+          }
         }
 
         console.log(
@@ -229,6 +391,8 @@ routerAdd(
           sendUrl,
           'Destino:',
           cleanDigits,
+          'Tipo:',
+          mediaType || 'text',
         )
 
         const res = $http.send({
@@ -239,33 +403,94 @@ routerAdd(
             apikey: apiToken,
           },
           body: JSON.stringify(payload),
-          timeout: 25,
+          timeout: 40, // 40s para permitir upload de mídias
         })
 
         const rawBody = (res.raw || '').toString()
-        console.log('[whatsapp_send_proxy] Resposta Gateway HTTP', res.statusCode, 'Body:', rawBody)
+        console.log(
+          '[whatsapp_send_proxy] Resposta Gateway HTTP',
+          res.statusCode,
+          'Body:',
+          rawBody.slice(0, 500),
+        )
 
         if (res.statusCode >= 200 && res.statusCode < 300) {
           msgRecord.set('status', 'sent')
-          msgRecord.set('meta', {
+          const updatedMeta = Object.assign({}, metaPayload, {
             provider: 'gateway',
             sent_at: new Date().toISOString(),
             status_code: res.statusCode,
           })
+          msgRecord.set('meta', updatedMeta)
           $app.save(msgRecord)
           return e.json(200, {
             success: true,
             message_id: msgRecord.id,
             status: 'sent',
             provider: 'gateway',
+            media_type: mediaType || 'text',
           })
+        }
+
+        // Se deu erro ao tentar sendWhatsAppAudio (algumas instâncias não têm ffmpeg habilitado para encoding), tentar fallback via sendMedia com áudio
+        if (mediaType === 'voice' && res.statusCode >= 400) {
+          console.log(
+            '[whatsapp_send_proxy] Tentando fallback para /message/sendMedia com áudio...',
+          )
+          try {
+            const fallbackUrl = baseUrl + '/message/sendMedia/' + encodeURIComponent(instanceName)
+            let audioData = mediaBase64 || mediaUrl
+            if (audioData.startsWith('data:')) {
+              const commaIdx = audioData.indexOf(',')
+              if (commaIdx !== -1) audioData = audioData.slice(commaIdx + 1)
+            }
+
+            const fallbackPayload = {
+              number: cleanDigits,
+              mediatype: 'audio',
+              mediaType: 'audio',
+              mimetype: mimeType || 'audio/ogg',
+              media: audioData,
+              fileName: fileName || 'audio.ogg',
+              options: { delay: 100 },
+            }
+
+            const fallbackRes = $http.send({
+              url: fallbackUrl,
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', apikey: apiToken },
+              body: JSON.stringify(fallbackPayload),
+              timeout: 35,
+            })
+
+            if (fallbackRes.statusCode >= 200 && fallbackRes.statusCode < 300) {
+              msgRecord.set('status', 'sent')
+              msgRecord.set(
+                'meta',
+                Object.assign({}, metaPayload, {
+                  provider: 'gateway',
+                  sent_at: new Date().toISOString(),
+                  fallback: 'sendMedia_audio',
+                }),
+              )
+              $app.save(msgRecord)
+              return e.json(200, {
+                success: true,
+                message_id: msgRecord.id,
+                status: 'sent',
+                provider: 'gateway',
+                media_type: 'voice',
+              })
+            }
+          } catch (fbErr) {
+            console.log('[whatsapp_send_proxy] Fallback de áudio falhou:', fbErr)
+          }
         }
 
         // Tratar erro do Gateway extraindo a mensagem real
         let detailedError = `HTTP ${res.statusCode}`
         try {
           const parsed = res.json || JSON.parse(rawBody || '{}')
-          // Evolution costuma retornar { response: { message: [...] } } ou { message: "..." } ou { error: "..." }
           if (parsed.response && parsed.response.message) {
             const m = parsed.response.message
             detailedError = Array.isArray(m) ? m.join('; ') : String(m)
@@ -281,7 +506,6 @@ routerAdd(
           }
         }
 
-        // Mapeamento amigável para mensagens conhecidas da Evolution
         const lowerErr = detailedError.toLowerCase()
         let userMessage = `Erro retornado pelo Gateway: ${detailedError}`
 
@@ -317,12 +541,15 @@ routerAdd(
         }
 
         msgRecord.set('status', 'failed')
-        msgRecord.set('meta', {
-          provider: 'gateway',
-          failed_at: new Date().toISOString(),
-          status_code: res.statusCode,
-          gateway_error: detailedError,
-        })
+        msgRecord.set(
+          'meta',
+          Object.assign({}, metaPayload, {
+            provider: 'gateway',
+            failed_at: new Date().toISOString(),
+            status_code: res.statusCode,
+            gateway_error: detailedError,
+          }),
+        )
         $app.save(msgRecord)
 
         return e.json(400, {

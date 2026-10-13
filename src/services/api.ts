@@ -175,8 +175,16 @@ export const api = {
   sendWhatsAppDirect: (data: {
     phone?: string
     client_id?: string
-    content: string
+    content?: string
     contact_name?: string
+    media_type?: 'text' | 'document' | 'image' | 'video' | 'audio' | 'voice'
+    media_base64?: string
+    media_url?: string
+    file_name?: string
+    mimetype?: string
+    media_size?: number
+    priority?: 'baixa' | 'media' | 'alta'
+    classification?: string
   }) =>
     pb.send('/backend/v1/whatsapp/send', {
       method: 'POST',

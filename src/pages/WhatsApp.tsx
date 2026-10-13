@@ -20,6 +20,13 @@ import {
   FileText,
   Paperclip,
   Download,
+  Sparkles,
+  FileSearch,
+  CheckSquare as CheckSquareIcon,
+  Wand2,
+  Mic,
+  Image as ImageIcon,
+  Video,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -45,7 +52,17 @@ import { AIActionQueuePanel } from '@/components/AIActionQueuePanel'
 import { oVilaAgentService } from '@/services/agent'
 import { aiGovernanceService } from '@/services/ai-governance'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { Sparkles, FileSearch, CheckSquare as CheckSquareIcon, Wand2 } from 'lucide-react'
+import {
+  WhatsAppMediaType,
+  WhatsAppMediaValidationResult,
+  validateWhatsAppFile,
+  fileToBase64,
+  formatBytes,
+  WHATSAPP_INPUT_ACCEPT,
+} from '@/lib/whatsapp-media-utils'
+import { WhatsAppAudioPlayer } from '@/components/whatsapp/whatsapp-audio-player'
+import { AudioRecorderBar } from '@/components/whatsapp/audio-recorder-bar'
+import { MediaPreviewDialog } from '@/components/whatsapp/media-preview-dialog'
 
 export interface WhatsAppMessageRecord {
   id: string
@@ -58,6 +75,11 @@ export interface WhatsAppMessageRecord {
   priority?: 'baixa' | 'media' | 'alta'
   status?: string
   read?: boolean
+  media_type?: 'text' | 'document' | 'image' | 'video' | 'audio' | 'voice'
+  media_file?: string
+  media_name?: string
+  media_mimetype?: string
+  media_size?: number
   meta?: any
   created: string
   expand?: {
@@ -298,6 +320,11 @@ function normalizeMessageRecord(raw: any): WhatsAppMessageRecord | null {
       priority: priority,
       status: raw.status ? String(raw.status) : undefined,
       read: Boolean(raw.read),
+      media_type: raw.media_type ? (String(raw.media_type) as any) : undefined,
+      media_file: raw.media_file ? String(raw.media_file) : undefined,
+      media_name: raw.media_name ? String(raw.media_name) : undefined,
+      media_mimetype: raw.media_mimetype ? String(raw.media_mimetype) : undefined,
+      media_size: typeof raw.media_size === 'number' ? raw.media_size : undefined,
       meta: raw.meta && typeof raw.meta === 'object' ? raw.meta : undefined,
       created: raw.created ? String(raw.created) : new Date().toISOString(),
       expand: safeExpand,
@@ -337,6 +364,18 @@ function WhatsAppView() {
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
   const [sendInlineError, setSendInlineError] = useState<string | null>(null)
+
+  // Envio de Mídia / Documentos
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const [pendingMediaFile, setPendingMediaFile] = useState<File | null>(null)
+  const [pendingMediaValidation, setPendingMediaValidation] =
+    useState<WhatsAppMediaValidationResult | null>(null)
+  const [pendingMediaPreviewUrl, setPendingMediaPreviewUrl] = useState<string | null>(null)
+  const [sendingMedia, setSendingMedia] = useState(false)
+
+  // Gravação e Envio de Áudio (Voice Note)
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false)
+  const [sendingAudio, setSendingAudio] = useState(false)
 
   // Assistência IA: Resumo da conversa
   const [conversationSummary, setConversationSummary] = useState<string | null>(null)
@@ -572,13 +611,20 @@ function WhatsAppView() {
     return match || filteredThreads[0] || threads[0] || null
   }, [threads, filteredThreads, selectedPhone])
 
-  // Limpar resumos de IA ao trocar de conversa
+  // Limpar resumos de IA e estados de mídia ao trocar de conversa
   useEffect(() => {
     setConversationSummary(null)
     setClientChecklist(null)
     setSummaryError(null)
     setChecklistError(null)
     setDraftError(null)
+    setPendingMediaFile(null)
+    setPendingMediaValidation(null)
+    if (pendingMediaPreviewUrl) {
+      URL.revokeObjectURL(pendingMediaPreviewUrl)
+      setPendingMediaPreviewUrl(null)
+    }
+    setIsRecordingAudio(false)
   }, [selectedPhone])
 
   // Chave segura para a conversa ativa
@@ -706,8 +752,121 @@ function WhatsAppView() {
       console.error('Erro no disparo WhatsApp:', err)
       const msg = err?.data?.message || err?.message || 'Falha ao enviar resposta via WhatsApp.'
       setSendInlineError(msg)
+      toast.error(msg)
     } finally {
       setSending(false)
+    }
+  }
+
+  // Tratamento da seleção de arquivo no botão anexar
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    // Resetar input para permitir selecionar o mesmo arquivo novamente
+    e.target.value = ''
+    if (!file) return
+
+    const validation = validateWhatsAppFile(file)
+    if (!validation.valid) {
+      toast.error(validation.error || 'Arquivo não aceito pelo WhatsApp.')
+      return
+    }
+
+    setPendingMediaFile(file)
+    setPendingMediaValidation(validation)
+
+    // Criar preview para imagens
+    if (validation.mediaType === 'image') {
+      const url = URL.createObjectURL(file)
+      setPendingMediaPreviewUrl(url)
+    } else {
+      setPendingMediaPreviewUrl(null)
+    }
+  }
+
+  const handleCancelMedia = () => {
+    if (pendingMediaPreviewUrl) {
+      URL.revokeObjectURL(pendingMediaPreviewUrl)
+    }
+    setPendingMediaFile(null)
+    setPendingMediaValidation(null)
+    setPendingMediaPreviewUrl(null)
+  }
+
+  // Confirmar e enviar arquivo selecionado via Evolution API / backend
+  const handleConfirmSendMedia = async (caption: string) => {
+    if (!pendingMediaFile || !pendingMediaValidation || !activeThread) return
+
+    setSendingMedia(true)
+    try {
+      const base64Data = await fileToBase64(pendingMediaFile)
+
+      const payload = {
+        phone: activeThread.phone,
+        client_id: activeThread.client_id,
+        contact_name: activeThread.contact_name,
+        content: caption || pendingMediaValidation.fileName,
+        media_type: pendingMediaValidation.mediaType,
+        media_base64: base64Data,
+        file_name: pendingMediaValidation.fileName,
+        mimetype: pendingMediaValidation.mimeType,
+        media_size: pendingMediaValidation.sizeBytes,
+      }
+
+      await api.sendWhatsAppDirect(payload)
+      toast.success(
+        `${pendingMediaValidation.mediaType === 'image' ? 'Imagem enviada' : 'Arquivo enviado'} com sucesso!`,
+      )
+      handleCancelMedia()
+
+      // Recarregar mensagens
+      const res = await api.getAllWhatsAppMessages(300)
+      const raw = (res?.items as any) || []
+      const sanitized = sanitizeMessageList(raw)
+      setMessages(sanitized)
+    } catch (err: any) {
+      console.error('Erro ao enviar mídia:', err)
+      const msg = err?.data?.message || err?.message || 'Falha ao enviar arquivo via WhatsApp.'
+      toast.error(msg)
+    } finally {
+      setSendingMedia(false)
+    }
+  }
+
+  // Enviar áudio gravado (voice note)
+  const handleSendVoiceNote = async (audioBlob: Blob, durationSec: number) => {
+    if (!activeThread) return
+
+    setSendingAudio(true)
+    try {
+      const base64Data = await fileToBase64(audioBlob)
+
+      const payload = {
+        phone: activeThread.phone,
+        client_id: activeThread.client_id,
+        contact_name: activeThread.contact_name,
+        content: `Áudio (${durationSec}s)`,
+        media_type: 'voice' as const,
+        media_base64: base64Data,
+        file_name: `audio_${Date.now()}.ogg`,
+        mimetype: audioBlob.type || 'audio/ogg;codecs=opus',
+        media_size: audioBlob.size,
+      }
+
+      await api.sendWhatsAppDirect(payload)
+      toast.success('Mensagem de voz enviada com sucesso!')
+      setIsRecordingAudio(false)
+
+      // Recarregar mensagens
+      const res = await api.getAllWhatsAppMessages(300)
+      const raw = (res?.items as any) || []
+      const sanitized = sanitizeMessageList(raw)
+      setMessages(sanitized)
+    } catch (err: any) {
+      console.error('Erro ao enviar áudio:', err)
+      const msg = err?.data?.message || err?.message || 'Falha ao enviar mensagem de voz.'
+      toast.error(msg)
+    } finally {
+      setSendingAudio(false)
     }
   }
 
@@ -1676,40 +1835,189 @@ Regras obrigatórias:
                               </span>
                             </div>
 
-                            {/* Conteúdo: Anexo em formato Chip OU Texto corrido */}
-                            {attachInfo.isFile ? (
-                              <div
-                                className={`flex items-center gap-2 p-2 rounded-lg text-xs font-medium border ${
-                                  isInbound
-                                    ? 'bg-slate-50 border-slate-200 text-slate-800'
-                                    : isAiReply
-                                      ? 'bg-teal-800/80 border-teal-600 text-teal-50'
-                                      : 'bg-blue-950/70 border-blue-800 text-blue-50'
-                                }`}
-                              >
-                                <div
-                                  className={`p-1.5 rounded-md ${
-                                    isInbound
-                                      ? 'bg-blue-100 text-blue-700'
-                                      : 'bg-white/20 text-white'
-                                  }`}
-                                >
-                                  <FileText className="w-4 h-4 shrink-0" />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate font-semibold text-[11px]">
-                                    {attachInfo.fileName}
-                                  </p>
-                                  <span className="text-[9px] uppercase tracking-wider opacity-75">
-                                    {attachInfo.fileExt}
-                                  </span>
-                                </div>
-                              </div>
-                            ) : (
-                              <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words font-sans">
-                                {contentText || '[Mensagem sem texto]'}
-                              </p>
-                            )}
+                            {/* Conteúdo da mensagem: Áudio, Imagem, Vídeo, Documento ou Texto */}
+                            {(() => {
+                              // Extrair URL ou base64 de mídia quando disponível
+                              const mediaUrl =
+                                (msg.media_file ? pb.files.getURL(msg, msg.media_file) : null) ||
+                                msg.meta?.media_data_uri ||
+                                msg.meta?.media_url ||
+                                null
+
+                              const isAudioOrVoice =
+                                msg.media_type === 'voice' ||
+                                msg.media_type === 'audio' ||
+                                (contentText &&
+                                  (contentText.toLowerCase().startsWith('[áudio') ||
+                                    contentText.toLowerCase().startsWith('[audio') ||
+                                    contentText.toLowerCase().startsWith('[mensagem de voz') ||
+                                    contentText.toLowerCase().includes('.ogg') ||
+                                    contentText.toLowerCase().includes('.opus') ||
+                                    contentText.toLowerCase().includes('.mp3') ||
+                                    contentText.toLowerCase().includes('.wav')))
+
+                              const isImage =
+                                msg.media_type === 'image' ||
+                                (contentText &&
+                                  (contentText.toLowerCase().startsWith('[imagem') ||
+                                    /\.(jpe?g|png|webp)$/i.test(contentText.trim())))
+
+                              const isVideo =
+                                msg.media_type === 'video' ||
+                                (contentText &&
+                                  (contentText.toLowerCase().startsWith('[vídeo') ||
+                                    contentText.toLowerCase().startsWith('[video') ||
+                                    /\.(mp4|3gp|mov)$/i.test(contentText.trim())))
+
+                              const isDoc =
+                                msg.media_type === 'document' ||
+                                attachInfo.isFile ||
+                                (contentText &&
+                                  (contentText.toLowerCase().startsWith('[documento') ||
+                                    /\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip)$/i.test(
+                                      contentText.trim(),
+                                    )))
+
+                              // Caso 1: Mensagem de Áudio / Mensagem de Voz
+                              if (isAudioOrVoice) {
+                                return (
+                                  <div className="space-y-1 py-0.5">
+                                    <WhatsAppAudioPlayer
+                                      src={mediaUrl}
+                                      variant={isInbound ? 'inbound' : 'outbound'}
+                                      title={msg.media_name || contentText || 'Mensagem de voz'}
+                                    />
+                                    {msg.meta?.caption && (
+                                      <p className="text-[11px] whitespace-pre-wrap pt-1 font-sans">
+                                        {msg.meta.caption}
+                                      </p>
+                                    )}
+                                  </div>
+                                )
+                              }
+
+                              // Caso 2: Imagem
+                              if (isImage) {
+                                return (
+                                  <div className="space-y-1.5">
+                                    {mediaUrl ? (
+                                      <a
+                                        href={mediaUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="block group relative overflow-hidden rounded-lg max-w-xs border border-black/10 shadow-xs"
+                                        title="Clique para abrir imagem original"
+                                      >
+                                        <img
+                                          src={mediaUrl}
+                                          alt={msg.media_name || 'Imagem recebida'}
+                                          className="max-h-60 w-auto rounded-lg object-cover transition-transform group-hover:scale-105"
+                                        />
+                                        <span className="absolute bottom-1 right-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity">
+                                          Ampliar
+                                        </span>
+                                      </a>
+                                    ) : (
+                                      <div
+                                        className={`flex items-center gap-2 p-2 rounded-lg text-xs font-medium border ${
+                                          isInbound
+                                            ? 'bg-slate-50 border-slate-200 text-slate-800'
+                                            : 'bg-blue-950/70 border-blue-800 text-blue-50'
+                                        }`}
+                                      >
+                                        <ImageIcon className="w-4 h-4 text-emerald-400" />
+                                        <span className="text-[11px]">
+                                          {msg.media_name || contentText || 'Imagem'}
+                                        </span>
+                                      </div>
+                                    )}
+                                    {msg.meta?.caption && msg.meta.caption !== contentText && (
+                                      <p className="text-[11px] whitespace-pre-wrap font-sans">
+                                        {msg.meta.caption}
+                                      </p>
+                                    )}
+                                  </div>
+                                )
+                              }
+
+                              // Caso 3: Documento (PDF, DOCX, XLS, CSV, ZIP, etc.)
+                              if (isDoc) {
+                                const docName = msg.media_name || attachInfo.fileName || contentText
+                                const docExt = (
+                                  msg.media_name?.split('.').pop() ||
+                                  attachInfo.fileExt ||
+                                  'doc'
+                                ).toUpperCase()
+
+                                return (
+                                  <div className="space-y-1">
+                                    <div
+                                      className={`flex items-center gap-2.5 p-2 rounded-lg text-xs font-medium border transition-colors ${
+                                        isInbound
+                                          ? 'bg-slate-50 hover:bg-slate-100/90 border-slate-200 text-slate-800'
+                                          : isAiReply
+                                            ? 'bg-teal-800/80 hover:bg-teal-800 border-teal-600 text-teal-50'
+                                            : 'bg-blue-950/70 hover:bg-blue-950/90 border-blue-800 text-blue-50'
+                                      }`}
+                                    >
+                                      <div
+                                        className={`p-1.5 rounded-md ${
+                                          isInbound
+                                            ? 'bg-blue-100 text-blue-700'
+                                            : 'bg-white/20 text-white'
+                                        }`}
+                                      >
+                                        <FileText className="w-4 h-4 shrink-0" />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="truncate font-semibold text-[11px]">
+                                          {docName}
+                                        </p>
+                                        <div className="flex items-center gap-1.5 text-[9px] opacity-75">
+                                          <span className="uppercase font-mono font-bold tracking-wider">
+                                            {docExt}
+                                          </span>
+                                          {msg.media_size ? (
+                                            <>
+                                              <span>•</span>
+                                              <span>{formatBytes(msg.media_size)}</span>
+                                            </>
+                                          ) : null}
+                                        </div>
+                                      </div>
+                                      {mediaUrl && (
+                                        <a
+                                          href={mediaUrl}
+                                          download={docName}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className={`p-1 rounded-md opacity-80 hover:opacity-100 ${
+                                            isInbound
+                                              ? 'hover:bg-slate-200 text-slate-700'
+                                              : 'hover:bg-white/20 text-white'
+                                          }`}
+                                          title="Baixar arquivo"
+                                        >
+                                          <Download className="w-3.5 h-3.5" />
+                                        </a>
+                                      )}
+                                    </div>
+                                    {msg.meta?.caption && msg.meta.caption !== contentText && (
+                                      <p className="text-[11px] whitespace-pre-wrap font-sans pt-0.5">
+                                        {msg.meta.caption}
+                                      </p>
+                                    )}
+                                  </div>
+                                )
+                              }
+
+                              // Caso 4: Texto regular
+                              return (
+                                <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words font-sans">
+                                  {contentText || '[Mensagem sem texto]'}
+                                </p>
+                              )
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -1718,58 +2026,130 @@ Regras obrigatórias:
                   <div ref={messagesEndRef} />
                 </div>
 
-                {/* Caixa de Entrada de Resposta */}
-                <div className="p-3 bg-white border-t border-slate-200 shrink-0">
-                  <form onSubmit={handleSendMessage} className="space-y-2">
-                    <Textarea
-                      placeholder={`Responder para ${activeThread.contact_name || 'contato'}...`}
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      rows={2}
-                      className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault()
-                          handleSendMessage(e)
-                        }
-                      }}
+                {/* Caixa de Entrada de Resposta & Envio de Documentos / Áudio */}
+                <div className="p-3 bg-white border-t border-slate-200 shrink-0 space-y-2">
+                  {/* Input invisível para seleção de anexos (todos os formatos aceitos pelo WhatsApp) */}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    accept={WHATSAPP_INPUT_ACCEPT}
+                    onChange={handleFileSelect}
+                  />
+
+                  {/* Estado 1: Modal/Caixa de prévia e confirmação de arquivo anexo */}
+                  {pendingMediaFile && pendingMediaValidation && (
+                    <MediaPreviewDialog
+                      validation={pendingMediaValidation}
+                      previewUrl={pendingMediaPreviewUrl}
+                      sending={sendingMedia}
+                      onConfirmSend={handleConfirmSendMedia}
+                      onCancel={handleCancelMedia}
                     />
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2">
+                  )}
+
+                  {/* Estado 2: Gravador de voz ativo */}
+                  {isRecordingAudio && (
+                    <AudioRecorderBar
+                      onAudioReady={handleSendVoiceNote}
+                      onCancel={() => setIsRecordingAudio(false)}
+                      sending={sendingAudio}
+                    />
+                  )}
+
+                  {/* Estado 3: Composer padrão com botões de Anexo (clipe), Microfone e Envio */}
+                  {!pendingMediaFile && !isRecordingAudio && (
+                    <form onSubmit={handleSendMessage} className="space-y-2">
+                      <div className="relative flex items-center gap-1.5">
+                        {/* Botão de Anexo (Clipe) */}
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
-                          onClick={handleSuggestDraft}
-                          disabled={generatingDraft}
-                          className="text-xs h-7 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100"
-                          title="O Ô Vila preenche um rascunho de resposta para você editar"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={sending || sendingMedia || sendingAudio}
+                          className="h-9 w-9 p-0 rounded-full text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 shrink-0 transition-colors"
+                          title="Anexar documento, imagem, vídeo ou áudio (PDF, DOCX, XLS, ZIP, JPG, MP4, etc.)"
                         >
-                          <Wand2
-                            className={`w-3.5 h-3.5 ${generatingDraft ? 'animate-spin' : ''}`}
-                          />
-                          <span>Sugerir resposta (IA)</span>
+                          <Paperclip className="w-4 h-4" />
                         </Button>
 
-                        <p className="text-[10px] text-slate-400 hidden sm:block">
-                          O envio é sempre manual após sua revisão.
-                        </p>
+                        {/* Botão de Gravação de Áudio (Microfone) */}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setIsRecordingAudio(true)}
+                          disabled={sending || sendingMedia || sendingAudio}
+                          className="h-9 w-9 p-0 rounded-full text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition-colors"
+                          title="Gravar mensagem de voz (WhatsApp Voice Note)"
+                        >
+                          <Mic className="w-4 h-4" />
+                        </Button>
+
+                        {/* Campo de Texto para digitação da resposta */}
+                        <Textarea
+                          placeholder={`Responder para ${activeThread.contact_name || 'contato'}...`}
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          rows={2}
+                          className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900 flex-1"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault()
+                              handleSendMessage(e)
+                            }
+                          }}
+                        />
                       </div>
 
-                      <Button
-                        type="submit"
-                        disabled={sending || !replyText.trim()}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs ml-auto"
-                      >
-                        {sending ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Send className="w-3.5 h-3.5" />
-                        )}
-                        {sending ? 'Enviando...' : 'Enviar Resposta'}
-                      </Button>
-                    </div>
-                  </form>
+                      {/* Feedback de erro de envio inline se houver */}
+                      {sendInlineError && (
+                        <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 p-2 rounded-md border border-rose-200">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{sendInlineError}</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleSuggestDraft}
+                            disabled={generatingDraft}
+                            className="text-xs h-7 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100"
+                            title="O Ô Vila preenche um rascunho de resposta para você editar"
+                          >
+                            <Wand2
+                              className={`w-3.5 h-3.5 ${generatingDraft ? 'animate-spin' : ''}`}
+                            />
+                            <span>Sugerir resposta (IA)</span>
+                          </Button>
+
+                          <p className="text-[10px] text-slate-400 hidden sm:block">
+                            O envio é sempre manual após sua revisão.
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 ml-auto">
+                          <Button
+                            type="submit"
+                            disabled={sending || !replyText.trim()}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs"
+                          >
+                            {sending ? (
+                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Send className="w-3.5 h-3.5" />
+                            )}
+                            {sending ? 'Enviando...' : 'Enviar Resposta'}
+                          </Button>
+                        </div>
+                      </div>
+                    </form>
+                  )}
                 </div>
               </>
             ) : (
