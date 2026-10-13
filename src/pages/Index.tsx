@@ -39,6 +39,7 @@ interface DashboardData {
   expiringDocs: any[]
   pendingTransactions: any[]
   pendingTransactionsCount: number
+  pendingTransactionsTotal: number
   todayAppointmentsCount: number
   pendingTasksCount: number
   recentActivity: any[]
@@ -59,6 +60,7 @@ export default function Index() {
     expiringDocs: [],
     pendingTransactions: [],
     pendingTransactionsCount: 0,
+    pendingTransactionsTotal: 0,
     todayAppointmentsCount: 0,
     pendingTasksCount: 0,
     recentActivity: [],
@@ -129,14 +131,14 @@ export default function Index() {
             }),
           emptyList,
         ),
-        // 3. Últimas transações pendentes (sem paid_date ou despesas fixas abertas)
+        // 3. Transações vencidas (não pagas, ativas e com data de vencimento no passado < hoje)
         safeQuery(
           () =>
-            pb.collection('transactions').getList(1, 5, {
-              filter: "paid_date = '' || paid_date = null",
+            pb.collection('transactions').getList(1, 100, {
+              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && date != '' && date < '${todayStr}'`,
               sort: '-date',
-              fields: 'id,description,amount,type,date,category,category_group',
-              requestKey: 'dash_trans_pending',
+              fields: 'id,description,amount,type,date,category,category_group,is_active,paid_date',
+              requestKey: 'dash_trans_overdue',
             }),
           emptyList,
         ),
@@ -274,6 +276,24 @@ export default function Index() {
       }, 0)
       const upcomingInvoices = openInvoicesItems.filter(Boolean).slice(0, 3)
 
+      // Transações vencidas: filtrar defensivamente em memória por data estritamente anterior a hoje
+      const rawPendingTrans = Array.isArray(pendingTransRes?.items)
+        ? pendingTransRes.items.filter(Boolean)
+        : []
+      const overdueTransFiltered = rawPendingTrans.filter((tx) => {
+        if (!tx) return false
+        if (tx.is_active === false) return false
+        if (tx.paid_date) return false
+        if (!tx.date) return false
+        const txDateStr = String(tx.date).slice(0, 10)
+        return txDateStr < todayStr
+      })
+      const overdueTransTotal = overdueTransFiltered.reduce((sum, tx) => {
+        const amt = Number(tx?.amount)
+        return sum + (!isNaN(amt) ? amt : 0)
+      }, 0)
+      const overdueTransCount = Number(pendingTransRes?.totalItems) || overdueTransFiltered.length
+
       setData({
         openInvoicesCount: Number(openInvoicesRes?.totalItems) || 0,
         openInvoicesTotal: !isNaN(openInvoicesTotal) ? openInvoicesTotal : 0,
@@ -285,10 +305,9 @@ export default function Index() {
         activeContractsCount: activeCount,
         expiringDocsCount: Number(docsRes?.totalItems) || 0,
         expiringDocs: Array.isArray(docsRes?.items) ? docsRes.items.filter(Boolean) : [],
-        pendingTransactions: Array.isArray(pendingTransRes?.items)
-          ? pendingTransRes.items.filter(Boolean)
-          : [],
-        pendingTransactionsCount: Number(pendingTransRes?.totalItems) || 0,
+        pendingTransactions: overdueTransFiltered.slice(0, 5),
+        pendingTransactionsCount: overdueTransCount,
+        pendingTransactionsTotal: !isNaN(overdueTransTotal) ? overdueTransTotal : 0,
         todayAppointmentsCount: Number(todayApptsRes?.totalItems) || 0,
         pendingTasksCount: Number(tasksRes?.totalItems) || 0,
         recentActivity: mergedActivity,
@@ -585,26 +604,38 @@ export default function Index() {
           </Card>
         </ErrorBoundary>
 
-        {/* WIDGET EXISTENTE 3: Transações Pendentes */}
+        {/* WIDGET EXISTENTE 3: Transações Vencidas (não pagas com due_date no passado) */}
         <ErrorBoundary inline fallbackTitle="Transações Pendentes indisponível">
-          <Card className="border-l-4 border-l-emerald-600 shadow-sm hover:shadow-md transition-shadow bg-white h-full">
+          <Card className="border-l-4 border-l-emerald-600 shadow-sm hover:shadow-md transition-shadow bg-white h-full flex flex-col justify-between">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div>
                 <CardTitle className="text-sm font-semibold text-slate-700">
                   Transações Pendentes
                 </CardTitle>
-                <p className="text-xs text-slate-400 mt-0.5">Contas a liquidar e recebimentos</p>
+                <p
+                  className="text-xs text-slate-400 mt-0.5"
+                  title="Transações ativas não pagas com vencimento no passado"
+                >
+                  Contas vencidas e recebimentos em atraso
+                </p>
               </div>
               <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-5 h-5" />
               </div>
             </CardHeader>
             <CardContent className="pt-2">
-              <div className="text-3xl font-extrabold text-emerald-950 tracking-tight">
-                {loading ? '...' : data.pendingTransactionsCount}
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="text-3xl font-extrabold text-emerald-950 tracking-tight">
+                  {loading ? '...' : data.pendingTransactionsCount}
+                </div>
+                {data.pendingTransactionsTotal > 0 && (
+                  <span className="text-xs font-semibold text-emerald-800">
+                    {loading ? '' : formatCurrency(data.pendingTransactionsTotal)}
+                  </span>
+                )}
               </div>
               <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
-                <span>Aguardando conciliação</span>
+                <span>Vencidas aguardando pagamento</span>
                 <Link
                   to="/financeiro"
                   className="font-medium text-emerald-800 hover:text-emerald-950 flex items-center gap-0.5"
@@ -710,15 +741,20 @@ export default function Index() {
           </div>
         </ErrorBoundary>
 
-        {/* Últimas Transações Pendentes */}
+        {/* Últimas Transações Pendentes (Vencidas) */}
         <ErrorBoundary inline fallbackTitle="Lista de transações indisponível">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-emerald-600" />
-                <h2 className="text-base font-semibold text-slate-800">
-                  Últimas Transações Pendentes
-                </h2>
+                <div>
+                  <h2 className="text-base font-semibold text-slate-800">
+                    Últimas Transações Vencidas
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Vencimento anterior à data atual aguardando liquidação
+                  </p>
+                </div>
               </div>
               <Link
                 to="/financeiro"
@@ -731,7 +767,7 @@ export default function Index() {
             <div className="space-y-2.5">
               {!data.pendingTransactions || data.pendingTransactions.length === 0 ? (
                 <p className="text-xs text-slate-400 py-6 text-center">
-                  Nenhuma transação pendente no momento.
+                  Nenhuma transação vencida no momento. Tudo em dia!
                 </p>
               ) : (
                 data.pendingTransactions.map((tx) => {
