@@ -164,26 +164,33 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     } else if (msgObj.imageMessage) {
       itemIsMedia = true
       itemMediaType = 'image'
-      itemContent = msgObj.imageMessage.caption || '[Imagem]'
+      itemContent = msgObj.imageMessage.caption || ''
     } else if (msgObj.documentMessage) {
       itemIsMedia = true
       itemMediaType = 'document'
-      itemContent =
-        msgObj.documentMessage.caption || msgObj.documentMessage.fileName || '[Documento]'
+      itemContent = msgObj.documentMessage.caption || msgObj.documentMessage.fileName || ''
     } else if (msgObj.audioMessage) {
       itemIsMedia = true
       itemMediaType = 'audio'
-      itemContent = '[Mensagem de Voz/Áudio]'
+      itemContent = ''
     } else if (d.messageType === 'conversation' && typeof d.message === 'string') {
       itemContent = d.message
     }
 
-    if (cleanPhone && itemContent) {
+    if (cleanPhone && (itemContent || itemIsMedia)) {
       extractedMessages.push({
         phone: cleanPhone,
         remoteJid: remoteJid,
         contactName: pushSenderName,
-        content: itemContent,
+        content:
+          itemContent ||
+          (itemMediaType === 'image'
+            ? '[Imagem]'
+            : itemMediaType === 'document'
+              ? '[Documento]'
+              : itemMediaType === 'audio'
+                ? '[Áudio]'
+                : '[Mídia]'),
         messageId: itemMsgId,
         fromMe: isFromMe,
         isMedia: itemIsMedia,
@@ -220,25 +227,32 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     } else if (msgObj.imageMessage) {
       isMedia = true
       mediaType = 'image'
-      messageContent = msgObj.imageMessage.caption || '[Imagem]'
+      messageContent = msgObj.imageMessage.caption || ''
     } else if (msgObj.documentMessage) {
       isMedia = true
       mediaType = 'document'
-      messageContent =
-        msgObj.documentMessage.caption || msgObj.documentMessage.fileName || '[Documento]'
+      messageContent = msgObj.documentMessage.caption || msgObj.documentMessage.fileName || ''
     } else if (msgObj.audioMessage) {
       isMedia = true
       mediaType = 'audio'
-      messageContent = '[Mensagem de Voz/Áudio]'
+      messageContent = ''
     } else if (d.messageType === 'conversation' && typeof d.message === 'string') {
       messageContent = d.message
     }
 
-    if (contactPhone && messageContent) {
+    if (contactPhone && (messageContent || isMedia)) {
       extractedMessages.push({
         phone: contactPhone,
         contactName: senderName,
-        content: messageContent,
+        content:
+          messageContent ||
+          (mediaType === 'image'
+            ? '[Imagem]'
+            : mediaType === 'document'
+              ? '[Documento]'
+              : mediaType === 'audio'
+                ? '[Áudio]'
+                : '[Mídia]'),
         messageId: incomingMessageId,
         fromMe: fromMe,
         isMedia: isMedia,
@@ -515,19 +529,115 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     msgRecord.set('contact_name', contactDisplayName || 'Interlocutor WhatsApp')
     if (clientId) msgRecord.set('client_id', clientId)
     msgRecord.set('direction', 'inbound')
-    msgRecord.set('content', content || '[Mensagem sem texto]')
+    msgRecord.set(
+      'content',
+      content || (item.mediaType === 'image' ? '[Imagem]' : '[Mensagem sem texto]'),
+    )
     msgRecord.set('classification', classification)
     msgRecord.set('priority', priority)
     msgRecord.set('status', 'recebida')
     msgRecord.set('read', false)
-    msgRecord.set('meta', {
+    if (item.mediaType) {
+      msgRecord.set('media_type', item.mediaType)
+    }
+    const inboundMeta = {
       raw_phone: rawPhone,
       message_id: item.messageId,
       gateway_payload: item.raw || null,
       is_client_authenticated: isClientAuthenticated,
       lgpd_blocked: isLgpdBlocked,
       received_at: new Date().toISOString(),
-    })
+    }
+
+    // Se a mensagem for de mídia (imagem, áudio, doc), tentar baixar os bytes imediatamente via Evolution API
+    let downloadedMediaBase64 = ''
+    let downloadedMimeType = ''
+    if (item.isMedia || item.mediaType) {
+      const evoProvider = (waConfig && waConfig.getString('provider')) || 'none'
+      const evoApiUrl = waConfig && waConfig.getString('api_url')
+      const evoToken = waConfig && waConfig.getString('api_token')
+      const evoInstance = waConfig && waConfig.getString('instance_name')
+      if (evoProvider === 'gateway' && evoApiUrl && evoToken && evoInstance && item.messageId) {
+        try {
+          const bUrl = evoApiUrl.replace(/\/+$/, '')
+          const b64Ep = `${bUrl}/chat/getBase64FromMediaMessage/${encodeURIComponent(evoInstance)}`
+          const mediaReqVariations = [
+            { message: item.raw || { key: { id: item.messageId } }, convertToMp4: false },
+            {
+              message: { key: { id: item.messageId, remoteJid: item.remoteJid, fromMe: false } },
+              convertToMp4: false,
+            },
+            { message: { key: { id: item.messageId } }, convertToMp4: false },
+            { key: { id: item.messageId, remoteJid: item.remoteJid, fromMe: false } },
+            { messageId: item.messageId },
+          ]
+          for (let mvi = 0; mvi < mediaReqVariations.length; mvi++) {
+            try {
+              const mRes = $http.send({
+                url: b64Ep,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: evoToken },
+                body: JSON.stringify(mediaReqVariations[mvi]),
+                timeout: 25,
+              })
+              if (mRes.statusCode >= 200 && mRes.statusCode < 300) {
+                let mJson = mRes.json
+                if (!mJson) {
+                  try {
+                    mJson = JSON.parse((mRes.raw || '').toString() || '{}')
+                  } catch (_) {
+                    mJson = {}
+                  }
+                }
+                const foundB64 = mJson.base64 || mJson.data || mJson.media || ''
+                if (foundB64 && typeof foundB64 === 'string' && foundB64.length > 20) {
+                  downloadedMediaBase64 = foundB64
+                  downloadedMimeType = mJson.mimetype || mJson.mimeType || ''
+                  const foundFileName = mJson.fileName || mJson.filename || ''
+                  if (foundFileName) msgRecord.set('media_name', foundFileName)
+                  break
+                }
+              }
+            } catch (errVar) {
+              console.warn('[whatsapp_webhook] Tentativa media var', mvi, 'falhou:', errVar)
+            }
+          }
+
+          if (downloadedMediaBase64) {
+            let cleanB64 = downloadedMediaBase64
+            if (cleanB64.startsWith('data:')) {
+              const cIdx = cleanB64.indexOf(',')
+              if (cIdx !== -1) {
+                if (!downloadedMimeType) {
+                  const mMatch = cleanB64.slice(0, cIdx).match(/^data:([^;]+)/)
+                  if (mMatch) downloadedMimeType = mMatch[1]
+                }
+                cleanB64 = cleanB64.slice(cIdx + 1)
+              }
+            }
+            if (!downloadedMimeType) {
+              downloadedMimeType =
+                item.mediaType === 'image' ? 'image/jpeg' : 'application/octet-stream'
+            }
+            const approxBytes = Math.floor((cleanB64.length * 3) / 4)
+            msgRecord.set('media_mimetype', downloadedMimeType)
+            msgRecord.set('media_size', approxBytes)
+            const dUri = `data:${downloadedMimeType};base64,${cleanB64}`
+            inboundMeta.media_data_uri = dUri
+            inboundMeta.media_fetched_at = new Date().toISOString()
+            inboundMeta.media_recovered = true
+            console.log(
+              '[whatsapp_webhook] Mídia baixada com sucesso no webhook! Tamanho approx:',
+              approxBytes,
+            )
+          }
+        } catch (mediaFetchErr) {
+          console.warn('[whatsapp_webhook] Erro ao buscar mídia no webhook:', mediaFetchErr)
+        }
+      }
+    }
+
+    msgRecord.set('meta', inboundMeta)
     $app.save(msgRecord)
     console.log(
       '[whatsapp_webhook] Inbound gravada:',
@@ -694,17 +804,203 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     let agentReply = ''
     let isEscalated = isUrgent
 
-    if (defaultAdminId && content) {
+    // 7.3.1 - Se a mensagem tiver imagem (recebida no webhook ou já armazenada), aplicar módulo de visão multimodal
+    let visionAnalysisText = ''
+    let visionAuditRegistered = false
+    const hasImageMedia =
+      item.mediaType === 'image' ||
+      (content && content.includes('[Imagem]')) ||
+      Boolean(downloadedMediaBase64)
+
+    if (hasImageMedia) {
+      console.log(
+        '[whatsapp_webhook] Mensagem contém imagem! Iniciando módulo de visão multimodal para:',
+        cleanDigits,
+      )
+      let base64ToAnalyze = downloadedMediaBase64 || ''
+      let mimeToAnalyze = downloadedMimeType || 'image/jpeg'
+
+      // Se ainda não temos base64 em memória, tentar buscar rapidamente
+      if (!base64ToAnalyze && item.messageId) {
+        const evoApiUrl = waConfig && waConfig.getString('api_url')
+        const evoToken = waConfig && waConfig.getString('api_token')
+        const evoInstance = waConfig && waConfig.getString('instance_name')
+        if (evoApiUrl && evoToken && evoInstance) {
+          try {
+            const bUrl = evoApiUrl.replace(/\/+$/, '')
+            const b64Ep = `${bUrl}/chat/getBase64FromMediaMessage/${encodeURIComponent(evoInstance)}`
+            const vRes = $http.send({
+              url: b64Ep,
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', apikey: evoToken },
+              body: JSON.stringify({ messageId: item.messageId }),
+              timeout: 20,
+            })
+            if (vRes.statusCode >= 200 && vRes.statusCode < 300) {
+              const vJson = vRes.json || {}
+              base64ToAnalyze = vJson.base64 || vJson.data || vJson.media || ''
+              if (vJson.mimetype) mimeToAnalyze = vJson.mimetype
+            }
+          } catch (vErr) {
+            console.warn('[whatsapp_webhook] Falha ao recuperar imagem para visão:', vErr)
+          }
+        }
+      }
+
+      if (base64ToAnalyze) {
+        let cleanB64 = base64ToAnalyze
+        if (cleanB64.startsWith('data:')) {
+          const cIdx = cleanB64.indexOf(',')
+          if (cIdx !== -1) cleanB64 = cleanB64.slice(cIdx + 1)
+        }
+
+        const gatewayUrl = $os.getenv('AI_GATEWAY_URL')
+        const gatewayKey = $os.getenv('AI_GATEWAY_KEY')
+
+        if (gatewayUrl && gatewayKey) {
+          try {
+            const baseEndpoint = gatewayUrl.replace(/\/+$/, '')
+            console.log('[whatsapp_webhook] Enviando imagem ao gateway multimodal de visão...')
+            const visionHttpRes = $http.send({
+              url: baseEndpoint + '/v1/chat/completions',
+              method: 'POST',
+              headers: {
+                Authorization: 'Bearer ' + gatewayKey,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                model: 'fast',
+                messages: [
+                  {
+                    role: 'system',
+                    content:
+                      'Você é o assistente Ô Vila! da Vilamaior Contabilidade especialista em visão de documentos contábeis e fiscais. Analise detalhadamente a imagem recebida do cliente pelo WhatsApp (pode ser DARF, guia DAS MEI, nota fiscal, comprovante de pagamento Pix/TED, contrato, recibo, extrato ou print). Descreva exatamente: tipo de documento, emitente/beneficiário, CNPJ/CPF visíveis, valores monetários (R$), datas de vencimento/pagamento, código de barras/autenticação e situação aparente. Responda em português de forma clara e estruturada.',
+                  },
+                  {
+                    role: 'user',
+                    content: [
+                      {
+                        type: 'text',
+                        text:
+                          'Analise esta imagem enviada pelo cliente no WhatsApp. Legenda/mensagem enviada junto: ' +
+                          (content && content !== '[Imagem]'
+                            ? content
+                            : 'Nenhuma legenda enviada.'),
+                      },
+                      {
+                        type: 'image_url',
+                        image_url: {
+                          url: `data:${mimeToAnalyze};base64,${cleanB64}`,
+                        },
+                      },
+                    ],
+                  },
+                ],
+                max_tokens: 1500,
+              }),
+              timeout: 45,
+            })
+
+            if (visionHttpRes.statusCode >= 200 && visionHttpRes.statusCode < 300) {
+              const vData = visionHttpRes.json || {}
+              if (vData.choices && vData.choices[0] && vData.choices[0].message) {
+                visionAnalysisText = (vData.choices[0].message.content || '').trim()
+                console.log(
+                  '[whatsapp_webhook] Visão multimodal analisou a imagem com sucesso (' +
+                    visionAnalysisText.length +
+                    ' chars)',
+                )
+              }
+            } else {
+              console.warn(
+                '[whatsapp_webhook] Gateway de visão retornou status HTTP:',
+                visionHttpRes.statusCode,
+                visionHttpRes.raw,
+              )
+            }
+          } catch (visionErr) {
+            console.warn('[whatsapp_webhook] Erro ao chamar visão multimodal:', visionErr)
+          }
+        }
+
+        // REGRA LGPD OBRIGATÓRIA: Toda análise de imagem pela IA deve deixar registro de auditoria!
+        try {
+          const auditCol = $app.findCollectionByNameOrId('audit_logs')
+          const auditRec = new Record(auditCol)
+          auditRec.set('collection_name', 'whatsapp_messages')
+          auditRec.set('record_id', msgRecord.id)
+          auditRec.set('action', 'system_alert')
+          auditRec.set('actor_id', 'ai_o_vila')
+          auditRec.set('actor_name', 'Assistente Ô Vila! (Visão IA)')
+          auditRec.set('origin', 'ai_agent')
+          auditRec.set('changes', {
+            event: 'image_vision_analysis',
+            client_id: clientId || null,
+            phone: cleanDigits,
+            contact_name: contactDisplayName,
+            has_caption: Boolean(content && content !== '[Imagem]'),
+            vision_status: visionAnalysisText ? 'analyzed' : 'failed_or_unavailable',
+          })
+          auditRec.set(
+            'details',
+            `LGPD: A IA acessou e analisou imagem recebida no WhatsApp do cliente ${contactDisplayName} (${cleanDigits}). Mensagem ID: ${msgRecord.id}.`,
+          )
+          $app.save(auditRec)
+
+          // Registrar também em ai_usage_logs com action_type 'document_analysis'
+          const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+          const usageRec = new Record(aiUsageCol)
+          usageRec.set('agent_slug', 'o-vila')
+          if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
+          if (clientId) usageRec.set('client_id', clientId)
+          usageRec.set('action_type', 'document_analysis')
+          usageRec.set('accessed_data', {
+            phone: cleanDigits,
+            name: contactDisplayName,
+            is_auth: isClientAuthenticated,
+            whatsapp_message_id: msgRecord.id,
+            mimetype: mimeToAnalyze,
+          })
+          usageRec.set(
+            'input_summary',
+            `Análise visual de imagem recebida via WhatsApp. Legenda: ${content}`,
+          )
+          usageRec.set(
+            'output_summary',
+            visionAnalysisText
+              ? visionAnalysisText.slice(0, 500)
+              : 'Não foi possível extrair visão da imagem (indisponível/expirada).',
+          )
+          usageRec.set('status', visionAnalysisText ? 'success' : 'error')
+          $app.save(usageRec)
+          visionAuditRegistered = true
+        } catch (auditErr) {
+          console.warn('[whatsapp_webhook] Erro ao gravar auditoria LGPD de visão:', auditErr)
+        }
+      }
+    }
+
+    if (defaultAdminId && (content || visionAnalysisText || hasImageMedia)) {
       try {
+        let visionContextNotice = ''
+        if (visionAnalysisText) {
+          visionContextNotice = `\n\n[ANÁLISE DE VISÃO MULTIMODAL DA IMAGEM ENVIADA PELO CLIENTE]:
+${visionAnalysisText}
+(Instrução: Utilize com prioridade os dados extraídos acima — como valores, datas, nomes e guias — para acolher o cliente e dar seguimento natural e preciso ao atendimento via WhatsApp.)`
+        } else if (hasImageMedia) {
+          visionContextNotice = `\n\n[AVISO DE MÍDIA]: O cliente enviou uma imagem, mas o módulo de leitura visual automática não pôde processá-la agora. Informe com simpatia que recebeu a imagem, mas que não conseguiu visualizá-la claramente e peça gentilmente que ele descreva brevemente do que se trata ou reenvie o arquivo.`
+        }
+
         const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
 Remetente: ${contactDisplayName || 'Desconhecido'} (${cleanDigits || rawPhone})
 Classificação da Base: ${classification.toUpperCase()}
 Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
 Prioridade: ${priority.toUpperCase()}
-Mensagem do Interlocutor: "${content}"
+Mensagem do Interlocutor: "${content || '[Imagem enviada]'}"${visionContextNotice}
 
 INSTRUÇÕES DO ASSISTENTE Ô VILA!:
 - Responda dúvidas de clientes sobre honorários, prazos e serviços pelo WhatsApp.
+- Se o cliente enviou uma imagem/documento/guia e os dados visuais foram extraídos, responda considerando o que há na imagem (ex: confirmando leitura do comprovante, guia DAS, nota ou DARF).
 - Seja cordial, objetivo e use formatação limpa para leitura rápida no celular.
 - NUNCA prometa prazos nem valores que não estejam expressamente cadastrados no sistema.
 - Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.

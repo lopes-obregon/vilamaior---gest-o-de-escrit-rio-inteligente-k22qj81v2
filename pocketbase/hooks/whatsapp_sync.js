@@ -554,8 +554,11 @@ routerAdd(
         const resolvedContactName =
           (matchedClient && matchedClient.name) || msgPushName || target.name || msgDigits
 
-        // Extrair texto da mensagem em todos os nós conhecidos da Evolution
+        // Extrair texto da mensagem e dados de mídia em todos os nós conhecidos da Evolution
         let text = ''
+        let syncMediaType = ''
+        let syncMediaName = ''
+        let syncMimetype = ''
         const msgObj = m.message || m
         if (typeof msgObj === 'string') {
           text = msgObj
@@ -564,12 +567,21 @@ routerAdd(
         } else if (msgObj.extendedTextMessage && msgObj.extendedTextMessage.text) {
           text = msgObj.extendedTextMessage.text
         } else if (msgObj.imageMessage) {
+          syncMediaType = 'image'
           text = msgObj.imageMessage.caption || '[Imagem]'
+          syncMimetype = msgObj.imageMessage.mimetype || 'image/jpeg'
         } else if (msgObj.documentMessage) {
+          syncMediaType = 'document'
+          syncMediaName = msgObj.documentMessage.fileName || ''
+          syncMimetype = msgObj.documentMessage.mimetype || 'application/pdf'
           text = msgObj.documentMessage.caption || msgObj.documentMessage.fileName || '[Documento]'
         } else if (msgObj.audioMessage) {
+          syncMediaType = 'audio'
+          syncMimetype = msgObj.audioMessage.mimetype || 'audio/ogg'
           text = '[Mensagem de Voz/Áudio]'
         } else if (msgObj.videoMessage) {
+          syncMediaType = 'video'
+          syncMimetype = msgObj.videoMessage.mimetype || 'video/mp4'
           text = msgObj.videoMessage.caption || '[Vídeo]'
         } else if (msgObj.buttonsResponseMessage?.selectedDisplayText) {
           text = msgObj.buttonsResponseMessage.selectedDisplayText
@@ -584,7 +596,10 @@ routerAdd(
         }
 
         text = (text || '').trim()
-        if (!text) continue
+        if (!text && !syncMediaType) continue
+        if (!text && syncMediaType === 'image') text = '[Imagem]'
+        if (!text && syncMediaType === 'document') text = '[Documento]'
+        if (!text && syncMediaType === 'audio') text = '[Mensagem de Voz/Áudio]'
 
         // Timestamp da mensagem
         let createdIso = new Date().toISOString()
@@ -627,6 +642,9 @@ routerAdd(
           rec.set('content', text)
           rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
           rec.set('priority', 'media')
+          if (syncMediaType) rec.set('media_type', syncMediaType)
+          if (syncMediaName) rec.set('media_name', syncMediaName)
+          if (syncMimetype) rec.set('media_mimetype', syncMimetype)
           // Status: 'sent' se enviada por nós, 'recebida' se recebida do cliente
           rec.set('status', fromMe ? 'sent' : 'recebida')
           // Mensagens importadas do histórico antigo são marcadas como lidas
@@ -639,6 +657,7 @@ routerAdd(
             push_name: msgPushName || null,
             synced_at: new Date().toISOString(),
             raw_timestamp: ts || null,
+            gateway_payload: m,
           })
 
           $app.save(rec)

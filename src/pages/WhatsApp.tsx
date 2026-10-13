@@ -63,6 +63,8 @@ import {
 import { WhatsAppAudioPlayer } from '@/components/whatsapp/whatsapp-audio-player'
 import { AudioRecorderBar } from '@/components/whatsapp/audio-recorder-bar'
 import { MediaPreviewDialog } from '@/components/whatsapp/media-preview-dialog'
+import { WhatsAppImageViewerDialog } from '@/components/whatsapp/whatsapp-image-viewer-dialog'
+import { WhatsAppMediaAttachmentBubble } from '@/components/whatsapp/whatsapp-media-attachment-bubble'
 
 export interface WhatsAppMessageRecord {
   id: string
@@ -377,6 +379,13 @@ function WhatsAppView() {
   const [isRecordingAudio, setIsRecordingAudio] = useState(false)
   const [sendingAudio, setSendingAudio] = useState(false)
 
+  // Visualizador ampliado de imagem recebida do cliente
+  const [imageViewerOpen, setImageViewerOpen] = useState(false)
+  const [imageViewerSrc, setImageViewerSrc] = useState<string | null>(null)
+  const [imageViewerTitle, setImageViewerTitle] = useState('Imagem do WhatsApp')
+  const [imageViewerSender, setImageViewerSender] = useState<string | undefined>()
+  const [imageViewerTime, setImageViewerTime] = useState<string | undefined>()
+
   // Assistência IA: Resumo da conversa
   const [conversationSummary, setConversationSummary] = useState<string | null>(null)
   const [generatingSummary, setGeneratingSummary] = useState(false)
@@ -626,6 +635,51 @@ function WhatsAppView() {
     }
     setIsRecordingAudio(false)
   }, [selectedPhone])
+
+  // Handler para abrir visualizador ampliado de imagem
+  const handleOpenImageViewer = (src: string, title?: string, sender?: string, time?: string) => {
+    setImageViewerSrc(src)
+    setImageViewerTitle(title || 'Imagem do WhatsApp')
+    setImageViewerSender(sender)
+    setImageViewerTime(time)
+    setImageViewerOpen(true)
+  }
+
+  // Handler para buscar/recuperar mídia sob demanda na Evolution API
+  const handleRequestFetchMedia = async (msgId: string): Promise<string | null> => {
+    try {
+      const res = await api.fetchWhatsAppMedia(msgId)
+      if (res && res.success && (res.media_data_uri || res.media_url)) {
+        const foundUrl = res.media_data_uri || res.media_url!
+        // Atualizar no estado local da mensagem para que prévia e download fiquem consistentes
+        setMessages((prev) =>
+          prev.map((m) => {
+            if (m.id === msgId) {
+              return {
+                ...m,
+                media_type: (res.media_type as any) || m.media_type,
+                media_name: res.media_name || m.media_name,
+                media_mimetype: res.media_mimetype || m.media_mimetype,
+                media_size: res.media_size || m.media_size,
+                meta: {
+                  ...(m.meta || {}),
+                  media_data_uri: res.media_data_uri,
+                  media_url: res.media_url,
+                  media_recovered: true,
+                },
+              }
+            }
+            return m
+          }),
+        )
+        return foundUrl
+      }
+      return null
+    } catch (err: any) {
+      console.warn('[WhatsApp] Falha ao recuperar mídia sob demanda:', err)
+      return null
+    }
+  }
 
   // Chave segura para a conversa ativa
   const activeThreadKey = activeThread?.phone || null
@@ -1887,11 +1941,18 @@ Regras obrigatórias:
                                       variant={isInbound ? 'inbound' : 'outbound'}
                                       title={msg.media_name || contentText || 'Mensagem de voz'}
                                     />
-                                    {msg.meta?.caption && (
-                                      <p className="text-[11px] whitespace-pre-wrap pt-1 font-sans">
-                                        {msg.meta.caption}
-                                      </p>
-                                    )}
+                                    {/* Opção consistente de download do áudio */}
+                                    <WhatsAppMediaAttachmentBubble
+                                      mediaType="audio"
+                                      mediaUrl={mediaUrl}
+                                      mediaName={msg.media_name || 'audio_whatsapp.ogg'}
+                                      mediaSize={msg.media_size}
+                                      caption={msg.meta?.caption}
+                                      isInbound={isInbound}
+                                      isAiReply={isAiReply}
+                                      messageId={msg.id}
+                                      onRequestFetchMedia={handleRequestFetchMedia}
+                                    />
                                   </div>
                                 )
                               }
@@ -1899,115 +1960,54 @@ Regras obrigatórias:
                               // Caso 2: Imagem
                               if (isImage) {
                                 return (
-                                  <div className="space-y-1.5">
-                                    {mediaUrl ? (
-                                      <a
-                                        href={mediaUrl}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="block group relative overflow-hidden rounded-lg max-w-xs border border-black/10 shadow-xs"
-                                        title="Clique para abrir imagem original"
-                                      >
-                                        <img
-                                          src={mediaUrl}
-                                          alt={msg.media_name || 'Imagem recebida'}
-                                          className="max-h-60 w-auto rounded-lg object-cover transition-transform group-hover:scale-105"
-                                        />
-                                        <span className="absolute bottom-1 right-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity">
-                                          Ampliar
-                                        </span>
-                                      </a>
-                                    ) : (
-                                      <div
-                                        className={`flex items-center gap-2 p-2 rounded-lg text-xs font-medium border ${
-                                          isInbound
-                                            ? 'bg-slate-50 border-slate-200 text-slate-800'
-                                            : 'bg-blue-950/70 border-blue-800 text-blue-50'
-                                        }`}
-                                      >
-                                        <ImageIcon className="w-4 h-4 text-emerald-400" />
-                                        <span className="text-[11px]">
-                                          {msg.media_name || contentText || 'Imagem'}
-                                        </span>
-                                      </div>
-                                    )}
-                                    {msg.meta?.caption && msg.meta.caption !== contentText && (
-                                      <p className="text-[11px] whitespace-pre-wrap font-sans">
-                                        {msg.meta.caption}
-                                      </p>
-                                    )}
-                                  </div>
+                                  <WhatsAppMediaAttachmentBubble
+                                    mediaType="image"
+                                    mediaUrl={mediaUrl}
+                                    mediaName={msg.media_name || 'imagem.jpg'}
+                                    mediaSize={msg.media_size}
+                                    caption={
+                                      msg.meta?.caption ||
+                                      (contentText && !contentText.startsWith('[Imagem]')
+                                        ? contentText
+                                        : undefined)
+                                    }
+                                    isInbound={isInbound}
+                                    isAiReply={isAiReply}
+                                    messageId={msg.id}
+                                    onOpenViewer={(src, title) =>
+                                      handleOpenImageViewer(
+                                        src,
+                                        title,
+                                        isInbound
+                                          ? msg.contact_name || activeThread.contact_name
+                                          : 'Equipe Ô Vila!',
+                                        timeStr,
+                                      )
+                                    }
+                                    onRequestFetchMedia={handleRequestFetchMedia}
+                                  />
                                 )
                               }
 
                               // Caso 3: Documento (PDF, DOCX, XLS, CSV, ZIP, etc.)
                               if (isDoc) {
                                 const docName = msg.media_name || attachInfo.fileName || contentText
-                                const docExt = (
-                                  msg.media_name?.split('.').pop() ||
-                                  attachInfo.fileExt ||
-                                  'doc'
-                                ).toUpperCase()
-
                                 return (
-                                  <div className="space-y-1">
-                                    <div
-                                      className={`flex items-center gap-2.5 p-2 rounded-lg text-xs font-medium border transition-colors ${
-                                        isInbound
-                                          ? 'bg-slate-50 hover:bg-slate-100/90 border-slate-200 text-slate-800'
-                                          : isAiReply
-                                            ? 'bg-teal-800/80 hover:bg-teal-800 border-teal-600 text-teal-50'
-                                            : 'bg-blue-950/70 hover:bg-blue-950/90 border-blue-800 text-blue-50'
-                                      }`}
-                                    >
-                                      <div
-                                        className={`p-1.5 rounded-md ${
-                                          isInbound
-                                            ? 'bg-blue-100 text-blue-700'
-                                            : 'bg-white/20 text-white'
-                                        }`}
-                                      >
-                                        <FileText className="w-4 h-4 shrink-0" />
-                                      </div>
-                                      <div className="min-w-0 flex-1">
-                                        <p className="truncate font-semibold text-[11px]">
-                                          {docName}
-                                        </p>
-                                        <div className="flex items-center gap-1.5 text-[9px] opacity-75">
-                                          <span className="uppercase font-mono font-bold tracking-wider">
-                                            {docExt}
-                                          </span>
-                                          {msg.media_size ? (
-                                            <>
-                                              <span>•</span>
-                                              <span>{formatBytes(msg.media_size)}</span>
-                                            </>
-                                          ) : null}
-                                        </div>
-                                      </div>
-                                      {mediaUrl && (
-                                        <a
-                                          href={mediaUrl}
-                                          download={docName}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className={`p-1 rounded-md opacity-80 hover:opacity-100 ${
-                                            isInbound
-                                              ? 'hover:bg-slate-200 text-slate-700'
-                                              : 'hover:bg-white/20 text-white'
-                                          }`}
-                                          title="Baixar arquivo"
-                                        >
-                                          <Download className="w-3.5 h-3.5" />
-                                        </a>
-                                      )}
-                                    </div>
-                                    {msg.meta?.caption && msg.meta.caption !== contentText && (
-                                      <p className="text-[11px] whitespace-pre-wrap font-sans pt-0.5">
-                                        {msg.meta.caption}
-                                      </p>
-                                    )}
-                                  </div>
+                                  <WhatsAppMediaAttachmentBubble
+                                    mediaType="document"
+                                    mediaUrl={mediaUrl}
+                                    mediaName={docName}
+                                    mediaSize={msg.media_size}
+                                    caption={
+                                      msg.meta?.caption && msg.meta.caption !== docName
+                                        ? msg.meta.caption
+                                        : undefined
+                                    }
+                                    isInbound={isInbound}
+                                    isAiReply={isAiReply}
+                                    messageId={msg.id}
+                                    onRequestFetchMedia={handleRequestFetchMedia}
+                                  />
                                 )
                               }
 
@@ -2254,6 +2254,16 @@ Regras obrigatórias:
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Diálogo de Visualização Ampliada de Imagens Recebidas com Zoom, Girar e Baixar */}
+      <WhatsAppImageViewerDialog
+        open={imageViewerOpen}
+        onOpenChange={setImageViewerOpen}
+        src={imageViewerSrc}
+        title={imageViewerTitle}
+        senderName={imageViewerSender}
+        timeStr={imageViewerTime}
+      />
     </div>
   )
 }

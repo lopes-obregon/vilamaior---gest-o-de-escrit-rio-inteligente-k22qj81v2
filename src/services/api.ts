@@ -218,4 +218,26 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     }),
+
+  fetchWhatsAppMedia: (
+    messageId: string,
+  ): Promise<{
+    success: boolean
+    media_type?: string
+    media_name?: string
+    media_mimetype?: string
+    media_size?: number
+    media_data_uri?: string
+    media_file?: string
+    media_url?: string
+    cached?: boolean
+    expired?: boolean
+    error?: string
+    details?: string
+  }> =>
+    pb.send('/backend/v1/whatsapp/media-fetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message_id: messageId }),
+    }),
 }
