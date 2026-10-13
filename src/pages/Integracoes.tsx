@@ -510,7 +510,7 @@ export function Integracoes() {
     }
   }
 
-  const webhookUrl = `${window.location.origin}/backend/v1/whatsapp/webhook`
+  const webhookUrl = `${import.meta.env.VITE_POCKETBASE_URL || ''}/backend/v1/whatsapp/webhook`
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text)
@@ -3072,7 +3072,7 @@ export function Integracoes() {
               <CardContent className="space-y-4 text-xs">
                 <div className="p-3 bg-slate-900 text-slate-100 rounded-lg font-mono text-[11px] space-y-1">
                   <span className="text-emerald-400 font-bold">POST</span>{' '}
-                  <span>{window.location.origin}/backend/v1/integrations/webhook/fiscal</span>
+                  <span>{`${import.meta.env.VITE_POCKETBASE_URL || ''}/backend/v1/integrations/webhook/fiscal`}</span>
                 </div>
 
                 <div className="p-3.5 bg-blue-50/70 border border-blue-100 rounded-lg text-slate-700 space-y-2">

@@ -45,6 +45,7 @@ import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { api } from '@/services/api'
 import pb from '@/lib/pocketbase/client'
+import { getUsers } from '@/services/users'
 import { formatBRDateTime } from '@/lib/date-utils'
 import { useRealtime } from '@/hooks/use-realtime'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -409,10 +410,9 @@ function WhatsAppView() {
     message: string
   } | null>(null)
 
-  // Toggle do Agente Ô Vila!
+  // Configuração do Agente Ô Vila! (indicador de auto_reply_enabled)
   const [waConfig, setWaConfig] = useState<any | null>(null)
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false)
-  const [togglingAutoReply, setTogglingAutoReply] = useState(false)
 
   // Modal rápido de cadastro como cliente
   const [quickClientModalOpen, setQuickClientModalOpen] = useState(false)
@@ -844,36 +844,6 @@ function WhatsAppView() {
       // ignore
     }
   }, [activeMessages.length])
-
-  // Toggle do Atendimento Automático
-  const handleToggleAutoReply = async (checked: boolean) => {
-    setTogglingAutoReply(true)
-    try {
-      if (waConfig?.id) {
-        await api.updateWhatsAppConfig(waConfig.id, { auto_reply_enabled: checked })
-        setAutoReplyEnabled(checked)
-        setWaConfig({ ...waConfig, auto_reply_enabled: checked })
-        toast.success(
-          checked
-            ? 'Atendimento automático do Ô Vila! LIGADO no WhatsApp.'
-            : 'Atendimento automático DESLIGADO. Apenas resposta manual na Caixa de Entrada.',
-        )
-      } else {
-        const created = await api.createWhatsAppConfig({
-          provider: 'none',
-          auto_reply_enabled: checked,
-          is_active: true,
-        })
-        setWaConfig(created)
-        setAutoReplyEnabled(checked)
-        toast.success('Configuração criada e atendimento automático atualizado.')
-      }
-    } catch (err: any) {
-      toast.error(err?.message || 'Falha ao alterar atendimento automático.')
-    } finally {
-      setTogglingAutoReply(false)
-    }
-  }
 
   // Envio de resposta rápida direto pela tela
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -1340,7 +1310,7 @@ Regras obrigatórias:
           </div>
         </div>
 
-        {/* Toggle de Atendimento Automático com Agente Ô Vila! */}
+        {/* Indicador de Estado do Atendimento Automático com Agente Ô Vila! (apenas leitura; alterar em /integracoes) */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:p-2.5 shrink-0">
           <div className="flex items-center gap-2">
             <Bot
@@ -1355,17 +1325,34 @@ Regras obrigatórias:
               </span>
             </div>
           </div>
-          <Switch
-            checked={autoReplyEnabled}
-            onCheckedChange={handleToggleAutoReply}
-            disabled={togglingAutoReply}
-          />
+          <div
+            className="flex items-center gap-1.5"
+            title="Estado do atendimento automático. Para alterar, acesse Integrações > WhatsApp."
+          >
+            <Switch
+              checked={autoReplyEnabled}
+              disabled={true}
+              className="cursor-not-allowed opacity-90 data-[state=checked]:bg-emerald-600"
+              aria-label="Indicador de atendimento automático do Ô Vila"
+            />
+            <Badge
+              variant="outline"
+              className={`text-[10px] font-semibold px-1.5 py-0 h-5 ${
+                autoReplyEnabled
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
+            >
+              {autoReplyEnabled ? 'Ativado' : 'Desativado'}
+            </Badge>
+          </div>
           <div className="h-6 w-px bg-slate-200 hidden sm:block" />
           <Link to="/integracoes?tab=whatsapp">
             <Button
               variant="outline"
               size="sm"
               className="text-xs h-8 gap-1 border-slate-300 text-slate-700 hover:text-blue-900"
+              title="Ir para configurações do WhatsApp e atendimento automático"
             >
               <span className="hidden sm:inline">Configurações</span>
               <span className="sm:hidden">Ajustes</span>
@@ -1581,7 +1568,7 @@ Regras obrigatórias:
                 </div>
               ) : (
                 filteredThreads.map((thread) => {
-                  const isSelected = activeThread?.phone === thread.phone
+                  const isSelected = activeThread?.thread_id === thread.thread_id
                   const isClient =
                     thread.classification === 'cliente_atual' || Boolean(thread.client_id)
                   const isUrgent = thread.priority === 'alta'
@@ -1591,7 +1578,7 @@ Regras obrigatórias:
                     <div
                       key={thread.phone || thread.contact_name}
                       onClick={() => {
-                        setSelectedPhone(thread.phone)
+                        setSelectedThreadId(thread.thread_id)
                         setSendInlineError(null)
                         setMobileChatView(true)
                       }}
@@ -1721,6 +1708,14 @@ Regras obrigatórias:
                         <span className="font-medium text-slate-700">
                           {formatPhoneBR(activeThread.phone)}
                         </span>
+                        {activeThread.all_phones && activeThread.all_phones.length > 1 && (
+                          <span
+                            className="text-[11px] font-sans text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5"
+                            title={`Números associados a esta conversa: ${activeThread.all_phones.map((p) => formatPhoneBR(p)).join(', ')}`}
+                          >
+                            +{activeThread.all_phones.length - 1} número(s) unificado(s)
+                          </span>
+                        )}
                         {activeThread.client?.tax_id && (
                           <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
                         )}
