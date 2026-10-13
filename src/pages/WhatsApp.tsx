@@ -503,28 +503,47 @@ function WhatsAppView() {
       })
   }, [])
 
+  // Função auxiliar para normalizar número brasileiro para comparação determinística
+  function normalizeBrPhoneStrict(raw?: string | null): string {
+    if (!raw) return ''
+    let d = String(raw).replace(/\D/g, '')
+    if (!d) return ''
+    if (d.startsWith('55') && d.length >= 12) {
+      d = d.slice(2)
+    }
+    if (d.length === 11) {
+      return d
+    }
+    if (d.length === 10) {
+      const ddd = d.slice(0, 2)
+      const rest = d.slice(2)
+      return `${ddd}9${rest}`
+    }
+    return d
+  }
+
   // Agrupar mensagens em conversas unificadas por PESSOA / CLIENTE CADASTRADO:
   // - Se o remetente pertence a um cliente cadastrado, TODOS os telefones desse cliente aparecem em UMA única conversa
   // - Se o remetente não é cadastrado, agrupa por número de telefone
   const threads = useMemo(() => {
-    // 1. Mapear telefones conhecidos para o respectivo cliente
+    // 1. Mapear telefones conhecidos para o respectivo cliente com chave estrita (DDI removido + 9º dígito normalizado)
     const phoneToClientMap = new Map<string, any>()
     for (const c of registeredClients) {
-      if (!c) continue
-      const pRaw = normalizePhone(c.phone)
-      if (pRaw && pRaw.length >= 8) {
-        phoneToClientMap.set(pRaw, c)
-        // Guardar também os últimos 8 e 9 dígitos para match tolerante a DDI (+55) ou falta do 9º dígito
-        if (pRaw.length >= 8) phoneToClientMap.set(pRaw.slice(-8), c)
-        if (pRaw.length >= 9) phoneToClientMap.set(pRaw.slice(-9), c)
-        if (pRaw.length >= 10) phoneToClientMap.set(pRaw.slice(-10), c)
-        if (pRaw.length >= 11) phoneToClientMap.set(pRaw.slice(-11), c)
+      if (!c || !c.phone) continue
+      const canon = normalizeBrPhoneStrict(c.phone)
+      const rawDigits = normalizePhone(c.phone)
+      if (canon && canon.length >= 10) {
+        phoneToClientMap.set(canon, c)
+      }
+      if (rawDigits && rawDigits.length >= 10) {
+        phoneToClientMap.set(rawDigits, c)
       }
     }
 
-    // Função de resolução de cliente
+    // Função de resolução de cliente estrita:
+    // Nunca associa por sufixo de 8 dígitos ou nomes genéricos sem confirmação de DDD
     function resolveClientForMessage(msg: WhatsAppMessageRecord): any | null {
-      // Prioridade 1: expand.client_id
+      // Prioridade 1: expand.client_id explícito na mensagem
       if (msg.expand?.client_id && msg.expand.client_id.id) {
         return msg.expand.client_id
       }
@@ -533,28 +552,17 @@ function WhatsAppView() {
         const found = registeredClients.find((c) => c.id === msg.client_id)
         if (found) return found
       }
-      // Prioridade 3: match por telefone do cliente
-      const digits = normalizePhone(msg.phone)
-      if (digits && digits.length >= 8) {
-        if (phoneToClientMap.has(digits)) return phoneToClientMap.get(digits)
-        if (digits.length >= 11 && phoneToClientMap.has(digits.slice(-11))) {
-          return phoneToClientMap.get(digits.slice(-11))
+      // Prioridade 3: match canônico exato de telefone (com DDD obrigatório, mín 10 dígitos)
+      const msgPhone = msg.phone
+      if (msgPhone) {
+        const canonMsg = normalizeBrPhoneStrict(msgPhone)
+        const rawDigits = normalizePhone(msgPhone)
+        if (canonMsg && canonMsg.length >= 10 && phoneToClientMap.has(canonMsg)) {
+          return phoneToClientMap.get(canonMsg)
         }
-        if (digits.length >= 9 && phoneToClientMap.has(digits.slice(-9))) {
-          return phoneToClientMap.get(digits.slice(-9))
+        if (rawDigits && rawDigits.length >= 10 && phoneToClientMap.has(rawDigits)) {
+          return phoneToClientMap.get(rawDigits)
         }
-        if (digits.length >= 8 && phoneToClientMap.has(digits.slice(-8))) {
-          return phoneToClientMap.get(digits.slice(-8))
-        }
-      }
-      // Prioridade 4: match por nome do cliente exato se for cliente cadastrado
-      if (msg.contact_name && msg.contact_name.length >= 4) {
-        const cNameLower = msg.contact_name.toLowerCase().trim()
-        const byName = registeredClients.find((c) => {
-          const uName = (c.name || '').toLowerCase().trim()
-          return uName && uName === cNameLower
-        })
-        if (byName) return byName
       }
       return null
     }
@@ -565,12 +573,16 @@ function WhatsAppView() {
       const msg = messages[i]
       if (!msg) continue
 
-      const resolvedClient = resolveClientForMessage(msg)
-      const rawPhone = normalizePhone(msg.phone) || 'sem_numero'
+      // Extrair o identificador do remetente
+      const rawMsgPhone = normalizePhone(msg.phone) || 'sem_numero'
 
-      // Chave única de agrupamento: se pertence a um cliente cadastrado, agrupa pelo ID do cliente!
-      // Caso contrário, agrupa pelo telefone limpo do remetente
-      const threadKey = resolvedClient ? `client_${resolvedClient.id}` : `phone_${rawPhone}`
+      // Resolver cliente somente se o número da mensagem bater com o cliente
+      const resolvedClient = resolveClientForMessage(msg)
+
+      // Chave única de agrupamento:
+      // Se há cliente confirmado E o número coincide com o cliente (ou foi explicitamente atribuído), usa `client_${resolvedClient.id}`.
+      // Se for número de terceiro não associado ao cliente, fica em seu próprio `phone_${rawMsgPhone}`.
+      const threadKey = resolvedClient ? `client_${resolvedClient.id}` : `phone_${rawMsgPhone}`
 
       // Determinar se esta mensagem específica é não lida
       const isUnread =
@@ -593,15 +605,15 @@ function WhatsAppView() {
           (msg.meta && typeof msg.meta === 'object' && msg.meta.push_name) || msg.contact_name
         const rawPhoneClean = normalizePhone(msg.phone)
         const isBrokenId = !rawPhoneClean || rawPhoneClean.length < 10
-        const phoneFormatted = formatPhoneBR(msg.phone || rawPhone)
+        const phoneFormatted = formatPhoneBR(msg.phone || rawMsgPhone)
         const fallbackName = isBrokenId ? 'Contato WhatsApp' : phoneFormatted
         const contactName =
           (resolvedClient && (resolvedClient.name || resolvedClient.corporate_name)) ||
           msg.expand?.client_id?.name ||
-          (pushOrContactName && pushOrContactName !== rawPhone ? pushOrContactName : '') ||
+          (pushOrContactName && pushOrContactName !== rawMsgPhone ? pushOrContactName : '') ||
           fallbackName
 
-        const effectivePhone = msg.phone || rawPhone
+        const effectivePhone = msg.phone || rawMsgPhone
 
         map.set(threadKey, {
           thread_id: threadKey,
@@ -625,7 +637,7 @@ function WhatsAppView() {
         thread.messages.push(msg)
 
         // Registrar telefone na lista de números do cliente se ainda não estiver
-        const curPhone = msg.phone || rawPhone
+        const curPhone = msg.phone || rawMsgPhone
         if (curPhone && thread.all_phones && !thread.all_phones.includes(curPhone)) {
           thread.all_phones.push(curPhone)
         }

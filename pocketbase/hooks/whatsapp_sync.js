@@ -94,19 +94,53 @@ routerAdd(
       console.warn('[whatsapp_sync] Erro ao carregar usuários:', uErr)
     }
 
-    function findClientMatch(digits) {
-      if (!digits) return null
-      const dLast8 = digits.slice(-8)
+    function normalizeBrPhoneCanonical(raw) {
+      if (!raw) return ''
+      let digits = String(raw).replace(/\D/g, '')
+      if (!digits) return ''
+      // Se vier com prefixo 55 internacional
+      if (digits.startsWith('55') && digits.length >= 12) {
+        digits = digits.slice(2)
+      }
+      // Se sobrou 10 ou 11 dígitos (DDD + 8 ou 9 dígitos)
+      if (digits.length === 11) {
+        return digits // ex: 6798707059 -> 67998707059 ou ddd + 9 digitos
+      }
+      if (digits.length === 10) {
+        // Inserir 9 no número móvel (DDD + 9 + 8 dígitos) se DDD for válido
+        const ddd = digits.slice(0, 2)
+        const rest = digits.slice(2)
+        return `${ddd}9${rest}`
+      }
+      return digits
+    }
+
+    function findClientMatch(rawDigits) {
+      if (!rawDigits) return null
+      const normInput = normalizeBrPhoneCanonical(rawDigits)
+      const plainDigits = String(rawDigits).replace(/\D/g, '')
+
       for (let i = 0; i < clientMap.length; i++) {
         const c = clientMap[i]
         if (!c.phoneDigits) continue
-        if (
-          digits === c.phoneDigits ||
-          (dLast8.length >= 8 && c.phoneDigits.slice(-8) === dLast8) ||
-          (digits.length >= 8 && c.phoneDigits.endsWith(digits)) ||
-          (c.phoneDigits.length >= 8 && digits.endsWith(c.phoneDigits))
-        ) {
+
+        const normClient = normalizeBrPhoneCanonical(c.phoneDigits)
+
+        // 1. Match canônico exato (DDI ignorado, 9º dígito normalizado no padrão brasileiro de 11 dígitos)
+        if (normInput && normClient && normInput.length >= 10 && normInput === normClient) {
           return c
+        }
+
+        // 2. Match de dígitos brutos exatos
+        if (plainDigits && c.phoneDigits && plainDigits === c.phoneDigits) {
+          return c
+        }
+
+        // 3. Match com DDD obrigatório (mínimo 10 dígitos) - NUNCA comparar apenas os 8 últimos dígitos soltos
+        if (normInput.length >= 10 && normClient.length >= 10) {
+          if (normInput.slice(-10) === normClient.slice(-10)) {
+            return c
+          }
         }
       }
       return null
@@ -356,6 +390,9 @@ routerAdd(
     const fetchMessagesUrl = `${baseUrl}/messages/fetch/${encodeURIComponent(instanceName)}`
     const findMessagesV1Url = `${baseUrl}/messages/findMessages/${encodeURIComponent(instanceName)}`
 
+    // Cache para busca global de mensagens: se a Evolution não suporta filtro por remoteJid no endpoint findMessages
+    // e retorna a listagem global de todas as mensagens da instância, buscamos apenas UMA vez e agrupamos em memória por remoteJid!
+    let globalMessagesCache = null
     // Registro das últimas falhas HTTP de busca de mensagens para diagnóstico claro
     let lastMsgHttpError = ''
     let loggedAttemptsCount = 0
@@ -381,6 +418,46 @@ routerAdd(
       return []
     }
 
+    // 4.1. Se a Evolution v2 retorna mensagens globais paginadas via findMessages (onde where.remoteJid é ignorado ou não suportado),
+    // carregamos uma amostra global das últimas mensagens para distribuir rigorosamente pelo remoteJid real de cada uma:
+    let instanceWideMessages = []
+    try {
+      const globalRes = $http.send({
+        url: findMessagesUrl,
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ take: 100 }),
+        timeout: 15,
+      })
+      if (globalRes.statusCode >= 200 && globalRes.statusCode < 300) {
+        const list = parseMessagesResponse(globalRes)
+        if (Array.isArray(list) && list.length > 0) {
+          instanceWideMessages = list
+          console.log(
+            '[whatsapp_sync] Carregadas',
+            list.length,
+            'mensagens recentes da instância para mapeamento estrito.',
+          )
+        }
+      }
+    } catch (gErr) {
+      console.warn('[whatsapp_sync] Aviso na consulta global de mensagens:', gErr)
+    }
+
+    // Mapear instanceWideMessages por remoteJid canônico
+    const messagesByJid = {}
+    for (let g = 0; g < instanceWideMessages.length; g++) {
+      const gm = instanceWideMessages[g]
+      if (!gm) continue
+      const gKey = gm.key || {}
+      const gJid = (gKey.remoteJid || gm.remoteJid || '').toString().trim()
+      if (!gJid || gJid.includes('@g.us') || gJid.includes('@broadcast')) continue
+      const gDigits = gJid.replace(/@.*$/, '').replace(/\D/g, '')
+      if (!gDigits || gDigits.length < 10) continue
+      if (!messagesByJid[gDigits]) messagesByJid[gDigits] = []
+      messagesByJid[gDigits].push(gm)
+    }
+
     for (let i = 0; i < targets.length; i++) {
       const target = targets[i]
       const cleanDigits = target.jid.replace(/@.*$/, '').replace(/\D/g, '')
@@ -391,10 +468,10 @@ routerAdd(
       const clientId = matchedClient ? matchedClient.id : ''
       const contactDisplayName = (matchedClient && matchedClient.name) || target.name || cleanDigits
 
-      // Tentar buscar mensagens dessa conversa na Evolution através de múltiplos formatos
-      let remoteMsgs = []
-      let lastAttemptStatus = ''
-
+      // Verificar se temos mensagens para este contato no cache global indexado por remoteJid
+      let remoteMsgs = messagesByJid[cleanDigits] || []
+      let lastAttemptStatus =
+        remoteMsgs.length > 0 ? `Cache global (${remoteMsgs.length} msgs)` : ''
       // JID oficial e variações
       const fullJid = target.jid.includes('@') ? target.jid : `${target.jid}@s.whatsapp.net`
       const phoneOnly = cleanDigits
@@ -462,52 +539,75 @@ routerAdd(
         },
       ]
 
-      for (let aIdx = 0; aIdx < attempts.length; aIdx++) {
-        const att = attempts[aIdx]
-        try {
-          const reqOpts = {
-            url: att.url,
-            method: att.method,
-            headers: headers,
-            timeout: 15,
-          }
-          if (att.body) reqOpts.body = att.body
-
-          const res = $http.send(reqOpts)
-          const snippet = (res.raw || '').toString().slice(0, 180)
-
-          // Log em nível warn apenas para as primeiras conversas para depuração detalhada sem poluir
-          if (loggedAttemptsCount < 12) {
-            console.warn(
-              `[whatsapp_sync] Tentativa [${att.name}] para ${fullJid} -> HTTP ${res.statusCode}: ${snippet}`,
-            )
-            loggedAttemptsCount++
-          }
-
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            const list = parseMessagesResponse(res)
-            if (list.length > 0) {
-              remoteMsgs = list
-              lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (${list.length} msgs)`
-              break
-            } else {
-              lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (vazio)`
+      if (remoteMsgs.length === 0) {
+        for (let aIdx = 0; aIdx < attempts.length; aIdx++) {
+          const att = attempts[aIdx]
+          try {
+            const reqOpts = {
+              url: att.url,
+              method: att.method,
+              headers: headers,
+              timeout: 15,
             }
-          } else {
-            lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}]: ${snippet}`
+            if (att.body) reqOpts.body = att.body
+
+            const res = $http.send(reqOpts)
+            const snippet = (res.raw || '').toString().slice(0, 180)
+
+            // Log em nível warn apenas para as primeiras conversas para depuração detalhada sem poluir
+            if (loggedAttemptsCount < 12) {
+              console.warn(
+                `[whatsapp_sync] Tentativa [${att.name}] para ${fullJid} -> HTTP ${res.statusCode}: ${snippet}`,
+              )
+              loggedAttemptsCount++
+            }
+
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              const list = parseMessagesResponse(res)
+              if (list.length > 0) {
+                // FILTRAR RIGOROSAMENTE apenas mensagens que pertençam de fato a este remoteJid
+                const filtered = []
+                for (let l = 0; l < list.length; l++) {
+                  const itemMsg = list[l]
+                  const itemKey = (itemMsg && itemMsg.key) || {}
+                  const itemJid = (itemKey.remoteJid || (itemMsg && itemMsg.remoteJid) || '')
+                    .toString()
+                    .trim()
+                  if (itemJid && itemJid.includes('@s.whatsapp.net')) {
+                    const itemDigits = itemJid.replace(/@.*$/, '').replace(/\D/g, '')
+                    if (
+                      itemDigits === cleanDigits ||
+                      (cleanDigits.length >= 10 && itemDigits.endsWith(cleanDigits.slice(-10)))
+                    ) {
+                      filtered.push(itemMsg)
+                    }
+                  }
+                }
+                if (filtered.length > 0) {
+                  remoteMsgs = filtered
+                  lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (${filtered.length} msgs filtradas)`
+                  break
+                } else {
+                  lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (retornou ${list.length} msgs mas nenhuma pertence ao JID ${cleanDigits})`
+                }
+              } else {
+                lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (vazio)`
+              }
+            } else {
+              lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}]: ${snippet}`
+              lastMsgHttpError = lastAttemptStatus
+            }
+          } catch (callErr) {
+            const errMsg = (callErr && callErr.message) || String(callErr)
+            lastAttemptStatus = `Erro via [${att.name}]: ${errMsg}`
             lastMsgHttpError = lastAttemptStatus
-          }
-        } catch (callErr) {
-          const errMsg = (callErr && callErr.message) || String(callErr)
-          lastAttemptStatus = `Erro via [${att.name}]: ${errMsg}`
-          lastMsgHttpError = lastAttemptStatus
-          if (loggedAttemptsCount < 12) {
-            console.warn(`[whatsapp_sync] Exceção em [${att.name}]:`, errMsg)
-            loggedAttemptsCount++
+            if (loggedAttemptsCount < 12) {
+              console.warn(`[whatsapp_sync] Exceção em [${att.name}]:`, errMsg)
+              loggedAttemptsCount++
+            }
           }
         }
       }
-
       // Se o target já veio do findChats com última mensagem (lastMessage) e remoteMsgs veio vazio
       if (
         remoteMsgs.length === 0 &&
@@ -536,26 +636,51 @@ routerAdd(
         const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
         const msgId = String(key.id || m.id || m.messageId || '')
 
-        // Identificar o remoteJid real da própria mensagem (se disponível), com fallback para o JID do target
+        // Identificar o remoteJid real da própria mensagem (se disponível)
         let msgJid = (key.remoteJid || m.remoteJid || '').toString().trim()
-        if (!msgJid.includes('@s.whatsapp.net')) {
-          msgJid = fullJid
-        }
-        // Extrair número limpo de telefone da mensagem ou do chat (nunca IDs curtos)
-        let msgDigits = msgJid.replace(/@.*$/, '').replace(/\D/g, '')
-        if (!msgDigits || msgDigits.length < 10) {
-          msgDigits = cleanDigits
-        }
-
-        // Se mesmo assim não tiver pelo menos 8 dígitos, não gravar para evitar lixo
-        if (!msgDigits || msgDigits.length < 8) {
+        if (
+          msgJid.includes('@g.us') ||
+          msgJid.includes('@broadcast') ||
+          msgJid.includes('status@broadcast')
+        ) {
+          // Descartar mensagens de grupos ou transmissões
           continue
         }
+
+        let actualPhoneDigits = ''
+        if (msgJid && msgJid.includes('@s.whatsapp.net')) {
+          actualPhoneDigits = msgJid.replace(/@.*$/, '').replace(/\D/g, '')
+        }
+
+        // CRUCIAL: Se a mensagem NÃO tem remoteJid legítimo próprio e a busca não foi filtrada por JID no backend (ex: retornou dump geral de 1316 msgs),
+        // NUNCA assumir cegamente o cleanDigits do alvo do loop!
+        if (!actualPhoneDigits || actualPhoneDigits.length < 10) {
+          if (cleanDigits && cleanDigits.length >= 10 && lastAttemptStatus.includes('HTTP 200')) {
+            actualPhoneDigits = cleanDigits
+            msgJid = fullJid
+          } else {
+            continue
+          }
+        }
+
+        // Se a mensagem possui um remoteJid que NÃO corresponde à conversa atual,
+        // só aceitar se tiver pelo menos 10 dígitos (DDD + número) para seu próprio número real!
+        const msgDigits = actualPhoneDigits
+        if (!msgDigits || msgDigits.length < 10) {
+          continue
+        }
+
+        // Resolver o cliente correto para o REMETENTE REAL DA MENSAGEM (msgDigits), NÃO do target da iteração!
+        const msgClient = findClientMatch(msgDigits)
+        const msgClientId = msgClient ? msgClient.id : ''
 
         // Nome do remetente específico da mensagem, com fallback para o contato da conversa
         const msgPushName = (m.pushName || (key && key.participant) || '').toString().trim()
         const resolvedContactName =
-          (matchedClient && matchedClient.name) || msgPushName || target.name || msgDigits
+          (msgClient && msgClient.name) ||
+          msgPushName ||
+          (msgDigits === cleanDigits ? target.name : '') ||
+          msgDigits
 
         // Extrair texto da mensagem e dados de mídia em todos os nós conhecidos da Evolution
         let text = ''
@@ -638,12 +763,12 @@ routerAdd(
         // Gravar nova mensagem na coleção whatsapp_messages
         try {
           const rec = new Record(msgCol)
-          if (clientId) rec.set('client_id', clientId)
+          if (msgClientId) rec.set('client_id', msgClientId)
           rec.set('phone', msgDigits)
           rec.set('contact_name', resolvedContactName)
           rec.set('direction', direction)
           rec.set('content', text)
-          rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
+          rec.set('classification', msgClientId ? 'cliente_atual' : 'desconhecido')
           rec.set('priority', 'media')
           if (syncMediaType) rec.set('media_type', syncMediaType)
           if (syncMediaName) rec.set('media_name', syncMediaName)

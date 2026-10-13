@@ -436,32 +436,63 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     const content = (item.content || '').trim()
     const lowerContent = content.toLowerCase()
 
-    // 1. Identificar cliente na coleção users
+    // Função canônica para normalizar telefone brasileiro (DDD + número com 9 dígitos padronizados)
+    function normalizeBrPhoneWebhook(raw) {
+      if (!raw) return ''
+      let digits = String(raw).replace(/\D/g, '')
+      if (!digits) return ''
+      if (digits.startsWith('55') && digits.length >= 12) {
+        digits = digits.slice(2)
+      }
+      if (digits.length === 11) {
+        return digits
+      }
+      if (digits.length === 10) {
+        const ddd = digits.slice(0, 2)
+        const rest = digits.slice(2)
+        return `${ddd}9${rest}`
+      }
+      return digits
+    }
+
+    // 1. Identificar cliente na coleção users com correspondência estrita (evita falso-positivo)
     let clientId = ''
     let matchedUser = null
     let classification = 'desconhecido'
     let contactDisplayName = item.contactName || ''
+
+    const normIncomingPhone = normalizeBrPhoneWebhook(cleanDigits)
 
     try {
       const users = $app.findRecordsByFilter('users', '', '-created', 500, 0)
       for (let uIdx = 0; uIdx < users.length; uIdx++) {
         const u = users[uIdx]
         const uPhone = (u.getString('phone') || '').replace(/\D/g, '')
-        // Normalização flexível com DDI/DDD: match se dígitos forem iguais, ou se um terminar com o outro (com no mínimo 8 dígitos significativos)
-        if (uPhone && cleanDigits) {
-          const directMatch = uPhone === cleanDigits
-          const uLast8 = uPhone.slice(-8)
-          const cleanLast8 = cleanDigits.slice(-8)
-          const last8Match = uLast8.length >= 8 && uLast8 === cleanLast8
-          const endsMatch =
-            (cleanDigits.length >= 8 && uPhone.endsWith(cleanDigits)) ||
-            (uPhone.length >= 8 && cleanDigits.endsWith(uPhone))
-          if (directMatch || last8Match || endsMatch) {
-            clientId = u.id
-            matchedUser = u
-            contactDisplayName = u.getString('name') || contactDisplayName
-            break
-          }
+        if (!uPhone || !cleanDigits) continue
+
+        const normUserPhone = normalizeBrPhoneWebhook(uPhone)
+
+        // 1. Match canônico exato (DDD + 9 dígitos, ex: 6798707059 normalizado com 9)
+        const canonMatch =
+          normIncomingPhone &&
+          normUserPhone &&
+          normIncomingPhone.length >= 10 &&
+          normIncomingPhone === normUserPhone
+
+        // 2. Match de dígitos brutos exatos
+        const directMatch = uPhone === cleanDigits
+
+        // 3. Match com DDD obrigatório (mínimo 10 dígitos) - NUNCA comparar apenas os 8 últimos dígitos
+        const dddMatch =
+          normIncomingPhone.length >= 10 &&
+          normUserPhone.length >= 10 &&
+          normIncomingPhone.slice(-10) === normUserPhone.slice(-10)
+
+        if (canonMatch || directMatch || dddMatch) {
+          clientId = u.id
+          matchedUser = u
+          contactDisplayName = u.getString('name') || contactDisplayName
+          break
         }
       }
     } catch (userErr) {
