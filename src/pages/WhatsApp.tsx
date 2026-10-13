@@ -17,6 +17,9 @@ import {
   ChevronLeft,
   DownloadCloud,
   ShieldAlert,
+  FileText,
+  Paperclip,
+  Download,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -112,10 +115,15 @@ function normalizePhone(phone?: string | null): string {
 }
 
 // Formata número de telefone brasileiro para visualização limpa: (67) 99985-5127 ou +DDI
+// Rejeita identificadores quebrados curtos (ex: "0383640", "03883") exibindo rótulo neutro
 function formatPhoneBR(rawPhone?: string | null): string {
-  if (!rawPhone) return 'Sem número'
+  if (!rawPhone) return 'Número não disponível'
   const digits = String(rawPhone).replace(/\D/g, '')
-  if (!digits) return String(rawPhone)
+
+  // Se não tiver dígitos ou tiver menos de 10 dígitos (caso típico de ID interno legado quebrado)
+  if (!digits || digits.length < 10) {
+    return 'Número não disponível'
+  }
 
   // Se tiver DDI 55 na frente
   let local = digits
@@ -146,8 +154,71 @@ function formatPhoneBR(rawPhone?: string | null): string {
     return `+${digits}`
   }
 
-  // Caso seja ID interno curto legado ou quebrado
-  return rawPhone
+  return 'Número não disponível'
+}
+
+// Helper para detecção e exibição visual de anexos / documentos embutidos no conteúdo
+function detectAttachment(content?: string | null): {
+  isFile: boolean
+  fileName: string
+  fileExt: string
+} {
+  if (!content || typeof content !== 'string') return { isFile: false, fileName: '', fileExt: '' }
+  const trimmed = content.trim()
+  // Padrão típico: "arquivo.pdf", "DARF-49811004000149-2026-10-06-01.pdf", "1 - NFS-e.pdf", etc.
+  const fileRegex = /^[\w\s\-_().,]+\.(pdf|docx?|xlsx?|xml|zip|png|jpe?g)$/i
+  if (fileRegex.test(trimmed)) {
+    const ext = (trimmed.split('.').pop() || '').toLowerCase()
+    return { isFile: true, fileName: trimmed, fileExt: ext }
+  }
+  return { isFile: false, fileName: '', fileExt: '' }
+}
+
+// Separador visual amigável de datas no padrão pt-BR ("Hoje", "Ontem" ou "DD de Mês de AAAA")
+function formatMessageDateSeparator(dateStr?: string | null): string {
+  if (!dateStr) return ''
+  try {
+    const d = new Date(dateStr)
+    if (isNaN(d.getTime())) return ''
+
+    const today = new Date()
+    const isToday =
+      d.getDate() === today.getDate() &&
+      d.getMonth() === today.getMonth() &&
+      d.getFullYear() === today.getFullYear()
+
+    if (isToday) return 'Hoje'
+
+    const yesterday = new Date(today)
+    yesterday.setDate(today.getDate() - 1)
+    const isYesterday =
+      d.getDate() === yesterday.getDate() &&
+      d.getMonth() === yesterday.getMonth() &&
+      d.getFullYear() === yesterday.getFullYear()
+
+    if (isYesterday) return 'Ontem'
+
+    const meses = [
+      'Janeiro',
+      'Fevereiro',
+      'Março',
+      'Abril',
+      'Maio',
+      'Junho',
+      'Julho',
+      'Agosto',
+      'Setembro',
+      'Outubro',
+      'Novembro',
+      'Dezembro',
+    ]
+    const dia = String(d.getDate()).padStart(2, '0')
+    const mes = meses[d.getMonth()]
+    const ano = d.getFullYear()
+    return `${dia} de ${mes} de ${ano}`
+  } catch {
+    return ''
+  }
 }
 
 // Extrai iniciais seguras sem estourar exceção
@@ -395,10 +466,14 @@ function WhatsAppView() {
         // Nome de contato prioritário: Cliente cadastrado > pushName/contact_name > Telefone formatado
         const pushOrContactName =
           (msg.meta && typeof msg.meta === 'object' && msg.meta.push_name) || msg.contact_name
+        const rawPhoneClean = normalizePhone(msg.phone)
+        const isBrokenId = !rawPhoneClean || rawPhoneClean.length < 10
+        const phoneFormatted = formatPhoneBR(msg.phone || rawPhone)
+        const fallbackName = isBrokenId ? 'Contato WhatsApp' : phoneFormatted
         const contactName =
           msg.expand?.client_id?.name ||
           (pushOrContactName && pushOrContactName !== rawPhone ? pushOrContactName : '') ||
-          formatPhoneBR(msg.phone || rawPhone)
+          fallbackName
 
         map.set(key, {
           phone: msg.phone || rawPhone,
@@ -1508,49 +1583,134 @@ Regras obrigatórias:
                 )}
 
                 {/* Área de Mensagens (Thread) com scroll interno independente */}
-                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
-                  {activeMessages.map((msg) => {
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3 bg-slate-50/40">
+                  {activeMessages.map((msg, idx) => {
                     if (!msg) return null
-                    const isInbound = msg.direction === 'inbound'
-                    const isAiReply = Boolean(msg.meta?.auto_reply)
+
+                    // Tolerância total a dados incompletos: direção padrão é inbound por segurança
+                    const isInbound =
+                      msg.direction === 'inbound' ||
+                      (!msg.direction && msg.direction !== 'outbound')
+                    const isAiReply =
+                      Boolean(msg.meta?.auto_reply) || msg.meta?.origin === 'ai_agent'
                     const timeStr = formatSafeTime(msg.created)
+                    const contentText = getSafeText(msg.content)
+                    const attachInfo = detectAttachment(contentText)
+
+                    // Cálculo de separador de data quando a mensagem for de um dia diferente da anterior
+                    const msgDayKey = (msg.created || '').slice(0, 10)
+                    const prevMsgDayKey =
+                      idx > 0 ? (activeMessages[idx - 1]?.created || '').slice(0, 10) : ''
+                    const showDateSeparator =
+                      idx === 0 || (msgDayKey && msgDayKey !== prevMsgDayKey)
+                    const dateSeparatorLabel = showDateSeparator
+                      ? formatMessageDateSeparator(msg.created)
+                      : ''
 
                     return (
-                      <div
-                        key={msg.id || Math.random().toString()}
-                        className={`flex flex-col ${isInbound ? 'items-start' : 'items-end'}`}
-                      >
-                        <div
-                          className={`max-w-[85%] sm:max-w-[80%] rounded-2xl px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs shadow-2xs space-y-1 ${
-                            isInbound
-                              ? 'bg-white text-slate-900 border border-slate-200/80 rounded-tl-xs'
-                              : isAiReply
-                                ? 'bg-teal-700 text-white rounded-tr-xs'
-                                : 'bg-blue-900 text-white rounded-tr-xs'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 mb-0.5">
-                            <span className="font-semibold flex items-center gap-1">
-                              {isInbound ? (
-                                msg.contact_name || activeThread.contact_name || 'Interlocutor'
-                              ) : isAiReply ? (
-                                <>
-                                  <Bot className="w-3 h-3" /> Ô Vila! (IA Automática)
-                                </>
-                              ) : (
-                                'Equipe Ô Vila!'
-                              )}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              {timeStr || '-'}
-                              {!isInbound && (
-                                <CheckCheck className="w-3 h-3 text-emerald-300 inline" />
-                              )}
+                      <div key={msg.id || `msg_${idx}`} className="space-y-3">
+                        {/* Separador visual de data */}
+                        {showDateSeparator && dateSeparatorLabel && (
+                          <div className="flex items-center justify-center my-3">
+                            <span className="px-3 py-0.5 text-[10px] font-semibold text-slate-500 bg-white/90 border border-slate-200/80 rounded-full shadow-2xs">
+                              {dateSeparatorLabel}
                             </span>
                           </div>
-                          <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words">
-                            {getSafeText(msg.content)}
-                          </p>
+                        )}
+
+                        {/* Linha da Mensagem: Cliente à ESQUERDA, Equipe à DIREITA */}
+                        <div
+                          className={`flex items-end gap-2 ${
+                            isInbound ? 'justify-start' : 'justify-end'
+                          }`}
+                        >
+                          {/* Avatar do cliente à esquerda quando inbound */}
+                          {isInbound && (
+                            <div
+                              className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold shrink-0 shadow-2xs"
+                              title={msg.contact_name || activeThread.contact_name || 'Cliente'}
+                            >
+                              {getSafeInitials(msg.contact_name || activeThread.contact_name)}
+                            </div>
+                          )}
+
+                          {/* Bolha da Mensagem */}
+                          <div
+                            className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-xs shadow-xs space-y-1.5 transition-shadow ${
+                              isInbound
+                                ? 'bg-white text-slate-900 border border-slate-200 rounded-bl-xs'
+                                : isAiReply
+                                  ? 'bg-teal-700 text-white rounded-br-xs'
+                                  : 'bg-blue-900 text-white rounded-br-xs'
+                            }`}
+                          >
+                            {/* Cabeçalho da bolha: Remetente e Horário */}
+                            <div
+                              className={`flex items-center justify-between gap-3 text-[10px] pb-0.5 border-b ${
+                                isInbound
+                                  ? 'text-slate-500 border-slate-100'
+                                  : isAiReply
+                                    ? 'text-teal-100 border-teal-600/50'
+                                    : 'text-blue-100 border-blue-800/60'
+                              }`}
+                            >
+                              <span className="font-semibold flex items-center gap-1 truncate">
+                                {isInbound ? (
+                                  msg.contact_name || activeThread.contact_name || 'Cliente'
+                                ) : isAiReply ? (
+                                  <>
+                                    <Bot className="w-3 h-3 text-teal-200" />
+                                    <span>Ô Vila! (IA Automática)</span>
+                                  </>
+                                ) : (
+                                  'Equipe Ô Vila!'
+                                )}
+                              </span>
+
+                              <span className="flex items-center gap-1 shrink-0 font-mono">
+                                <span>{timeStr || '-'}</span>
+                                {/* Check de entrega (check-check) APENAS nas mensagens nossas enviadas */}
+                                {!isInbound && (
+                                  <CheckCheck className="w-3 h-3 text-emerald-300 inline" />
+                                )}
+                              </span>
+                            </div>
+
+                            {/* Conteúdo: Anexo em formato Chip OU Texto corrido */}
+                            {attachInfo.isFile ? (
+                              <div
+                                className={`flex items-center gap-2 p-2 rounded-lg text-xs font-medium border ${
+                                  isInbound
+                                    ? 'bg-slate-50 border-slate-200 text-slate-800'
+                                    : isAiReply
+                                      ? 'bg-teal-800/80 border-teal-600 text-teal-50'
+                                      : 'bg-blue-950/70 border-blue-800 text-blue-50'
+                                }`}
+                              >
+                                <div
+                                  className={`p-1.5 rounded-md ${
+                                    isInbound
+                                      ? 'bg-blue-100 text-blue-700'
+                                      : 'bg-white/20 text-white'
+                                  }`}
+                                >
+                                  <FileText className="w-4 h-4 shrink-0" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate font-semibold text-[11px]">
+                                    {attachInfo.fileName}
+                                  </p>
+                                  <span className="text-[9px] uppercase tracking-wider opacity-75">
+                                    {attachInfo.fileExt}
+                                  </span>
+                                </div>
+                              </div>
+                            ) : (
+                              <p className="whitespace-pre-wrap leading-relaxed text-[12px] break-words font-sans">
+                                {contentText || '[Mensagem sem texto]'}
+                              </p>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )
