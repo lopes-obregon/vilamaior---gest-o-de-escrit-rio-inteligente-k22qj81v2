@@ -418,27 +418,112 @@ routerAdd(
       return []
     }
 
-    // 4.1. Se a Evolution v2 retorna mensagens globais paginadas via findMessages (onde where.remoteJid é ignorado ou não suportado),
-    // carregamos uma amostra global das últimas mensagens para distribuir rigorosamente pelo remoteJid real de cada uma:
+    // 4.1. Carregamento de mensagens da instância via /chat/findMessages.
+    // Observação importante sobre a Evolution API v2:
+    // O endpoint /chat/findMessages muitas vezes ignora o filtro where.remoteJid e pagina a partir
+    // das mensagens mais antigas (ordem crescente por padrão).
+    // Para capturar as mensagens RECENTES de cada contato:
+    // a) Buscamos com parâmetros de ordenação decrescente ({ order: 'desc' }, { orderBy: { messageTimestamp: 'desc' } }).
+    // b) Se a API retornar paginação com 'pages'/'total', buscamos as últimas páginas (onde estão as mensagens recentes).
+    // c) Fazemos paginação reversa ou ordenação decrescente para cobrir as mensagens mais recentes da instância.
     let instanceWideMessages = []
     try {
-      const globalRes = $http.send({
+      // 1ª tentativa: buscar ordenado decrescente (mais recentes primeiro)
+      let initialRes = $http.send({
         url: findMessagesUrl,
         method: 'POST',
         headers: headers,
-        body: JSON.stringify({ take: 100 }),
+        body: JSON.stringify({
+          take: 100,
+          limit: 100,
+          order: 'desc',
+          orderBy: { messageTimestamp: 'desc' },
+          page: 1,
+        }),
         timeout: 15,
       })
-      if (globalRes.statusCode >= 200 && globalRes.statusCode < 300) {
-        const list = parseMessagesResponse(globalRes)
+
+      if (initialRes.statusCode >= 200 && initialRes.statusCode < 300) {
+        let parsedInitial = null
+        try {
+          parsedInitial = JSON.parse((initialRes.raw || '').toString())
+        } catch (_) {}
+
+        const list = parseMessagesResponse(initialRes)
         if (Array.isArray(list) && list.length > 0) {
-          instanceWideMessages = list
-          console.log(
-            '[whatsapp_sync] Carregadas',
-            list.length,
-            'mensagens recentes da instância para mapeamento estrito.',
-          )
+          instanceWideMessages = instanceWideMessages.concat(list)
         }
+
+        // Checar se a resposta contém metadados de paginação (ex: { total: 1323, pages: 27, currentPage: 1 })
+        let totalPages = 1
+        if (parsedInitial && typeof parsedInitial === 'object') {
+          const pInfo = parsedInitial.messages || parsedInitial
+          if (pInfo.pages && Number(pInfo.pages) > 1) {
+            totalPages = Number(pInfo.pages)
+          } else if (pInfo.total && Number(pInfo.total) > 100) {
+            totalPages = Math.ceil(Number(pInfo.total) / 100)
+          }
+        }
+
+        // Se a ordenação decrescente não for suportada pela Evolution e os dados vierem em ordem crescente
+        // (mensagens antigas na página 1), as mensagens recentes estarão nas ÚLTIMAS páginas (ex: página 27, 26, 25).
+        // Verificamos a data da primeira/última mensagem da página 1:
+        let isAscending = false
+        if (list.length >= 2) {
+          const tsFirst = Number(list[0]?.messageTimestamp || list[0]?.timestamp || 0)
+          const tsLast = Number(
+            list[list.length - 1]?.messageTimestamp || list[list.length - 1]?.timestamp || 0,
+          )
+          if (tsFirst > 0 && tsLast > 0 && tsLast >= tsFirst) {
+            isAscending = true
+          }
+        }
+
+        // Se temos múltiplas páginas e a ordem for crescente (ou se quisermos garantir as mais recentes),
+        // buscamos as últimas páginas a partir do fim (ex: páginas totalPages, totalPages - 1, etc.)
+        if (totalPages > 1) {
+          const pagesToFetch = []
+          if (isAscending) {
+            // Percorrer a partir da última página para trás (até 3 páginas mais recentes = até 300 mensagens)
+            for (let p = totalPages; p >= Math.max(1, totalPages - 3); p--) {
+              if (p !== 1) pagesToFetch.push(p)
+            }
+          } else {
+            // Se já for decrescente, buscar a próxima página recente se necessário
+            if (totalPages >= 2) pagesToFetch.push(2)
+          }
+
+          for (let pi = 0; pi < pagesToFetch.length; pi++) {
+            const pageNum = pagesToFetch[pi]
+            try {
+              const pageRes = $http.send({
+                url: findMessagesUrl,
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify({
+                  take: 100,
+                  limit: 100,
+                  order: 'desc',
+                  orderBy: { messageTimestamp: 'desc' },
+                  page: pageNum,
+                }),
+                timeout: 15,
+              })
+              if (pageRes.statusCode >= 200 && pageRes.statusCode < 300) {
+                const pageList = parseMessagesResponse(pageRes)
+                if (Array.isArray(pageList) && pageList.length > 0) {
+                  instanceWideMessages = instanceWideMessages.concat(pageList)
+                }
+              }
+            } catch (pageErr) {
+              console.warn(`[whatsapp_sync] Erro ao buscar página ${pageNum}:`, pageErr)
+            }
+          }
+        }
+
+        console.log(
+          `[whatsapp_sync] Carregadas ${instanceWideMessages.length} mensagens da instância (total páginas: ${totalPages}) para mapeamento estrito.`,
+        )
       }
     } catch (gErr) {
       console.warn('[whatsapp_sync] Aviso na consulta global de mensagens:', gErr)
@@ -485,7 +570,7 @@ routerAdd(
       // Formato F: POST /messages/findMessages/{instance} com { remoteJid }
       const attempts = [
         {
-          name: 'POST where.key.remoteJid',
+          name: 'POST where.key.remoteJid (order desc)',
           url: findMessagesUrl,
           method: 'POST',
           body: JSON.stringify({
@@ -495,10 +580,13 @@ routerAdd(
               },
             },
             take: 25,
+            limit: 25,
+            order: 'desc',
+            orderBy: { messageTimestamp: 'desc' },
           }),
         },
         {
-          name: 'POST where.remoteJid',
+          name: 'POST where.remoteJid (order desc)',
           url: findMessagesUrl,
           method: 'POST',
           body: JSON.stringify({
@@ -506,21 +594,26 @@ routerAdd(
               remoteJid: fullJid,
             },
             take: 25,
+            limit: 25,
+            order: 'desc',
+            orderBy: { messageTimestamp: 'desc' },
           }),
         },
         {
-          name: 'POST flat remoteJid & limit',
+          name: 'POST flat remoteJid & limit (order desc)',
           url: findMessagesUrl,
           method: 'POST',
           body: JSON.stringify({
             remoteJid: fullJid,
             limit: 25,
             take: 25,
+            order: 'desc',
+            orderBy: { messageTimestamp: 'desc' },
           }),
         },
         {
           name: 'GET findMessages query remoteJid',
-          url: `${findMessagesUrl}?remoteJid=${encodeURIComponent(fullJid)}&take=25`,
+          url: `${findMessagesUrl}?remoteJid=${encodeURIComponent(fullJid)}&take=25&order=desc`,
           method: 'GET',
         },
         {
@@ -535,6 +628,7 @@ routerAdd(
           body: JSON.stringify({
             remoteJid: fullJid,
             limit: 25,
+            order: 'desc',
           }),
         },
       ]
@@ -775,8 +869,14 @@ routerAdd(
           if (syncMimetype) rec.set('media_mimetype', syncMimetype)
           // Status: 'sent' se enviada por nós, 'recebida' se recebida do cliente
           rec.set('status', fromMe ? 'sent' : 'recebida')
-          // Mensagens importadas do histórico antigo são marcadas como lidas
-          rec.set('read', true)
+          // Mensagens inbound recentes (últimas 48h) entram como NÃO LIDAS (read = false)
+          // para irem para a fila de atendimento do operador humano.
+          // Mensagens outbound (enviadas por nós) ou inbound antigas (> 48h) continuam read = true.
+          const msgTimestampMs = new Date(createdIso).getTime()
+          const nowMs = Date.now()
+          const isRecentInbound =
+            !fromMe && !isNaN(msgTimestampMs) && nowMs - msgTimestampMs <= 48 * 60 * 60 * 1000
+          rec.set('read', !isRecentInbound)
           rec.set('meta', {
             origin: 'evolution_sync',
             message_id: msgId,

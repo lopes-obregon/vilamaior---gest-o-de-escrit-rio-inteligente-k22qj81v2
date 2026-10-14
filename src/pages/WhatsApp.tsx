@@ -585,11 +585,9 @@ function WhatsAppView() {
       const threadKey = resolvedClient ? `client_${resolvedClient.id}` : `phone_${rawMsgPhone}`
 
       // Determinar se esta mensagem específica é não lida
-      const isUnread =
-        msg.direction === 'inbound' &&
-        msg.read !== true &&
-        msg.status !== 'triada' &&
-        msg.status !== 'respondida'
+      // A mensagem inbound permanece não lida para o operador humano até que a conversa seja aberta,
+      // mesmo que o agente já tenha triado ou respondido (status 'triada'/'respondida').
+      const isUnread = msg.direction === 'inbound' && msg.read === false
 
       const msgCreated = msg.created || new Date().toISOString()
       const msgContent = getSafeText(msg.content)
@@ -810,13 +808,7 @@ function WhatsAppView() {
       if (!curThread || !Array.isArray(curThread.messages)) return
 
       const unreadMsgs = curThread.messages.filter(
-        (m) =>
-          m &&
-          typeof m === 'object' &&
-          m.direction === 'inbound' &&
-          m.read !== true &&
-          m.status !== 'triada' &&
-          m.status !== 'respondida',
+        (m) => m && typeof m === 'object' && m.direction === 'inbound' && m.read === false,
       )
 
       if (unreadMsgs.length === 0) return
@@ -824,10 +816,8 @@ function WhatsAppView() {
       const unreadIds = new Set(unreadMsgs.map((m) => m.id).filter(Boolean))
       if (unreadIds.size === 0) return
 
-      // Atualização otimista no estado local
-      setMessages((prev) =>
-        prev.map((m) => (m && unreadIds.has(m.id) ? { ...m, read: true, status: 'triada' } : m)),
-      )
+      // Atualização otimista no estado local (marca como lida mantendo o status existente)
+      setMessages((prev) => prev.map((m) => (m && unreadIds.has(m.id) ? { ...m, read: true } : m)))
 
       // Persistir no backend de forma assíncrona protegida
       api.markWhatsAppThreadRead(Array.from(unreadIds)).catch((err) => {
