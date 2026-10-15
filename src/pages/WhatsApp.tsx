@@ -797,9 +797,10 @@ function WhatsAppView() {
   // Chave segura para a conversa ativa
   const activeThreadKey = activeThread?.thread_id || activeThread?.phone || null
 
-  // Marcar conversa como lida ao abrir/selecionar de forma 100% blindada
+  // Marcar conversa como lida apenas com SELEÇÃO EXPLÍCITA do usuário (selectedThreadId !== null).
+  // A conversa exibida por padrão na montagem da tela NÃO deve ser marcada como lida automaticamente.
   useEffect(() => {
-    if (!activeThreadKey) return
+    if (!selectedThreadId || !activeThreadKey) return
 
     try {
       const curThread = threads.find(
@@ -826,7 +827,7 @@ function WhatsAppView() {
     } catch (err) {
       console.warn('Erro ao processar mensagens lidas:', err)
     }
-  }, [activeThreadKey, threads])
+  }, [selectedThreadId, activeThreadKey, threads])
 
   // Mensagens da conversa ativa ordenadas cronologicamente (da mais antiga para a mais recente)
   const activeMessages = useMemo(() => {
@@ -1731,9 +1732,17 @@ Regras obrigatórias:
                       size="sm"
                       variant="outline"
                       onClick={handleGenerateSummary}
-                      disabled={generatingSummary || activeMessages.length === 0}
-                      className="text-xs h-8 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100"
-                      title="Resumir histórico da conversa com o agente Ô Vila!"
+                      disabled={
+                        !autoReplyEnabled || generatingSummary || activeMessages.length === 0
+                      }
+                      className={`text-xs h-8 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100 transition-opacity ${
+                        !autoReplyEnabled ? 'opacity-50 cursor-not-allowed' : ''
+                      }`}
+                      title={
+                        !autoReplyEnabled
+                          ? 'Assistente Ô Vila! desativado nas integrações'
+                          : 'Resumir histórico da conversa com o agente Ô Vila!'
+                      }
                     >
                       <Sparkles
                         className={`w-3.5 h-3.5 ${generatingSummary ? 'animate-spin' : ''}`}
@@ -1747,9 +1756,15 @@ Regras obrigatórias:
                       size="sm"
                       variant="outline"
                       onClick={handleGenerateChecklist}
-                      disabled={generatingChecklist}
-                      className="text-xs h-8 gap-1 border-blue-200 text-blue-800 bg-blue-50/50 hover:bg-blue-100"
-                      title="Checklist de pendências do cliente com Ô Vila!"
+                      disabled={!autoReplyEnabled || generatingChecklist}
+                      className={`text-xs h-8 gap-1 border-blue-200 text-blue-800 bg-blue-50/50 hover:bg-blue-100 transition-opacity ${
+                        !autoReplyEnabled ? 'opacity-50 cursor-not-allowed' : ''
+                      }`}
+                      title={
+                        !autoReplyEnabled
+                          ? 'Assistente Ô Vila! desativado nas integrações'
+                          : 'Checklist de pendências do cliente com Ô Vila!'
+                      }
                     >
                       <CheckSquareIcon
                         className={`w-3.5 h-3.5 ${generatingChecklist ? 'animate-spin' : ''}`}
@@ -2220,9 +2235,15 @@ Regras obrigatórias:
                             variant="outline"
                             size="sm"
                             onClick={handleSuggestDraft}
-                            disabled={generatingDraft}
-                            className="text-xs h-7 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100"
-                            title="O Ô Vila preenche um rascunho de resposta para você editar"
+                            disabled={!autoReplyEnabled || generatingDraft}
+                            className={`text-xs h-7 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100 transition-opacity ${
+                              !autoReplyEnabled ? 'opacity-50 cursor-not-allowed' : ''
+                            }`}
+                            title={
+                              !autoReplyEnabled
+                                ? 'Assistente Ô Vila! desativado nas integrações'
+                                : 'O Ô Vila preenche um rascunho de resposta para você editar'
+                            }
                           >
                             <Wand2
                               className={`w-3.5 h-3.5 ${generatingDraft ? 'animate-spin' : ''}`}

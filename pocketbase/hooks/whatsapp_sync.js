@@ -871,11 +871,28 @@ routerAdd(
           rec.set('status', fromMe ? 'sent' : 'recebida')
           // Mensagens inbound recentes (últimas 48h) entram como NÃO LIDAS (read = false)
           // para irem para a fila de atendimento do operador humano.
-          // Mensagens outbound (enviadas por nós) ou inbound antigas (> 48h) continuam read = true.
-          const msgTimestampMs = new Date(createdIso).getTime()
+          // Regra: mensagem inbound recente => read = false sempre.
+          let msgTimestampMs = new Date(createdIso).getTime()
+          if (isNaN(msgTimestampMs)) {
+            const rawNum = Number(ts)
+            if (!isNaN(rawNum) && rawNum > 0) {
+              msgTimestampMs = rawNum < 1e12 ? rawNum * 1000 : rawNum
+            } else {
+              msgTimestampMs = Date.now()
+            }
+          } else if (msgTimestampMs < 1e12) {
+            msgTimestampMs = msgTimestampMs * 1000
+          }
           const nowMs = Date.now()
-          const isRecentInbound =
-            !fromMe && !isNaN(msgTimestampMs) && nowMs - msgTimestampMs <= 48 * 60 * 60 * 1000
+          // Se timestamp ausente ou absurdo (no futuro distante ou no passado além de 10 anos), usar data atual como fallback
+          if (
+            isNaN(msgTimestampMs) ||
+            msgTimestampMs <= 0 ||
+            msgTimestampMs > nowMs + 24 * 60 * 60 * 1000
+          ) {
+            msgTimestampMs = nowMs
+          }
+          const isRecentInbound = !fromMe && nowMs - msgTimestampMs <= 48 * 60 * 60 * 1000
           rec.set('read', !isRecentInbound)
           rec.set('meta', {
             origin: 'evolution_sync',

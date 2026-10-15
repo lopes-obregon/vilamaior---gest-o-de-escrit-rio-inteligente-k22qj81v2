@@ -1146,7 +1146,7 @@ export function Integracoes() {
                             Ambiente da Chave
                           </Label>
                           <Select
-                            value={asaasEnvironment}
+                            value={asaasEnvironment || 'production'}
                             onValueChange={(val: any) => setAsaasEnvironment(val)}
                           >
                             <SelectTrigger className="bg-white text-xs">
@@ -1279,9 +1279,9 @@ export function Integracoes() {
                         </div>
 
                         {/* Listagem de Detalhes de Erro e Atenção com description da documentação */}
-                        {asaasLastSyncResult.details &&
-                          asaasLastSyncResult.details.filter(
-                            (d) => d.status === 'error' || d.error || d.reason,
+                        {Array.isArray(asaasLastSyncResult.details) &&
+                          (asaasLastSyncResult.details || []).filter(
+                            (d) => d && (d.status === 'error' || d.error || d.reason),
                           ).length > 0 && (
                             <div className="space-y-2 pt-2 border-t border-slate-100">
                               <p className="font-bold text-rose-900 text-xs flex items-center gap-1.5">
@@ -1289,8 +1289,8 @@ export function Integracoes() {
                                 Detalhamento de Ocorrências &amp; Erros da API:
                               </p>
                               <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                                {asaasLastSyncResult.details
-                                  .filter((d) => d.status === 'error' || d.error || d.reason)
+                                {(asaasLastSyncResult.details || [])
+                                  .filter((d) => d && (d.status === 'error' || d.error || d.reason))
                                   .map((item, idx) => (
                                     <div
                                       key={idx}
@@ -1583,7 +1583,7 @@ export function Integracoes() {
                         <div className="space-y-1">
                           <Label className="text-xs font-semibold text-slate-800">Ambiente</Label>
                           <Select
-                            value={interEnvironment}
+                            value={interEnvironment || 'production'}
                             onValueChange={(val: any) => setInterEnvironment(val)}
                           >
                             <SelectTrigger className="bg-white text-xs">
@@ -2323,7 +2323,7 @@ export function Integracoes() {
                           Modo de Conexão com o WhatsApp
                         </Label>
                         <Select
-                          value={waForm.provider}
+                          value={waForm.provider || 'none'}
                           onValueChange={(val: any) => setWaForm({ ...waForm, provider: val })}
                         >
                           <SelectTrigger className="bg-white">
@@ -2545,29 +2545,41 @@ export function Integracoes() {
                         </div>
 
                         {/* Nova opção: Atendimento a quem já mandou mensagem antes (contatos recorrentes) */}
-                        <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-200/80 space-y-2">
+                        {/* Quando auto_reply_enabled for false, este controle e todos os dependentes ficam atenuados e desabilitados */}
+                        <div
+                          className={`p-3 bg-slate-50/80 rounded-lg border border-slate-200/80 space-y-2 transition-opacity ${
+                            waForm.auto_reply_enabled === false
+                              ? 'opacity-50 pointer-events-none cursor-not-allowed'
+                              : ''
+                          }`}
+                        >
                           <div className="flex items-start justify-between gap-3">
                             <div>
                               <Label className="font-semibold text-xs text-slate-800 block">
                                 Atender mensagens de quem já mandou mensagem antes?
                               </Label>
                               <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                                {waForm.auto_reply_recurrent_contacts !== false
-                                  ? 'O Ô Vila! responderá tanto novos contatos quanto contatos que já conversaram anteriormente.'
-                                  : 'O Ô Vila! só responderá ao primeiro contato de cada pessoa. Mensagens subsequentes aguardarão atendimento humano manual na Caixa de Entrada.'}
+                                {waForm.auto_reply_enabled === false
+                                  ? 'Desabilitado: o atendimento automático geral por IA está desligado.'
+                                  : waForm.auto_reply_recurrent_contacts !== false
+                                    ? 'O Ô Vila! responderá tanto novos contatos quanto contatos que já conversaram anteriormente.'
+                                    : 'O Ô Vila! só responderá ao primeiro contato de cada pessoa. Mensagens subsequentes aguardarão atendimento humano manual na Caixa de Entrada.'}
                               </p>
                             </div>
                             <Switch
                               checked={waForm.auto_reply_recurrent_contacts ?? true}
+                              disabled={waForm.auto_reply_enabled === false}
                               onCheckedChange={(val) =>
                                 setWaForm({ ...waForm, auto_reply_recurrent_contacts: val })
                               }
                             />
                           </div>
                           <div className="text-[10px] text-slate-400 font-mono">
-                            {waForm.auto_reply_recurrent_contacts !== false
-                              ? '✓ Ativado: atende contatos recorrentes e novos'
-                              : '✕ Desativado: atende apenas o 1º contato (primeira mensagem)'}
+                            {waForm.auto_reply_enabled === false
+                              ? '⊘ IA Desativada: todos os atendimentos serão manuais'
+                              : waForm.auto_reply_recurrent_contacts !== false
+                                ? '✓ Ativado: atende contatos recorrentes e novos'
+                                : '✕ Desativado: atende apenas o 1º contato (primeira mensagem)'}
                           </div>
                         </div>
 
@@ -2768,7 +2780,7 @@ export function Integracoes() {
                                 {m.expand?.client_id?.name || m.contact_name || 'Desconhecido'}
                                 {m.expand?.client_id?.tax_id && (
                                   <span className="block text-[10px] text-slate-400 font-mono">
-                                    {m.expand.client_id.tax_id}
+                                    {m.expand?.client_id?.tax_id}
                                   </span>
                                 )}
                               </td>
@@ -3013,7 +3025,7 @@ export function Integracoes() {
                               {doc.expand?.client_id?.name || 'Cliente'}
                               {doc.expand?.client_id?.tax_id && (
                                 <span className="block text-[11px] text-slate-400 font-mono">
-                                  {doc.expand.client_id.tax_id}
+                                  {doc.expand?.client_id?.tax_id}
                                 </span>
                               )}
                             </td>
@@ -3478,7 +3490,7 @@ export function Integracoes() {
                 <div className="space-y-1">
                   <Label className="text-xs font-semibold">Modelo Fiscal</Label>
                   <Select
-                    value={emitForm.type}
+                    value={emitForm.type || 'NFS-e'}
                     onValueChange={(val: any) => setEmitForm({ ...emitForm, type: val })}
                   >
                     <SelectTrigger>

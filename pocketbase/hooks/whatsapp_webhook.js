@@ -731,7 +731,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     // Se o webhook_secret não estiver configurado na Evolution mas auto_reply_enabled estiver ligado no whatsapp_config, responde!
     if (!autoReplyEnabled) {
       console.log(
-        '[whatsapp_webhook] auto_reply_enabled está DESLIGADO nas configurações. Mensagem registrada para atendimento manual.',
+        '[whatsapp_webhook] auto_reply_enabled está DESLIGADO nas configurações. Atendimento automático por IA desativado; aguardar operador humano.',
       )
       results.push({
         id: msgRecord.id,
@@ -747,6 +747,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
     // 7.0. Verificar se o remetente já enviou mensagens anteriores (contato recorrente)
     // Se autoReplyRecurrentContacts for falso, o agente de IA só atende o primeiro contato de cada pessoa.
+    // OBS: Esse ramo só é avaliado quando autoReplyEnabled === true (desligamento geral tem precedência absoluta).
     let isRecurrentContact = false
     try {
       let prevFilter = `id != '${msgRecord.id}' && (phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}')`
