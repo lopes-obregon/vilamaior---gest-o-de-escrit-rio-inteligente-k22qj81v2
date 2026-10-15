@@ -1,4 +1,574 @@
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold">
+                Ô
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-800">Conversas</h2>
+                <p className="text-[11px] text-slate-500">Histórico de atendimento</p>
+              </div>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 text-teal-700 border-teal-200 hover:bg-teal-50"
+                  onClick={startNewConversation}
+                >
+                  <Plus className="w-4 h-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Nova conversa</TooltipContent>
+            </Tooltip>
+          </div>
+
+          <div className="p-3">
+            <Button
+              onClick={startNewConversation}
+              className="w-full bg-teal-600 hover:bg-teal-700 text-white justify-start gap-2 text-xs h-9 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Nova conversa
+            </Button>
+          </div>
+
+          <ScrollArea className="flex-1 px-3">
+            <div className="space-y-1 pb-4">
+              {conversations.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-8 px-2">
+                  Nenhuma conversa anterior encontrada.
+                </div>
+              ) : (
+                conversations.map((conv) => {
+                  const isSelected = conv.id === conversationId
+                  const title = conv.title || 'Atendimento Ô Vila!'
+                  return (
+                    <button
+                      key={conv.id}
+                      onClick={() => selectConversation(conv)}
+                      className={`w-full text-left p-2.5 rounded-lg text-xs transition-colors flex items-start gap-2.5 ${
+                        isSelected
+                          ? 'bg-teal-50 text-teal-900 font-medium border border-teal-200'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      <MessageSquare className="w-4 h-4 shrink-0 mt-0.5 text-teal-600" />
+                      <div className="truncate flex-1">
+                        <div className="truncate">{title}</div>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                          {conv?.updated ? formatBRDate(conv.updated) : '—'}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </ScrollArea>
+
+          <div className="p-3 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-500">
+            <p className="font-medium text-slate-700">Vilamaior Contabilidade</p>
+            <p className="truncate">Sócio: {user?.name || 'Administrador'}</p>
+          </div>
+        </aside>
+      )}
+
+      {/* Conteúdo Central */}
+      <div className="flex-1 flex flex-col bg-slate-50 min-w-0">
+        {/* Top Header com Seletor de Abas (Conversa vs Conhecimento) */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between shrink-0 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-700 to-teal-500 text-white flex items-center justify-center shadow-sm font-bold text-lg shrink-0">
+              Ô
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-semibold text-slate-900 truncate text-base">Ô Vila!</h1>
+                <Badge className="bg-teal-100 text-teal-800 border-teal-200 text-[10px] hover:bg-teal-100 hidden sm:inline-flex">
+                  Secretário Virtual & Especialista MEI / Agro / Frota
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 truncate">
+                Vilamaior Organização Contábil & Assessoria Contábil LT
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Abas Integradas: Chat e Base de Conhecimento */}
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as 'chat' | 'knowledge' | 'sources')}
+              className="w-auto"
+            >
+              <TabsList className="bg-slate-100 p-1 h-9">
+                <TabsTrigger
+                  value="chat"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>Conversa</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="knowledge"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Base de Conhecimento</span>
+                </TabsTrigger>
+                {isManager && (
+                  <TabsTrigger
+                    value="sources"
+                    className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Fontes de Aprendizado</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
+
+            {/* Ações contextuais de acordo com a aba */}
+            {activeTab === 'chat' && (
+              <>
+                {isManager && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTeachDialogOpen(true)}
+                    className="text-xs text-teal-700 border-teal-200 hover:bg-teal-50 gap-1.5 h-8 hidden md:flex"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Ensinar Ô Vila</span>
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={startNewConversation}
+                  className="text-xs lg:hidden gap-1.5 h-8"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Nova
+                </Button>
+              </>
+            )}
+
+            {activeTab === 'knowledge' && isManager && (
+              <Button
+                size="sm"
+                onClick={openNewKbDialog}
+                className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Novo Artigo</span>
+              </Button>
+            )}
+
+            {activeTab === 'sources' && isManager && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSyncAllSources}
+                  disabled={syncingAll}
+                  className="text-xs border-teal-200 text-teal-700 hover:bg-teal-50 gap-1.5 h-8"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
+                  <span>{syncingAll ? 'Sincronizando...' : 'Sincronizar Todas'}</span>
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={openNewSourceDialog}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova Fonte</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>
+=======            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold">
+                Ô
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-800">Conversas</h2>
+                <p className="text-[11px] text-slate-500">Histórico de atendimento</p>
+              </div>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 text-teal-700 border-teal-200 hover:bg-teal-50"
+                  onClick={startNewConversation}
+                >
+                  <Plus className="w-4 h-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Nova conversa</TooltipContent>
+            </Tooltip>
+          </div>
+
+          <div className="p-3">
+            <Button
+              onClick={startNewConversation}
+              className="w-full bg-teal-600 hover:bg-teal-700 text-white justify-start gap-2 text-xs h-9 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Nova conversa
+            </Button>
+          </div>
+
+          <ScrollArea className="flex-1 px-3">
+            <div className="space-y-1 pb-4">
+              {conversations.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-8 px-2">
+                  Nenhuma conversa anterior encontrada.
+                </div>
+              ) : (
+                conversations.map((conv) => {
+                  const isSelected = conv.id === conversationId
+                  const title = conv.title || 'Atendimento Ô Vila!'
+                  return (
+                    <button
+                      key={conv.id}
+                      onClick={() => selectConversation(conv)}
+                      className={`w-full text-left p-2.5 rounded-lg text-xs transition-colors flex items-start gap-2.5 ${
+                        isSelected
+                          ? 'bg-teal-50 text-teal-900 font-medium border border-teal-200'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      <MessageSquare className="w-4 h-4 shrink-0 mt-0.5 text-teal-600" />
+                      <div className="truncate flex-1">
+                        <div className="truncate">{title}</div>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                          {conv?.updated ? formatBRDate(conv.updated) : '—'}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </ScrollArea>
+
+          <div className="p-3 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-500">
+            <p className="font-medium text-slate-700">Vilamaior Contabilidade</p>
+            <p className="truncate">Sócio: {user?.name || 'Administrador'}</p>
+          </div>
+        </aside>
+      )}
+
+      {/* Conteúdo Central */}
+      <div className="flex-1 flex flex-col bg-slate-50 min-w-0">
+        {/* Top Header com Seletor de Abas (Conversa vs Conhecimento) */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between shrink-0 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-700 to-teal-500 text-white flex items-center justify-center shadow-sm font-bold text-lg shrink-0">
+              Ô
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-semibold text-slate-900 truncate text-base">Ô Vila!</h1>
+                <Badge className="bg-teal-100 text-teal-800 border-teal-200 text-[10px] hover:bg-teal-100 hidden sm:inline-flex">
+                  Secretário Virtual & Especialista MEI / Agro / Frota
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 truncate">
+                Vilamaior Organização Contábil & Assessoria Contábil LT
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Abas Integradas: Chat e Base de Conhecimento */}
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as 'chat' | 'knowledge' | 'sources')}
+              className="w-auto"
+            >
+              <TabsList className="bg-slate-100 p-1 h-9">
+                <TabsTrigger
+                  value="chat"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>Conversa</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="knowledge"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Base de Conhecimento</span>
+                </TabsTrigger>
+                {isManager && (
+                  <TabsTrigger
+                    value="sources"
+                    className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Fontes de Aprendizado</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
+
+            {/* Ações contextuais de acordo com a aba */}
+            {activeTab === 'chat' && (
+              <>
+                {isManager && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTeachDialogOpen(true)}
+                    className="text-xs text-teal-700 border-teal-200 hover:bg-teal-50 gap-1.5 h-8 hidden md:flex"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Ensinar Ô Vila</span>
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={startNewConversation}
+                  className="text-xs lg:hidden gap-1.5 h-8"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Nova
+                </Button>
+              </>
+            )}
+
+            {activeTab === 'knowledge' && isManager && (
+              <Button
+                size="sm"
+                onClick={openNewKbDialog}
+                className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Novo Artigo</span>
+              </Button>
+            )}
+
+            {activeTab === 'sources' && isManager && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSyncAllSources}
+                  disabled={syncingAll}
+                  className="text-xs border-teal-200 text-teal-700 hover:bg-teal-50 gap-1.5 h-8"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
+                  <span>{syncingAll ? 'Sincronizando...' : 'Sincronizar Todas'}</span>
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={openNewSourceDialog}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova Fonte</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>import { useState, useRef, useEffect, useCallback } from 'react'
+=======import { useState, useRef, useEffect, useCallback } from 'react'
+=======
 import { useState, useRef, useEffect, useCallback } from 'react'
+=======
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold">
+                Ô
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-800">Conversas</h2>
+                <p className="text-[11px] text-slate-500">Histórico de atendimento</p>
+              </div>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 text-teal-700 border-teal-200 hover:bg-teal-50"
+                  onClick={startNewConversation}
+                >
+                  <Plus className="w-4 h-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Nova conversa</TooltipContent>
+            </Tooltip>
+          </div>
+
+          <div className="p-3">
+            <Button
+              onClick={startNewConversation}
+              className="w-full bg-teal-600 hover:bg-teal-700 text-white justify-start gap-2 text-xs h-9 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Nova conversa
+            </Button>
+          </div>
+
+          <ScrollArea className="flex-1 px-3">
+            <div className="space-y-1 pb-4">
+              {conversations.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-8 px-2">
+                  Nenhuma conversa anterior encontrada.
+                </div>
+              ) : (
+                conversations.map((conv) => {
+                  const isSelected = conv.id === conversationId
+                  const title = conv.title || 'Atendimento Ô Vila!'
+                  return (
+                    <button
+                      key={conv.id}
+                      onClick={() => selectConversation(conv)}
+                      className={`w-full text-left p-2.5 rounded-lg text-xs transition-colors flex items-start gap-2.5 ${
+                        isSelected
+                          ? 'bg-teal-50 text-teal-900 font-medium border border-teal-200'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      <MessageSquare className="w-4 h-4 shrink-0 mt-0.5 text-teal-600" />
+                      <div className="truncate flex-1">
+                        <div className="truncate">{title}</div>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                          {conv?.updated ? formatBRDate(conv.updated) : '—'}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </ScrollArea>
+
+          <div className="p-3 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-500">
+            <p className="font-medium text-slate-700">Vilamaior Contabilidade</p>
+            <p className="truncate">Sócio: {user?.name || 'Administrador'}</p>
+          </div>
+        </aside>
+      )}
+
+      {/* Conteúdo Central */}
+      <div className="flex-1 flex flex-col bg-slate-50 min-w-0">
+        {/* Top Header com Seletor de Abas (Conversa vs Conhecimento) */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between shrink-0 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-700 to-teal-500 text-white flex items-center justify-center shadow-sm font-bold text-lg shrink-0">
+              Ô
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-semibold text-slate-900 truncate text-base">Ô Vila!</h1>
+                <Badge className="bg-teal-100 text-teal-800 border-teal-200 text-[10px] hover:bg-teal-100 hidden sm:inline-flex">
+                  Secretário Virtual & Especialista MEI / Agro / Frota
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 truncate">
+                Vilamaior Organização Contábil & Assessoria Contábil LT
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Abas Integradas: Chat e Base de Conhecimento */}
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as 'chat' | 'knowledge' | 'sources')}
+              className="w-auto"
+            >
+              <TabsList className="bg-slate-100 p-1 h-9">
+                <TabsTrigger
+                  value="chat"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>Conversa</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="knowledge"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Base de Conhecimento</span>
+                </TabsTrigger>
+                {isManager && (
+                  <TabsTrigger
+                    value="sources"
+                    className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Fontes de Aprendizado</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
+
+            {/* Ações contextuais de acordo com a aba */}
+            {activeTab === 'chat' && (
+              <>
+                {isManager && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTeachDialogOpen(true)}
+                    className="text-xs text-teal-700 border-teal-200 hover:bg-teal-50 gap-1.5 h-8 hidden md:flex"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Ensinar Ô Vila</span>
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={startNewConversation}
+                  className="text-xs lg:hidden gap-1.5 h-8"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Nova
+                </Button>
+              </>
+            )}
+
+            {activeTab === 'knowledge' && isManager && (
+              <Button
+                size="sm"
+                onClick={openNewKbDialog}
+                className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Novo Artigo</span>
+              </Button>
+            )}
+
+            {activeTab === 'sources' && isManager && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSyncAllSources}
+                  disabled={syncingAll}
+                  className="text-xs border-teal-200 text-teal-700 hover:bg-teal-50 gap-1.5 h-8"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
+                  <span>{syncingAll ? 'Sincronizando...' : 'Sincronizar Todas'}</span>
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={openNewSourceDialog}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova Fonte</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   Bot,
   User,
@@ -76,6 +646,7 @@ import {
 } from '@/lib/vila-report'
 import { MarkdownRenderer } from '@/components/markdown-renderer'
 import { formatBRDate } from '@/lib/date-utils'
+import { ErrorBoundary } from '@/components/error-boundary'
 
 const SUGGESTIONS = [
   {
@@ -395,10 +966,19 @@ export default function AssistenteVila() {
     e.target.value = ''
   }
 
-  // Gravação de Microfone via MediaRecorder
+  // Gravação de Microfone via MediaRecorder com checagem segura de ambiente e APIs
+  const isAudioRecordingSupported = () => {
+    return (
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      !!navigator?.mediaDevices?.getUserMedia &&
+      !!window.MediaRecorder
+    )
+  }
+
   const startRecording = async () => {
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (!isAudioRecordingSupported()) {
         toast({
           title: 'Microfone não suportado',
           description: 'Seu navegador não oferece suporte para gravação de áudio direta.',
@@ -408,13 +988,18 @@ export default function AssistenteVila() {
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+      const isTypeSupported =
+        typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function'
+          ? (type: string) => MediaRecorder.isTypeSupported(type)
+          : () => false
+
+      const mimeType = isTypeSupported('audio/webm')
         ? 'audio/webm'
-        : MediaRecorder.isTypeSupported('audio/mp4')
+        : isTypeSupported('audio/mp4')
           ? 'audio/mp4'
           : 'audio/ogg'
 
-      const recorder = new MediaRecorder(stream, { mimeType })
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
       mediaRecorderRef.current = recorder
       audioChunksRef.current = []
 
@@ -636,6 +1221,18 @@ export default function AssistenteVila() {
   }
 
   // Ações de Gestão de Conhecimento
+  const safeDateSlice = (val?: any): string => {
+    if (!val) return new Date().toISOString().slice(0, 10)
+    try {
+      const s = String(val).trim()
+      if (s.length >= 10) return s.slice(0, 10)
+      const d = new Date(s)
+      return isNaN(d.getTime()) ? new Date().toISOString().slice(0, 10) : d.toISOString().slice(0, 10)
+    } catch {
+      return new Date().toISOString().slice(0, 10)
+    }
+  }
+
   const openNewKbDialog = () => {
     setEditingKbItem(null)
     setKbForm({
@@ -644,7 +1241,7 @@ export default function AssistenteVila() {
       category: 'geral',
       tags: '',
       source_url: '',
-      last_reviewed_at: new Date().toISOString().slice(0, 10),
+      last_reviewed_at: safeDateSlice(),
     })
     setUrlFetchInput('')
     setKbDialogOpen(true)
@@ -653,16 +1250,14 @@ export default function AssistenteVila() {
   const openEditKbDialog = (item: any) => {
     setEditingKbItem(item)
     setKbForm({
-      title: item.title || '',
-      content: item.content || '',
-      category: item.category || 'geral',
-      tags: item.tags || '',
-      source_url: item.source_url || '',
-      last_reviewed_at: item.last_reviewed_at
-        ? String(item.last_reviewed_at).slice(0, 10)
-        : new Date().toISOString().slice(0, 10),
+      title: item?.title || '',
+      content: item?.content || '',
+      category: item?.category || 'geral',
+      tags: item?.tags || '',
+      source_url: item?.source_url || '',
+      last_reviewed_at: safeDateSlice(item?.last_reviewed_at),
     })
-    setUrlFetchInput(item.source_url || '')
+    setUrlFetchInput(item?.source_url || '')
     setKbDialogOpen(true)
   }
 
@@ -875,7 +1470,7 @@ export default function AssistenteVila() {
         category: extracted.category || kbForm.category || 'geral',
         tags: 'importado_link,web',
         source_url: extracted.url || url,
-        last_reviewed_at: new Date().toISOString().slice(0, 10),
+        last_reviewed_at: safeDateSlice(),
       })
       toast({
         title: 'Conteúdo obtido com sucesso!',
@@ -905,27 +1500,6 @@ export default function AssistenteVila() {
     await handleSend(fullInstruction)
   }
 
-  const getCategoryBadgeClass = (category?: string) => {
-    switch (category) {
-      case 'mei':
-        return 'bg-purple-100 text-purple-800 border-purple-200'
-      case 'rural':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-200'
-      case 'transporte':
-        return 'bg-blue-100 text-blue-800 border-blue-200'
-      case 'honorarios':
-        return 'bg-amber-100 text-amber-800 border-amber-200'
-      default:
-        return 'bg-slate-100 text-slate-800 border-slate-200'
-    }
-  }
-
-  return (
-    <div className="flex h-[calc(100vh-6.5rem)] -m-4 md:-m-8 bg-slate-100 overflow-hidden">
-      {/* Sidebar de Histórico de Conversas (visível na aba chat) */}
-      {activeTab === 'chat' && (
-        <aside className="w-72 bg-white border-r border-slate-200 hidden lg:flex flex-col shrink-0">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold">
                 Ô
@@ -982,11 +1556,228 @@ export default function AssistenteVila() {
                       <MessageSquare className="w-4 h-4 shrink-0 mt-0.5 text-teal-600" />
                       <div className="truncate flex-1">
                         <div className="truncate">{title}</div>
-                        {conv.updated && (
-                          <span className="text-[10px] text-slate-400 block mt-0.5">
-                            {formatBRDate(conv.updated)}
-                          </span>
-                        )}
+                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                          {conv?.updated ? formatBRDate(conv.updated) : '—'}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </ScrollArea>
+
+          <div className="p-3 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-500">
+            <p className="font-medium text-slate-700">Vilamaior Contabilidade</p>
+            <p className="truncate">Sócio: {user?.name || 'Administrador'}</p>
+          </div>
+        </aside>
+      )}
+
+      {/* Conteúdo Central */}
+      <div className="flex-1 flex flex-col bg-slate-50 min-w-0">
+        {/* Top Header com Seletor de Abas (Conversa vs Conhecimento) */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between shrink-0 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-700 to-teal-500 text-white flex items-center justify-center shadow-sm font-bold text-lg shrink-0">
+              Ô
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-semibold text-slate-900 truncate text-base">Ô Vila!</h1>
+                <Badge className="bg-teal-100 text-teal-800 border-teal-200 text-[10px] hover:bg-teal-100 hidden sm:inline-flex">
+                  Secretário Virtual & Especialista MEI / Agro / Frota
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 truncate">
+                Vilamaior Organização Contábil & Assessoria Contábil LT
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Abas Integradas: Chat e Base de Conhecimento */}
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as 'chat' | 'knowledge' | 'sources')}
+              className="w-auto"
+            >
+              <TabsList className="bg-slate-100 p-1 h-9">
+                <TabsTrigger
+                  value="chat"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>Conversa</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="knowledge"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Base de Conhecimento</span>
+                </TabsTrigger>
+                {isManager && (
+                  <TabsTrigger
+                    value="sources"
+                    className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Fontes de Aprendizado</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
+
+            {/* Ações contextuais de acordo com a aba */}
+            {activeTab === 'chat' && (
+              <>
+                {isManager && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTeachDialogOpen(true)}
+                    className="text-xs text-teal-700 border-teal-200 hover:bg-teal-50 gap-1.5 h-8 hidden md:flex"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Ensinar Ô Vila</span>
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={startNewConversation}
+                  className="text-xs lg:hidden gap-1.5 h-8"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Nova
+                </Button>
+              </>
+            )}
+
+            {activeTab === 'knowledge' && isManager && (
+              <Button
+                size="sm"
+                onClick={openNewKbDialog}
+                className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Novo Artigo</span>
+              </Button>
+            )}
+
+            {activeTab === 'sources' && isManager && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSyncAllSources}
+                  disabled={syncingAll}
+                  className="text-xs border-teal-200 text-teal-700 hover:bg-teal-50 gap-1.5 h-8"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
+                  <span>{syncingAll ? 'Sincronizando...' : 'Sincronizar Todas'}</span>
+                </Button>
+const getCategoryBadgeClass = (category?: string) => {
+  switch (category) {
+    case 'mei':
+      return 'bg-purple-100 text-purple-800 border-purple-200'
+    case 'rural':
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200'
+    case 'transporte':
+      return 'bg-blue-100 text-blue-800 border-blue-200'
+    case 'honorarios':
+      return 'bg-amber-100 text-amber-800 border-amber-200'
+    default:
+      return 'bg-slate-100 text-slate-800 border-slate-200'
+  }
+}
+=======
+                <Button
+                  size="sm"
+                  onClick={openNewSourceDialog}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova Fonte</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>=======
+  const getCategoryBadgeClass = (category?: string) => {
+    switch (category) {
+      case 'mei':
+        return 'bg-purple-100 text-purple-800 border-purple-200'
+      case 'rural':
+        return 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      case 'transporte':
+        return 'bg-blue-100 text-blue-800 border-blue-200'
+      case 'honorarios':
+        return 'bg-amber-100 text-amber-800 border-amber-200'
+      default:
+        return 'bg-slate-100 text-slate-800 border-slate-200'
+    }
+  }
+=======
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold">
+                Ô
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-800">Conversas</h2>
+                <p className="text-[11px] text-slate-500">Histórico de atendimento</p>
+              </div>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 text-teal-700 border-teal-200 hover:bg-teal-50"
+                  onClick={startNewConversation}
+                >
+                  <Plus className="w-4 h-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Nova conversa</TooltipContent>
+            </Tooltip>
+          </div>
+
+          <div className="p-3">
+            <Button
+              onClick={startNewConversation}
+              className="w-full bg-teal-600 hover:bg-teal-700 text-white justify-start gap-2 text-xs h-9 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Nova conversa
+            </Button>
+          </div>
+
+          <ScrollArea className="flex-1 px-3">
+            <div className="space-y-1 pb-4">
+              {conversations.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-8 px-2">
+                  Nenhuma conversa anterior encontrada.
+                </div>
+              ) : (
+                conversations.map((conv) => {
+                  const isSelected = conv.id === conversationId
+                  const title = conv.title || 'Atendimento Ô Vila!'
+                  return (
+                    <button
+                      key={conv.id}
+                      onClick={() => selectConversation(conv)}
+                      className={`w-full text-left p-2.5 rounded-lg text-xs transition-colors flex items-start gap-2.5 ${
+                        isSelected
+                          ? 'bg-teal-50 text-teal-900 font-medium border border-teal-200'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      <MessageSquare className="w-4 h-4 shrink-0 mt-0.5 text-teal-600" />
+                      <div className="truncate flex-1">
+                        <div className="truncate">{title}</div>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                          {conv?.updated ? formatBRDate(conv.updated) : '—'}
+                        </span>
                       </div>
                     </button>
                   )
@@ -1120,7 +1911,12 @@ export default function AssistenteVila() {
 
         {/* ===================== ABA 1: CHAT DO AGENTE Ô VILA! ===================== */}
         {activeTab === 'chat' && (
-          <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <ErrorBoundary
+            fallbackTitle="Instabilidade na conversa do assistente"
+            fallbackMessage="Ocorreu um erro no painel de mensagens do Ô Vila. Você pode recarregar ou iniciar nova conversa sem perder seus dados."
+            onReset={startNewConversation}
+          >
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {/* Mensagens */}
             <div className="flex-1 overflow-hidden relative">
               <ScrollArea className="h-full p-4 md:p-6" ref={scrollRef}>
@@ -1254,8 +2050,8 @@ export default function AssistenteVila() {
                                                 {report.period
                                                   ? `Período: ${report.period} • `
                                                   : ''}
-                                                {report.rows.length}{' '}
-                                                {report.rows.length === 1
+                                                {(report.rows ?? []).length}{' '}
+                                                {(report.rows ?? []).length === 1
                                                   ? 'registro'
                                                   : 'registros'}
                                               </p>
@@ -1299,11 +2095,28 @@ export default function AssistenteVila() {
                                           </div>
                                         </div>
 
+                                        {/* Ações sugeridas pelo relatório, se existirem */}
+                                        {Array.isArray(report.actions) && report.actions.length > 0 && (
+                                          <div className="flex flex-wrap items-center gap-1.5 p-2 bg-white rounded-lg border border-teal-100">
+                                            <span className="text-[10px] font-semibold text-teal-900 uppercase tracking-wide">
+                                              Ações sugeridas:
+                                            </span>
+                                            {report.actions.map((act, actIdx) => (
+                                              <span
+                                                key={actIdx}
+                                                className="text-[10px] px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200"
+                                              >
+                                                {act}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        )}
+
                                         <div className="overflow-x-auto rounded-lg border border-teal-100/80 bg-white">
                                           <table className="w-full text-[11px] text-left border-collapse">
                                             <thead>
                                               <tr className="bg-teal-100/50 text-teal-900 border-b border-teal-100">
-                                                {report.columns.map((col, cIdx) => (
+                                                {(Array.isArray(report.columns) ? report.columns : []).map((col, cIdx) => (
                                                   <th
                                                     key={cIdx}
                                                     className="px-2.5 py-1.5 font-semibold"
@@ -1314,25 +2127,24 @@ export default function AssistenteVila() {
                                               </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 text-slate-700">
-                                              {report.rows.slice(0, 5).map((row, rIdx) => (
+                                              {(Array.isArray(report.rows) ? report.rows : []).slice(0, 5).map((row, rIdx) => (
                                                 <tr key={rIdx} className="hover:bg-slate-50/70">
-                                                  {row.map((val, cellIdx) => (
+                                                  {(Array.isArray(row) ? row : []).map((val, cellIdx) => (
                                                     <td key={cellIdx} className="px-2.5 py-1.5">
-                                                      {String(val)}
+                                                      {String(val ?? '')}
                                                     </td>
                                                   ))}
                                                 </tr>
                                               ))}
                                             </tbody>
                                           </table>
-                                          {report.rows.length > 5 && (
+                                          {(report.rows ?? []).length > 5 && (
                                             <div className="px-2.5 py-1 text-[10px] text-teal-700 bg-teal-50/50 text-center font-medium border-t border-teal-100">
-                                              + {report.rows.length - 5} itens no arquivo PDF
+                                              + {(report.rows ?? []).length - 5} itens no arquivo PDF
                                               completo
                                             </div>
                                           )}
                                         </div>
-
                                         {report.summary && (
                                           <div className="text-[11px] font-semibold text-teal-900 flex items-center justify-between bg-white px-2.5 py-1.5 rounded-md border border-teal-100">
                                             <span>Totais apurados:</span>
@@ -1589,10 +2401,17 @@ export default function AssistenteVila() {
               </div>
             </div>
           </div>
-        )}
+        </ErrorBoundary>
+      )}
 
-        {/* ===================== ABA 2: BASE DE CONHECIMENTO INCORPORADA ===================== */}
-        {activeTab === 'knowledge' && (
+      {/* ===================== ABA 2: BASE DE CONHECIMENTO INCORPORADA ===================== */}
+      {activeTab === 'knowledge' && (
+        <ErrorBoundary
+          inline
+          fallbackTitle="Instabilidade na Base de Conhecimento"
+          fallbackMessage="Não foi possível exibir os artigos da Base de Conhecimento neste momento. As demais abas continuam operando normalmente."
+          onReset={loadKnowledgeBase}
+        >
           <div className="flex-1 flex flex-col min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
             {/* Header explicativo da Base de Conhecimento */}
             <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -1823,7 +2642,20 @@ export default function AssistenteVila() {
                           ) : (
                             <span />
                           )}
-                          <span>Atualizado em: {formatBRDate(item.updated || item.created)}</span>
+                          <div className="flex flex-col gap-0.5 text-right">
+                            <span>
+                              Revisado em:{' '}
+                              {item?.last_reviewed_at
+                                ? formatBRDate(item.last_reviewed_at)
+                                : '—'}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              Atualizado:{' '}
+                              {item?.updated || item?.created
+                                ? formatBRDate(item.updated || item.created)
+                                : '—'}
+                            </span>
+                          </div>
                         </div>
                       </CardContent>
                     </Card>
@@ -1832,10 +2664,17 @@ export default function AssistenteVila() {
               </div>
             )}
           </div>
-        )}
+        </ErrorBoundary>
+      )}
 
-        {/* ===================== ABA 3: FONTES DE APRENDIZADO (PLATAFORMA DE CURSOS) ===================== */}
-        {activeTab === 'sources' && isManager && (
+      {/* ===================== ABA 3: FONTES DE APRENDIZADO (PLATAFORMA DE CURSOS) ===================== */}
+      {activeTab === 'sources' && isManager && (
+        <ErrorBoundary
+          inline
+          fallbackTitle="Instabilidade nas Fontes de Aprendizado"
+          fallbackMessage="Ocorreu uma falha ao exibir as fontes de aprendizado cadastradas. As demais funções do Ô Vila continuam ativas."
+          onReset={loadLearningSources}
+        >
           <div className="flex-1 flex flex-col min-h-0 overflow-y-auto p-4 md:p-6 space-y-4">
             {/* Header explicativo */}
             <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -2002,7 +2841,7 @@ export default function AssistenteVila() {
 
                         <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-400">
                           <span>
-                            {src.last_sync
+                            {src?.last_sync
                               ? `Sincronizado: ${formatBRDate(src.last_sync)}`
                               : 'Nunca sincronizado'}
                           </span>
@@ -2024,11 +2863,18 @@ export default function AssistenteVila() {
               </div>
             )}
           </div>
-        )}
-      </div>
+        </ErrorBoundary>
+      )}
+    </div>
 
       {/* DIÁLOGO: CRIAR / EDITAR ARTIGO DA BASE DE CONHECIMENTO COM BUSCADOR DE LINK */}
-      <Dialog open={kbDialogOpen} onOpenChange={setKbDialogOpen}>
+      <ErrorBoundary
+        inline
+        fallbackTitle="Erro no formulário de artigo"
+        fallbackMessage="Ocorreu um erro no diálogo de artigo da base de conhecimento."
+        onReset={() => setKbDialogOpen(false)}
+      >
+        <Dialog open={kbDialogOpen} onOpenChange={setKbDialogOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>
@@ -2165,9 +3011,16 @@ export default function AssistenteVila() {
           </form>
         </DialogContent>
       </Dialog>
+      </ErrorBoundary>
 
       {/* DIÁLOGO: NOVA / EDITAR FONTE DE APRENDIZADO (PLATAFORMA / CURSO) */}
-      <Dialog open={sourceDialogOpen} onOpenChange={setSourceDialogOpen}>
+      <ErrorBoundary
+        inline
+        fallbackTitle="Erro no formulário de fontes"
+        fallbackMessage="Ocorreu um erro no diálogo de cadastro de fontes."
+        onReset={() => setSourceDialogOpen(false)}
+      >
+        <Dialog open={sourceDialogOpen} onOpenChange={setSourceDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
@@ -2277,9 +3130,16 @@ export default function AssistenteVila() {
           </form>
         </DialogContent>
       </Dialog>
+      </ErrorBoundary>
 
       {/* DIÁLOGO: ENSINAR O AGENTE DIRETAMENTE NA CONVERSA */}
-      <Dialog open={teachDialogOpen} onOpenChange={setTeachDialogOpen}>
+      <ErrorBoundary
+        inline
+        fallbackTitle="Erro no diálogo de ensino"
+        fallbackMessage="Ocorreu um erro no diálogo de ensinamento do assistente."
+        onReset={() => setTeachDialogOpen(false)}
+      >
+        <Dialog open={teachDialogOpen} onOpenChange={setTeachDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
@@ -2336,6 +3196,7 @@ export default function AssistenteVila() {
           </form>
         </DialogContent>
       </Dialog>
+      </ErrorBoundary>
     </div>
   )
 }

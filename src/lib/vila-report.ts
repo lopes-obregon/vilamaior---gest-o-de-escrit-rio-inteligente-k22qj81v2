@@ -11,6 +11,7 @@ export interface VilaReportData {
   period?: string
   columns: string[]
   rows: (string | number)[][]
+  actions?: string[]
   summary?: string
   notes?: string
 }
@@ -21,19 +22,54 @@ export interface VilaReportData {
 const REPORT_BLOCK_REGEX = /```(?:relatorio-vila|report-vila|json:relatorio)\s*([\s\S]*?)```/i
 
 /**
+ * Normaliza qualquer objeto bruto retornado ou parseado para VilaReportData seguro,
+ * garantindo que rows, columns e actions sejam sempre arrays válidos.
+ */
+function normalizeReportObject(raw: any): VilaReportData | null {
+  if (!raw || typeof raw !== 'object') return null
+  const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : null
+  if (!title) return null
+
+  const columns: string[] = Array.isArray(raw.columns)
+    ? raw.columns.map((c: any) => String(c ?? ''))
+    : []
+
+  const rows: (string | number)[][] = Array.isArray(raw.rows)
+    ? raw.rows
+        .filter((r: any) => Array.isArray(r))
+        .map((r: any[]) => r.map((cell: any) => (cell === null || cell === undefined ? '' : cell)))
+    : []
+
+  const actions: string[] = Array.isArray(raw.actions)
+    ? raw.actions.map((a: any) => String(a ?? ''))
+    : []
+
+  return {
+    title,
+    subtitle: raw.subtitle ? String(raw.subtitle) : undefined,
+    period: raw.period ? String(raw.period) : undefined,
+    columns,
+    rows,
+    actions,
+    summary: raw.summary ? String(raw.summary) : undefined,
+    notes: raw.notes ? String(raw.notes) : undefined,
+  }
+}
+
+/**
  * Tenta extrair dados de relatório estruturado do texto gerado pelo Ô Vila!
+ * Blindado contra payloads parciais/malformados comuns durante streaming.
  */
 export function extractVilaReport(content: string): VilaReportData | null {
-  if (!content) return null
+  if (!content || typeof content !== 'string') return null
 
   // 1. Tentar correspondência explícita por bloco de código marcado
   const match = content.match(REPORT_BLOCK_REGEX)
   if (match && match[1]) {
     try {
       const parsed = JSON.parse(match[1].trim())
-      if (parsed && parsed.title && Array.isArray(parsed.columns) && Array.isArray(parsed.rows)) {
-        return parsed as VilaReportData
-      }
+      const normalized = normalizeReportObject(parsed)
+      if (normalized) return normalized
     } catch {
       // Ignorar e tentar outros métodos se falhar
     }
@@ -49,26 +85,27 @@ export function extractVilaReport(content: string): VilaReportData | null {
         .trim()
       try {
         const parsed = JSON.parse(clean)
-        if (parsed && parsed.title && Array.isArray(parsed.columns) && Array.isArray(parsed.rows)) {
-          return parsed as VilaReportData
-        }
+        const normalized = normalizeReportObject(parsed)
+        if (normalized) return normalized
       } catch {
         continue
       }
     }
   }
 
-  // 3. Fallback: procurar objeto JSON solto com "title", "columns", "rows"
-  if (content.includes('"title"') && content.includes('"columns"') && content.includes('"rows"')) {
+  // 3. Fallback: procurar objeto JSON solto com "title", "columns" ou "rows"
+  if (
+    content.includes('"title"') &&
+    (content.includes('"columns"') || content.includes('"rows"'))
+  ) {
     const startIndex = content.indexOf('{')
     const lastIndex = content.lastIndexOf('}')
     if (startIndex !== -1 && lastIndex > startIndex) {
       const potentialJson = content.substring(startIndex, lastIndex + 1)
       try {
         const parsed = JSON.parse(potentialJson)
-        if (parsed && parsed.title && Array.isArray(parsed.columns) && Array.isArray(parsed.rows)) {
-          return parsed as VilaReportData
-        }
+        const normalized = normalizeReportObject(parsed)
+        if (normalized) return normalized
       } catch {
         // Nada
       }
@@ -156,22 +193,26 @@ export async function buildVilaReportHtml(report: VilaReportData): Promise<strin
     minute: '2-digit',
   })
 
-  const thead = report.columns
+  const safeColumns = Array.isArray(report.columns) ? report.columns : []
+  const safeRows = Array.isArray(report.rows) ? report.rows : []
+
+  const thead = safeColumns
     .map(
       (c) =>
         `<th style="padding: 9px 12px; border-bottom: 2px solid #0f766e; text-align: left; font-size: 11px; text-transform: uppercase; color: #0f766e; font-weight: 700; letter-spacing: 0.5px;">${c}</th>`,
     )
     .join('')
 
-  const tbody = report.rows
+  const tbody = safeRows
     .map((row, idx) => {
       const bg = idx % 2 === 0 ? '#ffffff' : '#f8fafc'
-      const tds = row
+      const safeCells = Array.isArray(row) ? row : []
+      const tds = safeCells
         .map((cell, colIdx) => {
           const isNumeric =
             typeof cell === 'number' ||
             (typeof cell === 'string' && (cell.startsWith('R$') || cell.includes('%')))
-          const align = isNumeric && colIdx === row.length - 1 ? 'right' : 'left'
+          const align = isNumeric && colIdx === safeCells.length - 1 ? 'right' : 'left'
           return `<td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-size: 11px; color: #334155; text-align: ${align};">${cell ?? ''}</td>`
         })
         .join('')
