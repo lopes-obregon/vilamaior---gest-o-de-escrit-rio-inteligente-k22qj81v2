@@ -1488,18 +1488,33 @@ export default function AssistenteVila() {
     }
   }
 
-  // Ensinar via diálogo rápido com comando "aprenda:"
-  const handleQuickTeach = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!teachPrompt.trim()) return
-
-    const fullInstruction = `aprenda: ${teachPrompt.trim()}`
-    setTeachDialogOpen(false)
-    setTeachPrompt('')
-    setActiveTab('chat')
-    await handleSend(fullInstruction)
+                <Button
+                  size="sm"
+                  onClick={openNewSourceDialog}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova Fonte</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>=======
+  const getCategoryBadgeClass = (category?: string) => {
+    switch (category) {
+      case 'mei':
+        return 'bg-purple-100 text-purple-800 border-purple-200'
+      case 'rural':
+        return 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      case 'transporte':
+        return 'bg-blue-100 text-blue-800 border-blue-200'
+      case 'honorarios':
+        return 'bg-amber-100 text-amber-800 border-amber-200'
+      default:
+        return 'bg-slate-100 text-slate-800 border-slate-200'
+    }
   }
-
+=======
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold">
                 Ô
@@ -1677,20 +1692,241 @@ export default function AssistenteVila() {
                   <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
                   <span>{syncingAll ? 'Sincronizando...' : 'Sincronizar Todas'}</span>
                 </Button>
-const getCategoryBadgeClass = (category?: string) => {
-  switch (category) {
-    case 'mei':
-      return 'bg-purple-100 text-purple-800 border-purple-200'
-    case 'rural':
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200'
-    case 'transporte':
-      return 'bg-blue-100 text-blue-800 border-blue-200'
-    case 'honorarios':
-      return 'bg-amber-100 text-amber-800 border-amber-200'
-    default:
-      return 'bg-slate-100 text-slate-800 border-slate-200'
+                <Button
+                  size="sm"
+                  onClick={openNewSourceDialog}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova Fonte</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>
+=======
+  // Ensinar via diálogo rápido com comando "aprenda:"
+  const handleQuickTeach = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!teachPrompt.trim()) return
+
+    const fullInstruction = `aprenda: ${teachPrompt.trim()}`
+    setTeachDialogOpen(false)
+    setTeachPrompt('')
+    setActiveTab('chat')
+    await handleSend(fullInstruction)
   }
-}
+
+  const getCategoryBadgeClass = (category?: string) => {
+    switch (category) {
+      case 'mei':
+        return 'bg-purple-100 text-purple-800 border-purple-200'
+      case 'rural':
+        return 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      case 'transporte':
+        return 'bg-blue-100 text-blue-800 border-blue-200'
+      case 'honorarios':
+        return 'bg-amber-100 text-amber-800 border-amber-200'
+      default:
+        return 'bg-slate-100 text-slate-800 border-slate-200'
+    }
+  }
+
+  return (
+    <div className="flex h-screen bg-slate-100 overflow-hidden">
+      {/* Sidebar de Histórico de Conversas */}
+      {sidebarOpen && (
+        <aside className="w-72 border-r border-slate-200 bg-white flex flex-col shrink-0">
+          <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center font-bold">
+                Ô
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-800">Conversas</h2>
+                <p className="text-[11px] text-slate-500">Histórico de atendimento</p>
+              </div>
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8 text-teal-700 border-teal-200 hover:bg-teal-50"
+                  onClick={startNewConversation}
+                >
+                  <Plus className="w-4 h-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Nova conversa</TooltipContent>
+            </Tooltip>
+          </div>
+
+          <div className="p-3">
+            <Button
+              onClick={startNewConversation}
+              className="w-full bg-teal-600 hover:bg-teal-700 text-white justify-start gap-2 text-xs h-9 shadow-sm"
+            >
+              <Plus className="w-4 h-4" /> Nova conversa
+            </Button>
+          </div>
+
+          <ScrollArea className="flex-1 px-3">
+            <div className="space-y-1 pb-4">
+              {conversations.length === 0 ? (
+                <div className="text-center text-xs text-slate-400 py-8 px-2">
+                  Nenhuma conversa anterior encontrada.
+                </div>
+              ) : (
+                conversations.map((conv) => {
+                  const isSelected = conv.id === conversationId
+                  const title = conv.title || 'Atendimento Ô Vila!'
+                  return (
+                    <button
+                      key={conv.id}
+                      onClick={() => selectConversation(conv)}
+                      className={`w-full text-left p-2.5 rounded-lg text-xs transition-colors flex items-start gap-2.5 ${
+                        isSelected
+                          ? 'bg-teal-50 text-teal-900 font-medium border border-teal-200'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      <MessageSquare className="w-4 h-4 shrink-0 mt-0.5 text-teal-600" />
+                      <div className="truncate flex-1">
+                        <div className="truncate">{title}</div>
+                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                          {conv?.updated ? formatBRDate(conv.updated) : '—'}
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
+            </div>
+          </ScrollArea>
+
+          <div className="p-3 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-500">
+            <p className="font-medium text-slate-700">Vilamaior Contabilidade</p>
+            <p className="truncate">Sócio: {user?.name || 'Administrador'}</p>
+          </div>
+        </aside>
+      )}
+
+      {/* Conteúdo Central */}
+      <div className="flex-1 flex flex-col bg-slate-50 min-w-0">
+        {/* Top Header com Seletor de Abas (Conversa vs Conhecimento) */}
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between shrink-0 shadow-sm">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-teal-700 to-teal-500 text-white flex items-center justify-center shadow-sm font-bold text-lg shrink-0">
+              Ô
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-semibold text-slate-900 truncate text-base">Ô Vila!</h1>
+                <Badge className="bg-teal-100 text-teal-800 border-teal-200 text-[10px] hover:bg-teal-100 hidden sm:inline-flex">
+                  Secretário Virtual & Especialista MEI / Agro / Frota
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 truncate">
+                Vilamaior Organização Contábil & Assessoria Contábil LT
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Abas Integradas: Chat e Base de Conhecimento */}
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as 'chat' | 'knowledge' | 'sources')}
+              className="w-auto"
+            >
+              <TabsList className="bg-slate-100 p-1 h-9">
+                <TabsTrigger
+                  value="chat"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  <span>Conversa</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="knowledge"
+                  className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Base de Conhecimento</span>
+                </TabsTrigger>
+                {isManager && (
+                  <TabsTrigger
+                    value="sources"
+                    className="text-xs px-3 py-1 data-[state=active]:bg-white data-[state=active]:text-teal-700 data-[state=active]:shadow-xs gap-1.5"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Fontes de Aprendizado</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            </Tabs>
+
+            {/* Ações contextuais de acordo com a aba */}
+            {activeTab === 'chat' && (
+              <>
+                {isManager && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTeachDialogOpen(true)}
+                    className="text-xs text-teal-700 border-teal-200 hover:bg-teal-50 gap-1.5 h-8 hidden md:flex"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    <span>Ensinar Ô Vila</span>
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={startNewConversation}
+                  className="text-xs lg:hidden gap-1.5 h-8"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Nova
+                </Button>
+              </>
+            )}
+
+            {activeTab === 'knowledge' && isManager && (
+              <Button
+                size="sm"
+                onClick={openNewKbDialog}
+                className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Novo Artigo</span>
+              </Button>
+            )}
+
+            {activeTab === 'sources' && isManager && (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSyncAllSources}
+                  disabled={syncingAll}
+                  className="text-xs border-teal-200 text-teal-700 hover:bg-teal-50 gap-1.5 h-8"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingAll ? 'animate-spin' : ''}`} />
+                  <span>{syncingAll ? 'Sincronizando...' : 'Sincronizar Todas'}</span>
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={openNewSourceDialog}
+                  className="bg-teal-600 hover:bg-teal-700 text-white text-xs gap-1.5 h-8 shadow-sm"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nova Fonte</span>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>
 =======
                 <Button
                   size="sm"
