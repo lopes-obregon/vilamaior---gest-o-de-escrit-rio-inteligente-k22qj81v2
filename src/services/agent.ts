@@ -34,11 +34,15 @@ export interface SendMessageResult {
   content: string
 }
 
+export type AgentTarget = 'operacional' | 'atendimento'
+
 export const oVilaAgentService = {
   /**
-   * Envia uma mensagem em streaming para o agente "Ô Vila!"
+   * Envia uma mensagem em streaming para o agente especificado (operacional = "Ô Vila!" ou atendimento = "Atendimento/Triagem")
    */
-  async sendMessage(options: SendMessageOptions): Promise<SendMessageResult> {
+  async sendMessage(
+    options: SendMessageOptions & { agentTarget?: AgentTarget },
+  ): Promise<SendMessageResult> {
     const {
       message,
       conversationId,
@@ -51,9 +55,12 @@ export const oVilaAgentService = {
       onToolCallStart,
       onToolCallDone,
       onCitations,
+      agentTarget = 'operacional',
     } = options
 
-    const url = `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/o-vila-stream`
+    const endpointPath =
+      agentTarget === 'atendimento' ? '/backend/v1/atendimento-stream' : '/backend/v1/o-vila-stream'
+    const url = `${import.meta.env.VITE_POCKETBASE_URL}${endpointPath}`
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -90,25 +97,37 @@ export const oVilaAgentService = {
   },
 
   /**
-   * Invocação direta simplificada do agente Ô Vila! com registro transparente de governança
+   * Invocação direta simplificada do agente com registro transparente de governança
    */
-  async askAgentDirect(prompt: string, contextDescription?: string): Promise<string> {
+  async askAgentDirect(
+    prompt: string,
+    contextDescription?: string,
+    agentTarget: AgentTarget = 'operacional',
+  ): Promise<string> {
     try {
       const res = await this.sendMessage({
         message: prompt,
+        agentTarget,
       })
       return res.content || ''
     } catch (err: any) {
-      console.warn('[oVilaAgentService] Erro ao invocar assistente Ô Vila:', err)
+      console.warn('[oVilaAgentService] Erro ao invocar assistente:', err)
       throw err
     }
   },
 
   /**
-   * Lista as conversas do usuário autenticado com o agente "Ô Vila!"
+   * Lista as conversas do usuário autenticado para o agente selecionado
    */
-  async listConversations(limit = 30): Promise<AgentConversation[]> {
-    const url = `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/o-vila-chats?limit=${limit}`
+  async listConversations(
+    limit = 30,
+    agentTarget: AgentTarget = 'operacional',
+  ): Promise<AgentConversation[]> {
+    const endpointPath =
+      agentTarget === 'atendimento'
+        ? `/backend/v1/atendimento-chats?limit=${limit}`
+        : `/backend/v1/o-vila-chats?limit=${limit}`
+    const url = `${import.meta.env.VITE_POCKETBASE_URL}${endpointPath}`
     const res = await fetch(url, {
       headers: {
         Authorization: pb.authStore.token,
@@ -123,10 +142,17 @@ export const oVilaAgentService = {
   },
 
   /**
-   * Carrega o histórico de mensagens de uma conversa com o agente "Ô Vila!"
+   * Carrega o histórico de mensagens de uma conversa para o agente selecionado
    */
-  async listMessages(conversationId: string): Promise<DisplayMessage[]> {
-    const url = `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/o-vila-chats/${conversationId}/messages`
+  async listMessages(
+    conversationId: string,
+    agentTarget: AgentTarget = 'operacional',
+  ): Promise<DisplayMessage[]> {
+    const endpointPath =
+      agentTarget === 'atendimento'
+        ? `/backend/v1/atendimento-chats/${conversationId}/messages`
+        : `/backend/v1/o-vila-chats/${conversationId}/messages`
+    const url = `${import.meta.env.VITE_POCKETBASE_URL}${endpointPath}`
     const res = await fetch(url, {
       headers: {
         Authorization: pb.authStore.token,

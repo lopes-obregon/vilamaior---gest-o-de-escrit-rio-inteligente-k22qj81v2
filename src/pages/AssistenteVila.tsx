@@ -11,18 +11,21 @@ import {
   Printer,
   Download,
   ShieldCheck,
-  Building2,
-  Calendar,
+  Headphones,
+  SlidersHorizontal,
   AlertCircle,
   HelpCircle,
+  ArrowRightLeft,
+  CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/hooks/use-auth'
-import { oVilaAgentService, type AgentConversation } from '@/services/agent'
+import { oVilaAgentService, type AgentConversation, type AgentTarget } from '@/services/agent'
 import { type DisplayMessage } from '@/lib/skipAi'
 import {
   extractVilaReport,
@@ -34,8 +37,15 @@ import {
 import { toast } from 'sonner'
 import { formatBRDateTime } from '@/lib/date-utils'
 
-// Sugestões rápidas padrão para o usuário iniciar conversa
-const QUICK_PROMPTS = [
+// Sugestões rápidas por perfil de agente
+const QUICK_PROMPTS_ATENDIMENTO = [
+  'Consultar situação cadastral de um cliente',
+  'Pesquisar cliente por CPF ou CNPJ',
+  'Quais são os canais de suporte e horários de atendimento?',
+  'Quero alterar uma fatura (iniciar triagem)',
+]
+
+const QUICK_PROMPTS_OPERACIONAL = [
   'Resumo das finanças do escritório neste mês',
   'Quais clientes têm faturas pendentes ou em atraso?',
   'Quais são os próximos compromissos da agenda?',
@@ -44,6 +54,7 @@ const QUICK_PROMPTS = [
 
 export default function AssistenteVila() {
   const { user } = useAuth()
+  const [activeAgent, setActiveAgent] = useState<AgentTarget>('atendimento')
   const [conversations, setConversations] = useState<AgentConversation[]>([])
   const [activeConvId, setActiveConvId] = useState<string | null>(null)
   const [messages, setMessages] = useState<DisplayMessage[]>([])
@@ -68,60 +79,71 @@ export default function AssistenteVila() {
     scrollToBottom()
   }, [messages, scrollToBottom])
 
-  // Carrega lista de conversas de forma resiliente
-  const loadConversations = useCallback(async () => {
-    try {
-      setErrorNotice(null)
-      const list = await oVilaAgentService.listConversations(30)
-      const safeList = Array.isArray(list) ? list : []
-      setConversations(safeList)
-      return safeList
-    } catch (err: any) {
-      console.warn('[AssistenteVila] Falha não fatal ao carregar conversas:', err)
-      setConversations([])
-      return []
-    }
-  }, [])
+  // Carrega lista de conversas de forma resiliente para o agente ativo
+  const loadConversations = useCallback(
+    async (target: AgentTarget = activeAgent) => {
+      try {
+        setErrorNotice(null)
+        const list = await oVilaAgentService.listConversations(30, target)
+        const safeList = Array.isArray(list) ? list : []
+        setConversations(safeList)
+        return safeList
+      } catch (err: any) {
+        console.warn('[AssistenteVila] Falha não fatal ao carregar conversas:', err)
+        setConversations([])
+        return []
+      }
+    },
+    [activeAgent],
+  )
 
   // Carrega o histórico de uma conversa de forma defensiva
-  const loadMessages = useCallback(async (convId: string) => {
-    if (!convId) return
-    setLoadingHistory(true)
-    setErrorNotice(null)
-    try {
-      const msgs = await oVilaAgentService.listMessages(convId)
-      setMessages(Array.isArray(msgs) ? msgs : [])
-    } catch (err: any) {
-      console.warn('[AssistenteVila] Falha ao carregar mensagens:', err)
-      setMessages([])
-      setErrorNotice('Não foi possível carregar as mensagens anteriores desta conversa.')
-    } finally {
-      setLoadingHistory(false)
-    }
-  }, [])
+  const loadMessages = useCallback(
+    async (convId: string, target: AgentTarget = activeAgent) => {
+      if (!convId) return
+      setLoadingHistory(true)
+      setErrorNotice(null)
+      try {
+        const msgs = await oVilaAgentService.listMessages(convId, target)
+        setMessages(Array.isArray(msgs) ? msgs : [])
+      } catch (err: any) {
+        console.warn('[AssistenteVila] Falha ao carregar mensagens:', err)
+        setMessages([])
+        setErrorNotice('Não foi possível carregar as mensagens anteriores desta conversa.')
+      } finally {
+        setLoadingHistory(false)
+      }
+    },
+    [activeAgent],
+  )
 
-  // Inicialização inicial segura
+  // Atualizar conversas quando muda o agente ativo
   useEffect(() => {
     let cancelled = false
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort()
+    }
+    setActiveConvId(null)
+    setMessages([])
+    setErrorNotice(null)
+
     ;(async () => {
       try {
-        const list = await loadConversations()
+        const list = await loadConversations(activeAgent)
         if (cancelled) return
         if (Array.isArray(list) && list.length > 0 && list[0]?.id) {
           setActiveConvId(list[0].id)
-          await loadMessages(list[0].id)
+          await loadMessages(list[0].id, activeAgent)
         }
       } catch (err) {
-        console.warn('[AssistenteVila] Erro na inicialização:', err)
+        console.warn('[AssistenteVila] Erro na alternância de agente:', err)
       }
     })()
+
     return () => {
       cancelled = true
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort()
-      }
     }
-  }, [loadConversations, loadMessages])
+  }, [activeAgent, loadConversations, loadMessages])
 
   // Iniciar nova conversa limpa
   const handleNewConversation = () => {
@@ -182,6 +204,7 @@ export default function AssistenteVila() {
       const result = await oVilaAgentService.sendMessage({
         message: cleanText,
         conversationId: activeConvId,
+        agentTarget: activeAgent,
         signal: controller.signal,
         onChunk: (_, accumulated) => {
           setMessages((prev) => {
@@ -193,7 +216,7 @@ export default function AssistenteVila() {
 
       if (result?.conversationId && result.conversationId !== activeConvId) {
         setActiveConvId(result.conversationId)
-        loadConversations()
+        loadConversations(activeAgent)
       }
     } catch (err: any) {
       if (controller.signal.aborted) {
@@ -201,8 +224,7 @@ export default function AssistenteVila() {
       }
       console.error('[AssistenteVila] Erro ao enviar mensagem:', err)
       const errText =
-        err?.message ||
-        'Ocorreu uma falha na comunicação com o assistente Ô Vila!. Tente novamente.'
+        err?.message || 'Ocorreu uma falha na comunicação com o agente. Tente novamente.'
       setErrorNotice(errText)
       setMessages((prev) => {
         const safe = Array.isArray(prev) ? prev : []
@@ -258,31 +280,88 @@ export default function AssistenteVila() {
   // Lista segura de mensagens
   const safeMessages = useMemo(() => (Array.isArray(messages) ? messages : []), [messages])
 
+  const quickPrompts =
+    activeAgent === 'atendimento' ? QUICK_PROMPTS_ATENDIMENTO : QUICK_PROMPTS_OPERACIONAL
+
+  const isAtendimento = activeAgent === 'atendimento'
+
   return (
     <div
       data-testid="assistente-vila"
       className="flex flex-col lg:flex-row h-[calc(100vh-5.5rem)] gap-4 animate-fade-in"
     >
-      {/* Sidebar de Histórico de Conversas */}
-      <div className="w-full lg:w-72 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col shrink-0 overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-blue-900 text-white flex items-center justify-center font-bold text-sm">
-              <Bot className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-800">Ô Vila! Assistente</h2>
-              <p className="text-[10px] text-slate-500">Vilamaior Contabilidade</p>
-            </div>
+      {/* Sidebar de Histórico de Conversas e Seleção de Agente */}
+      <div className="w-full lg:w-80 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col shrink-0 overflow-hidden">
+        {/* Seletor de Agente Nativo */}
+        <div className="p-3 border-b border-slate-100 bg-slate-50/70">
+          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+            <ArrowRightLeft className="w-3 h-3 text-blue-600" />
+            <span>Selecione o Agente</span>
           </div>
+
+          <Tabs
+            value={activeAgent}
+            onValueChange={(val) => setActiveAgent(val as AgentTarget)}
+            className="w-full"
+          >
+            <TabsList className="grid grid-cols-2 w-full h-auto p-1 bg-slate-200/80 rounded-xl gap-1">
+              <TabsTrigger
+                value="atendimento"
+                className="text-xs py-2 px-2.5 rounded-lg flex flex-col items-center gap-1 data-[state=active]:bg-white data-[state=active]:text-blue-900 data-[state=active]:shadow-xs transition-all"
+              >
+                <div className="flex items-center gap-1.5 font-bold">
+                  <Headphones className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Atendimento</span>
+                </div>
+                <span className="text-[10px] text-slate-500 font-normal">Triagem & Consulta</span>
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="operacional"
+                className="text-xs py-2 px-2.5 rounded-lg flex flex-col items-center gap-1 data-[state=active]:bg-white data-[state=active]:text-emerald-900 data-[state=active]:shadow-xs transition-all"
+              >
+                <div className="flex items-center gap-1.5 font-bold">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Operacional</span>
+                </div>
+                <span className="text-[10px] text-slate-500 font-normal">Ô Vila (Execução)</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          {/* Badge Informativo do Papel do Agente Selecionado */}
+          <div className="mt-2.5 p-2 rounded-lg bg-white border border-slate-200 text-[11px] leading-snug">
+            {isAtendimento ? (
+              <div className="text-slate-600">
+                <span className="font-semibold text-blue-900">
+                  Agente de Atendimento e Triagem:
+                </span>{' '}
+                Recepção cordial, consulta de clientes cadastrados (somente leitura) e roteamento de
+                operações.
+              </div>
+            ) : (
+              <div className="text-slate-600">
+                <span className="font-semibold text-emerald-900">
+                  Agente Operacional do Sistema:
+                </span>{' '}
+                Executa lançamentos, tarefas, faturas e clientes. Validação humana obrigatória para
+                atos fiscais.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Cabeçalho da Lista de Conversas */}
+        <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-2">
+          <span className="text-xs font-bold text-slate-700">Conversas Anteriores</span>
           <Button
             size="sm"
             variant="outline"
-            className="h-8 px-2 text-xs text-blue-900 border-blue-200 hover:bg-blue-50"
+            className="h-7 px-2 text-xs text-blue-900 border-blue-200 hover:bg-blue-50"
             onClick={handleNewConversation}
-            title="Nova conversa"
+            title="Nova conversa com este agente"
           >
-            <Plus className="w-3.5 h-3.5 mr-1" /> Novo
+            <Plus className="w-3 h-3 mr-1" /> Novo
           </Button>
         </div>
 
@@ -291,7 +370,7 @@ export default function AssistenteVila() {
           {safeConversations.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-400 px-3">
               <MessageSquare className="w-6 h-6 mx-auto mb-2 text-slate-300" />
-              Nenhuma conversa salva ainda. Comece uma nova interação!
+              Nenhuma conversa deste agente salva ainda. Inicie um diálogo!
             </div>
           ) : (
             <div className="space-y-1">
@@ -312,7 +391,9 @@ export default function AssistenteVila() {
                     onClick={() => handleSelectConversation(conv.id)}
                     className={`w-full text-left p-2.5 rounded-xl text-xs transition-all flex flex-col gap-0.5 ${
                       isActive
-                        ? 'bg-blue-50 border border-blue-200 text-blue-950 font-semibold'
+                        ? isAtendimento
+                          ? 'bg-blue-50 border border-blue-200 text-blue-950 font-semibold'
+                          : 'bg-emerald-50 border border-emerald-200 text-emerald-950 font-semibold'
                         : 'text-slate-600 hover:bg-slate-50 border border-transparent'
                     }`}
                   >
@@ -330,29 +411,49 @@ export default function AssistenteVila() {
         {/* Rodapé Informativo da Governança */}
         <div className="p-3 border-t border-slate-100 bg-slate-50/50 text-[11px] text-slate-500 flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Sessão segura e 100% auditável pelo gestor.</span>
+          <span>Governança: Acesso com registro e auditoria ativa.</span>
         </div>
       </div>
 
       {/* Painel Principal de Mensagens */}
       <div className="flex-1 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col min-w-0 overflow-hidden">
-        {/* Topo do Chat */}
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2 bg-gradient-to-r from-blue-900 to-indigo-900 text-white">
+        {/* Topo do Chat Customizado por Agente */}
+        <div
+          className={`p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2 text-white transition-colors ${
+            isAtendimento
+              ? 'bg-gradient-to-r from-blue-900 to-indigo-900'
+              : 'bg-gradient-to-r from-teal-900 to-emerald-900'
+          }`}
+        >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center font-bold text-white shadow-xs">
-              <Sparkles className="w-5 h-5 text-teal-300" />
+              {isAtendimento ? (
+                <Headphones className="w-5 h-5 text-blue-200" />
+              ) : (
+                <Sparkles className="w-5 h-5 text-emerald-300" />
+              )}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-base font-bold text-white">
-                  Ô Vila! — Secretário Virtual & IA
+                  {isAtendimento
+                    ? 'Agente de Atendimento e Triagem (Roteador)'
+                    : 'Agente Operacional do Sistema (Ô Vila)'}
                 </h3>
-                <Badge className="bg-emerald-500/20 text-emerald-300 border-none text-[10px] font-semibold">
-                  Online
+                <Badge
+                  className={`border-none text-[10px] font-semibold ${
+                    isAtendimento
+                      ? 'bg-blue-400/20 text-blue-200'
+                      : 'bg-emerald-400/20 text-emerald-200'
+                  }`}
+                >
+                  {isAtendimento ? 'Primeira Linha' : 'Execução & Ações'}
                 </Badge>
               </div>
-              <p className="text-xs text-blue-200">
-                Assistente nativo do escritório • Integração financeira, contábil, agenda e MEI
+              <p className="text-xs text-slate-200">
+                {isAtendimento
+                  ? 'Recepção cordial • Consulta cadastral de clientes • Triagem para especialista'
+                  : 'Execução de faturas, clientes, finanças e agenda • Validação humana para atos fiscais'}
               </p>
             </div>
           </div>
@@ -361,7 +462,7 @@ export default function AssistenteVila() {
             <Button
               size="sm"
               variant="ghost"
-              onClick={loadConversations}
+              onClick={() => loadConversations(activeAgent)}
               className="text-white hover:bg-white/10 h-8 px-2 text-xs"
               title="Atualizar conversas"
             >
@@ -392,33 +493,71 @@ export default function AssistenteVila() {
             {/* Boas-vindas quando não há mensagens */}
             {safeMessages.length === 0 && !loadingHistory && (
               <div className="py-8 space-y-6 animate-fade-in text-center">
-                <div className="w-16 h-16 rounded-2xl bg-blue-100 text-blue-900 mx-auto flex items-center justify-center shadow-xs">
-                  <Bot className="w-8 h-8" />
+                <div
+                  className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center shadow-xs ${
+                    isAtendimento ? 'bg-blue-100 text-blue-900' : 'bg-emerald-100 text-emerald-900'
+                  }`}
+                >
+                  {isAtendimento ? <Headphones className="w-8 h-8" /> : <Bot className="w-8 h-8" />}
                 </div>
                 <div className="space-y-2 max-w-md mx-auto">
                   <h4 className="text-lg font-bold text-slate-800">
-                    Olá{user?.name ? `, ${user.name}` : ''}! Como posso ajudar hoje?
+                    {isAtendimento
+                      ? `Olá${user?.name ? `, ${user.name}` : ''}! Atendimento e Triagem Inicial`
+                      : `Olá${user?.name ? `, ${user.name}` : ''}! Agente Operacional do Sistema`}
                   </h4>
                   <p className="text-xs text-slate-500 leading-relaxed">
-                    Sou o Ô Vila!, seu secretário executivo nativo. Posso consultar saldos,
-                    cobranças, contratos, emitir relatórios estruturados em PDF e tirar dúvidas
-                    tributárias.
+                    {isAtendimento
+                      ? 'Sou o Agente de Atendimento Inicial. Posso acolher solicitações, consultar cadastros de clientes por Nome ou CPF/CNPJ e direcionar alterações para o Agente Operacional.'
+                      : 'Sou o Agente Operacional do Sistema (Ô Vila!). Executo alterações cadastrais, faturas, movimentações, tarefas e compromissos com governança e validação para atos fiscais.'}
                   </p>
                 </div>
 
                 {/* Sugestões rápidas de prompt */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left max-w-xl mx-auto pt-2">
-                  {QUICK_PROMPTS.map((prompt, idx) => (
+                  {quickPrompts.map((prompt, idx) => (
                     <button
                       key={idx}
                       onClick={() => handleSendMessage(prompt)}
                       className="p-3 rounded-xl bg-white border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 text-xs text-slate-700 transition-all flex items-start gap-2 text-left group shadow-2xs"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5 group-hover:scale-110 transition-transform" />
+                      <Sparkles
+                        className={`w-3.5 h-3.5 shrink-0 mt-0.5 group-hover:scale-110 transition-transform ${
+                          isAtendimento ? 'text-blue-600' : 'text-emerald-600'
+                        }`}
+                      />
                       <span className="leading-snug">{prompt}</span>
                     </button>
                   ))}
                 </div>
+
+                {/* Banner de Direcionamento entre Agentes */}
+                {isAtendimento ? (
+                  <div className="max-w-md mx-auto p-3 rounded-xl bg-blue-50/80 border border-blue-200 text-[11px] text-blue-900 flex items-center justify-between gap-3 text-left">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+                      <span>Precisa alterar dados, criar faturas ou lançar movimentações?</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[10px] px-2.5 text-blue-900 border-blue-300 hover:bg-blue-100 shrink-0"
+                      onClick={() => setActiveAgent('operacional')}
+                    >
+                      Ir para Operacional
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="max-w-md mx-auto p-3 rounded-xl bg-emerald-50/80 border border-emerald-200 text-[11px] text-emerald-900 flex items-center justify-between gap-3 text-left">
+                    <div className="flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Validação humana obrigatória: atos e guias fiscais não são emitidos sem
+                        confirmação.
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -453,17 +592,29 @@ export default function AssistenteVila() {
                   {/* Avatar */}
                   <div
                     className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${
-                      isUser ? 'bg-blue-900 text-white' : 'bg-teal-600 text-white'
+                      isUser
+                        ? 'bg-blue-900 text-white'
+                        : isAtendimento
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-emerald-600 text-white'
                     }`}
                   >
-                    {isUser ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+                    {isUser ? (
+                      <User className="w-4 h-4" />
+                    ) : isAtendimento ? (
+                      <Headphones className="w-4 h-4" />
+                    ) : (
+                      <Bot className="w-4 h-4" />
+                    )}
                   </div>
 
                   {/* Balão da Mensagem */}
                   <div
                     className={`p-4 rounded-2xl max-w-[85%] text-xs md:text-sm shadow-2xs leading-relaxed ${
                       isUser
-                        ? 'bg-blue-900 text-white rounded-tr-xs'
+                        ? isAtendimento
+                          ? 'bg-blue-900 text-white rounded-tr-xs'
+                          : 'bg-emerald-900 text-white rounded-tr-xs'
                         : 'bg-white border border-slate-200 text-slate-800 rounded-tl-xs'
                     }`}
                   >
@@ -582,14 +733,22 @@ export default function AssistenteVila() {
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Pergunte ao Ô Vila! sobre finanças, contratos, agenda ou clientes..."
+            placeholder={
+              isAtendimento
+                ? 'Consulte dados cadastrais de clientes ou envie sua dúvida de atendimento...'
+                : 'Solicite operações no sistema (faturas, cadastros, movimentações, agenda)...'
+            }
             disabled={loading}
             className="flex-1 text-xs md:text-sm h-11 border-slate-200 focus-visible:ring-blue-900"
           />
           <Button
             type="submit"
             disabled={loading || !input.trim()}
-            className="h-11 px-4 bg-blue-900 hover:bg-blue-800 text-white font-medium text-xs md:text-sm gap-1.5 shadow-sm"
+            className={`h-11 px-4 text-white font-medium text-xs md:text-sm gap-1.5 shadow-sm ${
+              isAtendimento
+                ? 'bg-blue-900 hover:bg-blue-800'
+                : 'bg-emerald-900 hover:bg-emerald-800'
+            }`}
           >
             {loading ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
