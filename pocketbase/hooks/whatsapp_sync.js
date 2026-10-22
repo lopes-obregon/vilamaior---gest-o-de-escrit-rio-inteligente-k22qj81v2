@@ -385,19 +385,31 @@ routerAdd(
     let totalErrors = 0
     let syncedConversations = 0
 
-    // Endpoints e tentativas de busca de mensagens por conversa
-    const findMessagesUrl = `${baseUrl}/chat/findMessages/${encodeURIComponent(instanceName)}`
-    const fetchMessagesUrl = `${baseUrl}/messages/fetch/${encodeURIComponent(instanceName)}`
-    const findMessagesV1Url = `${baseUrl}/messages/findMessages/${encodeURIComponent(instanceName)}`
+    // Endpoints oficiais da Evolution API v2:
+    // 1. Busca e filtro de mensagens: POST /chat/findMessages/{instanceName}
+    // 2. Rota alternativa em algumas distribuições: POST /message/findMessages/{instanceName}
+    // 3. Fallback: GET /chat/findChatByRemoteJid/{instanceName}?remoteJid=...
+    const findMessagesChatUrl = `${baseUrl}/chat/findMessages/${encodeURIComponent(instanceName)}`
+    const findMessagesMsgUrl = `${baseUrl}/message/findMessages/${encodeURIComponent(instanceName)}`
+    const findChatByJidUrl = `${baseUrl}/chat/findChatByRemoteJid/${encodeURIComponent(instanceName)}`
 
-    // Cache para busca global de mensagens: se a Evolution não suporta filtro por remoteJid no endpoint findMessages
-    // e retorna a listagem global de todas as mensagens da instância, buscamos apenas UMA vez e agrupamos em memória por remoteJid!
-    let globalMessagesCache = null
-    // Registro das últimas falhas HTTP de busca de mensagens para diagnóstico claro
+    // Registro das últimas falhas HTTP de busca de mensagens para diagnóstico claro e sem vazamento de segredos
     let lastMsgHttpError = ''
     let loggedAttemptsCount = 0
 
-    // Helper para extrair lista de mensagens de qualquer formato de resposta
+    // Helper para sanitizar snippets de resposta (remove apikey, tokens e credenciais caso presentes)
+    function sanitizeErrorSnippet(raw) {
+      if (!raw) return ''
+      return String(raw)
+        .replace(
+          /("?(?:apikey|api_token|token|authorization|password|secret)"?\s*[:=]\s*)"[^"]+"/gi,
+          '$1"***"',
+        )
+        .replace(/(Bearer\s+)[a-zA-Z0-9_\-\.]+/gi, '$1***')
+        .slice(0, 220)
+    }
+
+    // Helper para extrair lista de mensagens de qualquer formato de resposta da Evolution API v1/v2
     function parseMessagesResponse(rawRes) {
       if (!rawRes) return []
       let p = rawRes.json
@@ -412,38 +424,64 @@ routerAdd(
       if (Array.isArray(p)) return p
       if (p && typeof p === 'object') {
         const rec =
-          p.messages?.records || p.messages || p.records || p.data || p.result || p.response || []
+          p.messages?.records ||
+          p.messages ||
+          p.records ||
+          p.data ||
+          p.result ||
+          p.response ||
+          (p.chat && (p.chat.messages || p.chat.records)) ||
+          []
         if (Array.isArray(rec)) return rec
       }
       return []
     }
 
-    // 4.1. Carregamento de mensagens da instância via /chat/findMessages.
-    // Observação importante sobre a Evolution API v2:
-    // O endpoint /chat/findMessages muitas vezes ignora o filtro where.remoteJid e pagina a partir
-    // das mensagens mais antigas (ordem crescente por padrão).
-    // Para capturar as mensagens RECENTES de cada contato:
-    // a) Buscamos com parâmetros de ordenação decrescente ({ order: 'desc' }, { orderBy: { messageTimestamp: 'desc' } }).
-    // b) Se a API retornar paginação com 'pages'/'total', buscamos as últimas páginas (onde estão as mensagens recentes).
-    // c) Fazemos paginação reversa ou ordenação decrescente para cobrir as mensagens mais recentes da instância.
+    // 4.1. Carregamento de mensagens da instância via POST /chat/findMessages (e /message/findMessages como fallback)
+    // Na Evolution API v2, quando a busca por remoteJid não é suportada diretamente pelo banco prisma da instância
+    // ou ignora o filtro, a busca global da instância retorna o repositório completo com paginação.
+    // Lemos as páginas recentes para criar um índice local em memória indexado por remoteJid!
     let instanceWideMessages = []
     try {
-      // 1ª tentativa: buscar ordenado decrescente (mais recentes primeiro)
-      let initialRes = $http.send({
-        url: findMessagesUrl,
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify({
-          take: 100,
-          limit: 100,
-          order: 'desc',
-          orderBy: { messageTimestamp: 'desc' },
-          page: 1,
-        }),
-        timeout: 15,
-      })
+      // Testar endpoints de listagem de mensagens da instância (POST /chat/findMessages e POST /message/findMessages)
+      const globalEndpoints = [findMessagesChatUrl, findMessagesMsgUrl]
+      let activeGlobalUrl = ''
+      let initialRes = null
 
-      if (initialRes.statusCode >= 200 && initialRes.statusCode < 300) {
+      for (let geIdx = 0; geIdx < globalEndpoints.length; geIdx++) {
+        const candidateUrl = globalEndpoints[geIdx]
+        try {
+          const resCandidate = $http.send({
+            url: candidateUrl,
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify({
+              take: 100,
+              limit: 100,
+              page: 1,
+            }),
+            timeout: 15,
+          })
+          if (resCandidate.statusCode >= 200 && resCandidate.statusCode < 300) {
+            activeGlobalUrl = candidateUrl
+            initialRes = resCandidate
+            break
+          } else {
+            console.warn(
+              `[whatsapp_sync] Global probe em ${candidateUrl} -> HTTP ${resCandidate.statusCode}`,
+            )
+          }
+        } catch (probeErr) {
+          console.warn(`[whatsapp_sync] Global probe exceção em ${candidateUrl}:`, probeErr)
+        }
+      }
+
+      if (
+        initialRes &&
+        activeGlobalUrl &&
+        initialRes.statusCode >= 200 &&
+        initialRes.statusCode < 300
+      ) {
         let parsedInitial = null
         try {
           parsedInitial = JSON.parse((initialRes.raw || '').toString())
@@ -454,7 +492,7 @@ routerAdd(
           instanceWideMessages = instanceWideMessages.concat(list)
         }
 
-        // Checar se a resposta contém metadados de paginação (ex: { total: 1323, pages: 27, currentPage: 1 })
+        // Checar se a resposta contém metadados de paginação (ex: { total: 1434, pages: 29, currentPage: 1 })
         let totalPages = 1
         if (parsedInitial && typeof parsedInitial === 'object') {
           const pInfo = parsedInitial.messages || parsedInitial
@@ -465,9 +503,8 @@ routerAdd(
           }
         }
 
-        // Se a ordenação decrescente não for suportada pela Evolution e os dados vierem em ordem crescente
-        // (mensagens antigas na página 1), as mensagens recentes estarão nas ÚLTIMAS páginas (ex: página 27, 26, 25).
-        // Verificamos a data da primeira/última mensagem da página 1:
+        // Detectar se a ordenação da API veio crescente (mensagens antigas na página 1)
+        // Se for crescente, as mensagens mais recentes estarão nas últimas páginas!
         let isAscending = false
         if (list.length >= 2) {
           const tsFirst = Number(list[0]?.messageTimestamp || list[0]?.timestamp || 0)
@@ -479,32 +516,30 @@ routerAdd(
           }
         }
 
-        // Se temos múltiplas páginas e a ordem for crescente (ou se quisermos garantir as mais recentes),
-        // buscamos as últimas páginas a partir do fim (ex: páginas totalPages, totalPages - 1, etc.)
+        // Buscar páginas mais recentes (se crescente: últimas 6 páginas = ~600 mensagens mais recentes;
+        // se decrescente: páginas 2 a 6)
         if (totalPages > 1) {
           const pagesToFetch = []
           if (isAscending) {
-            // Percorrer a partir da última página para trás (até 3 páginas mais recentes = até 300 mensagens)
-            for (let p = totalPages; p >= Math.max(1, totalPages - 3); p--) {
+            for (let p = totalPages; p >= Math.max(1, totalPages - 5); p--) {
               if (p !== 1) pagesToFetch.push(p)
             }
           } else {
-            // Se já for decrescente, buscar a próxima página recente se necessário
-            if (totalPages >= 2) pagesToFetch.push(2)
+            for (let p = 2; p <= Math.min(totalPages, 6); p++) {
+              pagesToFetch.push(p)
+            }
           }
 
           for (let pi = 0; pi < pagesToFetch.length; pi++) {
             const pageNum = pagesToFetch[pi]
             try {
               const pageRes = $http.send({
-                url: findMessagesUrl,
+                url: activeGlobalUrl,
                 method: 'POST',
                 headers: headers,
                 body: JSON.stringify({
                   take: 100,
                   limit: 100,
-                  order: 'desc',
-                  orderBy: { messageTimestamp: 'desc' },
                   page: pageNum,
                 }),
                 timeout: 15,
@@ -522,14 +557,14 @@ routerAdd(
         }
 
         console.log(
-          `[whatsapp_sync] Carregadas ${instanceWideMessages.length} mensagens da instância (total páginas: ${totalPages}) para mapeamento estrito.`,
+          `[whatsapp_sync] Carregadas ${instanceWideMessages.length} mensagens da instância via ${activeGlobalUrl} (total páginas: ${totalPages}) para mapeamento estrito.`,
         )
       }
     } catch (gErr) {
       console.warn('[whatsapp_sync] Aviso na consulta global de mensagens:', gErr)
     }
 
-    // Mapear instanceWideMessages por remoteJid canônico
+    // Mapear instanceWideMessages por remoteJid / dígitos canônicos
     const messagesByJid = {}
     for (let g = 0; g < instanceWideMessages.length; g++) {
       const gm = instanceWideMessages[g]
@@ -553,85 +588,138 @@ routerAdd(
       const clientId = matchedClient ? matchedClient.id : ''
       const contactDisplayName = (matchedClient && matchedClient.name) || target.name || cleanDigits
 
-      // Verificar se temos mensagens para este contato no cache global indexado por remoteJid
+      // Verificar se temos mensagens para este contato no cache indexado da instância
       let remoteMsgs = messagesByJid[cleanDigits] || []
+      // Também verificar variações de 10 vs 11 dígitos no índice local
+      if (remoteMsgs.length === 0 && cleanDigits.length >= 10) {
+        const last10 = cleanDigits.slice(-10)
+        const allKeys = Object.keys(messagesByJid)
+        for (let k = 0; k < allKeys.length; k++) {
+          if (allKeys[k].endsWith(last10)) {
+            remoteMsgs = messagesByJid[allKeys[k]] || []
+            if (remoteMsgs.length > 0) break
+          }
+        }
+      }
+
       let lastAttemptStatus =
         remoteMsgs.length > 0 ? `Cache global (${remoteMsgs.length} msgs)` : ''
       // JID oficial e variações
       const fullJid = target.jid.includes('@') ? target.jid : `${target.jid}@s.whatsapp.net`
-      const phoneOnly = cleanDigits
 
-      // Configuração das tentativas:
-      // Formato A: POST /chat/findMessages com { where: { key: { remoteJid } }, take: 25 } (Evolution v2 padrão com prisma)
-      // Formato B: POST /chat/findMessages com { where: { remoteJid }, take: 25 } (Evolution v2 prisma flat)
-      // Formato C: POST /chat/findMessages com { remoteJid, limit: 25 }
-      // Formato D: GET /chat/findMessages?remoteJid=...&take=25
-      // Formato E: GET /messages/fetch/{instance}?remoteJid=... (Evolution v1/v2 alternativo)
-      // Formato F: POST /messages/findMessages/{instance} com { remoteJid }
-      const attempts = [
-        {
-          name: 'POST where.key.remoteJid (order desc)',
-          url: findMessagesUrl,
-          method: 'POST',
-          body: JSON.stringify({
-            where: {
-              key: {
+      // Se ainda não temos mensagens da consulta ampla, tentar chamadas específicas por contato
+      // Endpoints alinhados com Evolution API v2:
+      // A) POST /chat/findMessages/{instance} com prisma where { remoteJid } (suportado por instâncias com mongo/db)
+      // B) POST /message/findMessages/{instance} (singular v2 especificado no manual)
+      // C) GET /chat/findChatByRemoteJid/{instance}?remoteJid=... (rota GET nativa do ChatRouter da Evolution v2)
+      // D) POST /chat/findMessages/{instance} com { where: { key: { id } } } se target tiver lastMessage
+      if (remoteMsgs.length === 0) {
+        const attempts = [
+          {
+            name: 'POST /chat/findMessages (where.remoteJid)',
+            url: findMessagesChatUrl,
+            method: 'POST',
+            body: JSON.stringify({
+              where: {
                 remoteJid: fullJid,
               },
-            },
-            take: 25,
-            limit: 25,
-            order: 'desc',
-            orderBy: { messageTimestamp: 'desc' },
-          }),
-        },
-        {
-          name: 'POST where.remoteJid (order desc)',
-          url: findMessagesUrl,
-          method: 'POST',
-          body: JSON.stringify({
-            where: {
+              take: 25,
+              limit: 25,
+            }),
+          },
+          {
+            name: 'POST /message/findMessages (Evolution API v2)',
+            url: findMessagesMsgUrl,
+            method: 'POST',
+            body: JSON.stringify({
               remoteJid: fullJid,
-            },
-            take: 25,
-            limit: 25,
-            order: 'desc',
-            orderBy: { messageTimestamp: 'desc' },
-          }),
-        },
-        {
-          name: 'POST flat remoteJid & limit (order desc)',
-          url: findMessagesUrl,
-          method: 'POST',
-          body: JSON.stringify({
-            remoteJid: fullJid,
-            limit: 25,
-            take: 25,
-            order: 'desc',
-            orderBy: { messageTimestamp: 'desc' },
-          }),
-        },
-        {
-          name: 'GET findMessages query remoteJid',
-          url: `${findMessagesUrl}?remoteJid=${encodeURIComponent(fullJid)}&take=25&order=desc`,
-          method: 'GET',
-        },
-        {
-          name: 'GET fetchMessages query',
-          url: `${fetchMessagesUrl}?remoteJid=${encodeURIComponent(fullJid)}&limit=25`,
-          method: 'GET',
-        },
-        {
-          name: 'POST messages/findMessages',
-          url: findMessagesV1Url,
-          method: 'POST',
-          body: JSON.stringify({
-            remoteJid: fullJid,
-            limit: 25,
-            order: 'desc',
-          }),
-        },
-      ]
+              where: {
+                remoteJid: fullJid,
+              },
+              take: 25,
+              limit: 25,
+            }),
+          },
+          {
+            name: 'GET /chat/findChatByRemoteJid',
+            url: `${findChatByJidUrl}?remoteJid=${encodeURIComponent(fullJid)}`,
+            method: 'GET',
+          },
+        ]
+
+        for (let aIdx = 0; aIdx < attempts.length; aIdx++) {
+          const att = attempts[aIdx]
+          try {
+            const reqOpts = {
+              url: att.url,
+              method: att.method,
+              headers: headers,
+              timeout: 15,
+            }
+            if (att.body) reqOpts.body = att.body
+
+            const res = $http.send(reqOpts)
+            const snippet = sanitizeErrorSnippet((res.raw || '').toString())
+
+            if (loggedAttemptsCount < 10) {
+              console.warn(
+                `[whatsapp_sync] Tentativa [${att.name}] para ${fullJid} -> HTTP ${res.statusCode}: ${snippet}`,
+              )
+              loggedAttemptsCount++
+            }
+
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              const list = parseMessagesResponse(res)
+              if (list.length > 0) {
+                // FILTRAR RIGOROSAMENTE apenas mensagens que pertençam de fato a este remoteJid
+                const filtered = []
+                for (let l = 0; l < list.length; l++) {
+                  const itemMsg = list[l]
+                  const itemKey = (itemMsg && itemMsg.key) || {}
+                  const itemJid = (itemKey.remoteJid || (itemMsg && itemMsg.remoteJid) || '')
+                    .toString()
+                    .trim()
+                  if (itemJid && itemJid.includes('@s.whatsapp.net')) {
+                    const itemDigits = itemJid.replace(/@.*$/, '').replace(/\D/g, '')
+                    if (
+                      itemDigits === cleanDigits ||
+                      (cleanDigits.length >= 10 && itemDigits.endsWith(cleanDigits.slice(-10)))
+                    ) {
+                      filtered.push(itemMsg)
+                    }
+                  }
+                }
+                if (filtered.length > 0) {
+                  remoteMsgs = filtered
+                  lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}] (${filtered.length} msgs filtradas)`
+                  break
+                }
+              }
+            } else {
+              lastAttemptStatus = `HTTP ${res.statusCode} via [${att.name}]: ${snippet}`
+              lastMsgHttpError = lastAttemptStatus
+            }
+          } catch (callErr) {
+            const errMsg = (callErr && callErr.message) || String(callErr)
+            lastAttemptStatus = `Erro via [${att.name}]: ${errMsg}`
+            lastMsgHttpError = lastAttemptStatus
+            if (loggedAttemptsCount < 10) {
+              console.warn(`[whatsapp_sync] Exceção em [${att.name}]:`, errMsg)
+              loggedAttemptsCount++
+            }
+          }
+        }
+      }
+
+      // Se o target já veio do findChats com última mensagem (lastMessage) e remoteMsgs veio vazio
+      if (
+        remoteMsgs.length === 0 &&
+        target.item &&
+        (target.item.lastMessage || target.item.message)
+      ) {
+        const lm = target.item.lastMessage || target.item.message
+        remoteMsgs = [lm]
+      }
 
       if (remoteMsgs.length === 0) {
         for (let aIdx = 0; aIdx < attempts.length; aIdx++) {
@@ -928,7 +1016,7 @@ routerAdd(
     if (totalImported === 0 && totalDuplicates === 0) {
       const reasonMsg = lastMsgHttpError
         ? `Nenhuma mensagem pôde ser importada da Evolution API. Motivo: ${lastMsgHttpError}`
-        : 'Nenhuma mensagem pôde ser importada. As conversas foram localizadas, mas a busca de histórico retornou vazia.'
+        : 'Nenhuma mensagem pôde ser importada. As conversas foram localizadas, mas a busca de histórico não retornou registros.'
 
       return e.json(200, {
         success: false,
@@ -937,6 +1025,7 @@ routerAdd(
         duplicates_skipped: 0,
         errors_count: totalErrors > 0 ? totalErrors : targets.length,
         last_error: lastMsgHttpError || null,
+        endpoint: findMessagesChatUrl,
         message: reasonMsg,
       })
     }

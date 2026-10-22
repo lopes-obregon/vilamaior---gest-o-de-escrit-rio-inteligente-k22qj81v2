@@ -1218,11 +1218,13 @@ Regras obrigatórias:
       }
     } catch (err: any) {
       console.error('Erro na sincronização WhatsApp:', err)
-      const msg =
-        err?.data?.error ||
-        err?.data?.message ||
-        err?.message ||
-        'Não foi possível conectar ao servidor para sincronizar o WhatsApp.'
+      // Extrair detalhes úteis da resposta sem expor credenciais
+      const endpoint = err?.data?.endpoint || err?.data?.last_endpoint || ''
+      const rawDetail = err?.data?.error || err?.data?.message || err?.message || ''
+      let msg = rawDetail || 'Não foi possível conectar ao servidor para sincronizar o WhatsApp.'
+      if (endpoint && !msg.includes(endpoint)) {
+        msg = `[${endpoint}] ${msg}`
+      }
       setSyncFeedback({
         type: 'error',
         message: msg,
