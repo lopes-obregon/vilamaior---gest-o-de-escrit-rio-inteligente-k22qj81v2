@@ -1282,7 +1282,7 @@ Regras obrigatórias:
   }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 w-full max-w-7xl mx-auto gap-3 sm:gap-4 overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1720px] mx-auto gap-3 sm:gap-4 overflow-hidden">
       {/* Barra superior de cabeçalho e Toggle do Agente */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-xs shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div className="flex items-center gap-3">
@@ -1482,9 +1482,9 @@ Regras obrigatórias:
       ) : (
         /* Grid Principal: Lista de Conversas (Esquerda) + Chat da Conversa Ativa (Direita) */
         <div className="grid grid-cols-1 md:grid-cols-12 flex-1 min-h-0 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-          {/* Coluna Esquerda: Lista de Conversas (4 colunas no lg, 5 no md, oculta em mobile se chat aberto) */}
+          {/* Coluna Esquerda: Lista de Conversas (4 colunas no lg/xl, 5 no md, oculta em mobile se chat aberto) */}
           <div
-            className={`md:col-span-5 lg:col-span-4 border-r border-slate-200 flex flex-col h-full bg-slate-50/40 min-h-0 ${
+            className={`md:col-span-5 lg:col-span-4 xl:col-span-4 border-r border-slate-200 flex flex-col h-full bg-slate-50/40 min-h-0 overflow-hidden ${
               mobileChatView ? 'hidden md:flex' : 'flex'
             }`}
           >
@@ -1552,7 +1552,7 @@ Regras obrigatórias:
             </div>
 
             {/* Lista de Threads com scroll interno independente */}
-            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden divide-y divide-slate-100">
               {loading && threads.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-400">
                   Carregando conversas...
@@ -1661,17 +1661,17 @@ Regras obrigatórias:
             </div>
           </div>
 
-          {/* Coluna Direita: Conversa Ativa e Caixa de Resposta (8 colunas no lg, 7 no md, visível se chat ativo no mobile) */}
+          {/* Coluna Direita: Conversa Ativa e Caixa de Resposta (8 colunas no lg/xl, 7 no md, visível se chat ativo no mobile) */}
           <div
-            className={`md:col-span-7 lg:col-span-8 flex flex-col h-full bg-slate-50/20 min-h-0 ${
+            className={`md:col-span-7 lg:col-span-8 xl:col-span-8 flex flex-col h-full bg-slate-50/20 min-h-0 overflow-hidden ${
               !mobileChatView ? 'hidden md:flex' : 'flex'
             }`}
           >
             {activeThread ? (
               <>
                 {/* Header da Conversa */}
-                <div className="p-3 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
-                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <div className="p-2.5 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                     {/* Botão Voltar para lista em mobile */}
                     <Button
                       variant="ghost"
@@ -1726,7 +1726,7 @@ Regras obrigatórias:
                     </div>
                   </div>
                   {/* Ações da conversa e Botões de Assistência IA */}
-                  <div className="flex items-center gap-1.5 ml-auto flex-wrap">
+                  <div className="flex items-center gap-1.5 ml-auto flex-wrap shrink-0">
                     {/* Botão IA: Resumir conversa */}
                     <Button
                       size="sm"
@@ -1747,8 +1747,8 @@ Regras obrigatórias:
                       <Sparkles
                         className={`w-3.5 h-3.5 ${generatingSummary ? 'animate-spin' : ''}`}
                       />
-                      <span className="hidden sm:inline">Resumir conversa (IA)</span>
-                      <span className="sm:hidden">Resumir</span>
+                      <span className="hidden xl:inline">Resumir conversa (IA)</span>
+                      <span className="xl:hidden">Resumir</span>
                     </Button>
 
                     {/* Botão IA: Checklist de pendências */}
@@ -1769,8 +1769,8 @@ Regras obrigatórias:
                       <CheckSquareIcon
                         className={`w-3.5 h-3.5 ${generatingChecklist ? 'animate-spin' : ''}`}
                       />
-                      <span className="hidden sm:inline">Checklist (IA)</span>
-                      <span className="sm:hidden">Checklist</span>
+                      <span className="hidden xl:inline">Checklist (IA)</span>
+                      <span className="xl:hidden">Checklist</span>
                     </Button>
 
                     {/* Botão Cadastrar como Cliente quando não cadastrado */}
@@ -1781,8 +1781,8 @@ Regras obrigatórias:
                         className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5 h-8 shadow-xs"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Cadastrar como Cliente</span>
-                        <span className="sm:hidden">Cadastrar</span>
+                        <span className="hidden xl:inline">Cadastrar como Cliente</span>
+                        <span className="xl:hidden sm:inline">Cadastrar</span>
                       </Button>
                     )}
                     {activeThread.client_id && (
@@ -1793,7 +1793,8 @@ Regras obrigatórias:
                           className="text-xs h-8 gap-1 border-slate-300"
                         >
                           <User className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">Ver Cadastro</span>
+                          <span className="hidden xl:inline">Ver Cadastro</span>
+                          <span className="xl:hidden">Cadastro</span>
                         </Button>
                       </Link>
                     )}
@@ -1913,7 +1914,7 @@ Regras obrigatórias:
                 )}
 
                 {/* Área de Mensagens (Thread) com scroll interno independente */}
-                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3 bg-slate-50/40">
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 space-y-3 bg-slate-50/40">
                   {activeMessages.map((msg, idx) => {
                     if (!msg) return null
 
@@ -1966,7 +1967,7 @@ Regras obrigatórias:
 
                           {/* Bolha da Mensagem */}
                           <div
-                            className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-xs shadow-xs space-y-1.5 transition-shadow ${
+                            className={`max-w-[88%] sm:max-w-[80%] lg:max-w-[75%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-xs shadow-xs space-y-1.5 transition-shadow break-words ${
                               isInbound
                                 ? 'bg-white text-slate-900 border border-slate-200 rounded-bl-xs'
                                 : isAiReply
@@ -2144,7 +2145,7 @@ Regras obrigatórias:
                 </div>
 
                 {/* Caixa de Entrada de Resposta & Envio de Documentos / Áudio */}
-                <div className="p-3 bg-white border-t border-slate-200 shrink-0 space-y-2">
+                <div className="p-2.5 sm:p-3 bg-white border-t border-slate-200 shrink-0 space-y-2">
                   {/* Input invisível para seleção de anexos (todos os formatos aceitos pelo WhatsApp) */}
                   <input
                     ref={fileInputRef}
@@ -2210,7 +2211,7 @@ Regras obrigatórias:
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
                           rows={2}
-                          className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900 flex-1"
+                          className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900 flex-1 min-w-0"
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.shiftKey) {
                               e.preventDefault()
