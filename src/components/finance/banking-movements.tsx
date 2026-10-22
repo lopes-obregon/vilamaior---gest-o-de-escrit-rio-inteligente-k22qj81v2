@@ -56,14 +56,28 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
   const [bulkAccountTypeOpen, setBulkAccountTypeOpen] = useState(false)
 
   const filtered = useMemo(() => {
-    const mappedList = applySmartMappingToTransactions(transactions)
+    const safeTx = Array.isArray(transactions) ? transactions : []
+    const mappedList = applySmartMappingToTransactions(safeTx)
     const baseFiltered = mappedList.filter((t) => {
+      if (!t || typeof t !== 'object') return false
       if (t.category_group !== 'banking') return false
       if (t.is_active === false) return false
       if (filterAccount !== 'all' && t.account_type !== filterAccount) return false
       if (filterType !== 'all' && t.type !== filterType) return false
-      if (filterStart && new Date(t.date) < new Date(filterStart)) return false
-      if (filterEnd && new Date(t.date) > new Date(filterEnd)) return false
+      if (filterStart) {
+        const tDate = t.date ? new Date(t.date) : null
+        const sDate = new Date(filterStart)
+        if (!tDate || isNaN(tDate.getTime()) || isNaN(sDate.getTime()) || tDate < sDate) {
+          return false
+        }
+      }
+      if (filterEnd) {
+        const tDate = t.date ? new Date(t.date) : null
+        const eDate = new Date(filterEnd)
+        if (!tDate || isNaN(tDate.getTime()) || isNaN(eDate.getTime()) || tDate > eDate) {
+          return false
+        }
+      }
       return true
     })
     return deduplicateTransactions(baseFiltered)

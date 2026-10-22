@@ -90,28 +90,33 @@ export function FixedExpenses({ transactions, userId, onReload }: Props) {
   useRealtime('transactions', onReload)
 
   // Build month options from the available fixed-expense transactions
+  const safeTransactions = useMemo(
+    () => (Array.isArray(transactions) ? transactions : []),
+    [transactions],
+  )
+
   const monthOptions = useMemo(() => {
     const set = new Set<string>()
-    transactions
-      .filter((t) => t.category_group === 'fixed_expense' && t.is_active !== false)
+    safeTransactions
+      .filter((t) => t && t.category_group === 'fixed_expense' && t.is_active !== false)
       .forEach((t) => {
         const ym = toYearMonth(t.date)
         if (ym) set.add(ym)
       })
     set.add(currentYearMonth())
     return Array.from(set).sort().reverse()
-  }, [transactions])
+  }, [safeTransactions])
 
   const activeMonth = filterMonth || currentYearMonth()
   const usingCurrentMonth = filterMonth === ''
 
   // All fixed expenses (across all months) — used for summary when no filter
   const allFixed = useMemo(() => {
-    const mapped = applySmartMappingToTransactions(transactions)
-    return mapped
-      .filter((t) => t.category_group === 'fixed_expense')
+    const mapped = applySmartMappingToTransactions(safeTransactions)
+    return (Array.isArray(mapped) ? mapped : [])
+      .filter((t) => t && t.category_group === 'fixed_expense')
       .filter((t) => t.is_active !== false)
-  }, [transactions])
+  }, [safeTransactions])
 
   // Month-filtered list — FixedExpenses now honors the selected month so the
   // Resumo Geral and the table stay in sync.

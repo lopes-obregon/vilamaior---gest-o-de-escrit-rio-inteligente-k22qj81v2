@@ -68,9 +68,10 @@ export function deduplicateTransactions<
   const seen = new Set<string>()
 
   return items.filter((item) => {
-    const isoDate = toISODate(item.date)
+    if (!item || typeof item !== 'object') return false
+    const isoDate = toISODate(item.date) || ''
     const normDesc = (item.description || '').trim().replace(/\s+/g, ' ').toLowerCase()
-    const normAmount = Math.abs(item.amount || 0).toFixed(2)
+    const normAmount = Math.abs(Number(item.amount) || 0).toFixed(2)
     const normType = item.type || ''
 
     const key = `${isoDate}|${normDesc}|${normAmount}|${normType}`

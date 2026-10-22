@@ -73,12 +73,13 @@ export function ReconciliationPanel() {
   }, [load])
   useRealtime('invoices', load)
 
-  const paid = invoices.filter((i) => i.status === 'pago')
-  const pending = invoices.filter((i) => i.status === 'pendente')
-  const overdue = invoices.filter((i) => i.status === 'em_atraso')
-  const totalPaid = paid.reduce((s, i) => s + i.amount, 0)
-  const totalPending = pending.reduce((s, i) => s + i.amount, 0)
-  const totalOverdue = overdue.reduce((s, i) => s + i.amount, 0)
+  const safeInvoices = Array.isArray(invoices) ? invoices : []
+  const paid = safeInvoices.filter((i) => i && i.status === 'pago')
+  const pending = safeInvoices.filter((i) => i && i.status === 'pendente')
+  const overdue = safeInvoices.filter((i) => i && i.status === 'em_atraso')
+  const totalPaid = paid.reduce((s, i) => s + (Number(i?.amount) || 0), 0)
+  const totalPending = pending.reduce((s, i) => s + (Number(i?.amount) || 0), 0)
+  const totalOverdue = overdue.reduce((s, i) => s + (Number(i?.amount) || 0), 0)
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)

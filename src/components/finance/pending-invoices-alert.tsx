@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -9,12 +9,14 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { AlertTriangle, Clock, FileText } from 'lucide-react'
-import { getInvoices, markOverdueInvoices } from '@/services/invoices'
+import { getInvoices, markOverdueInvoices, type Invoice } from '@/services/invoices'
 import { toISODate } from '@/lib/date-utils'
 
 interface Props {
   /** Callback fired when the user clicks "Ver Faturas". */
   onViewInvoices: () => void
+  /** Faturas opcionais passadas pelo componente pai */
+  invoices?: Invoice[]
 }
 
 /**
@@ -22,43 +24,35 @@ interface Props {
  * invoices, asks the backend to promote overdue pending invoices to
  * "em_atraso", then counts pending and overdue invoices. If there are none,
  * nothing is shown.
+ *
+ * Protegido defensivamente contra valores undefined, arrays não inicializados
+ * e datas inválidas.
  */
-export function PendingInvoicesAlert({ onViewInvoices }: Props) {
+export function PendingInvoicesAlert({ onViewInvoices, invoices: propInvoices }: Props) {
   const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState(0)
-  const [overdue, setOverdue] = useState(0)
+  const [fetchedInvoices, setFetchedInvoices] = useState<Invoice[] | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        // Ask the backend to promote overdue pendentes → em_atraso first, so
-        // the counts below are accurate.
+        // Tentar promover faturas vencidas no backend
         try {
           await markOverdueInvoices()
         } catch {
-          // non-fatal: the list-time hook also does this on the backend
+          // não-fatal: o hook de listagem no backend também faz isso
         }
-        const invoices = await getInvoices()
-        const today = new Date().toISOString().slice(0, 10)
-        let p = 0
-        let o = 0
-        for (const inv of invoices || []) {
-          if (!inv || inv.status === 'cancelado' || inv.status === 'pago') continue
-          const due = toISODate(inv.due_date)
-          if (inv.status === 'em_atraso' || (inv.status === 'pendente' && due && due < today)) {
-            o++
-          } else if (inv.status === 'pendente') {
-            p++
+
+        // Se o componente pai não forneceu faturas, buscar diretamente
+        if (propInvoices === undefined) {
+          const res = await getInvoices()
+          if (!cancelled) {
+            setFetchedInvoices(Array.isArray(res) ? res : [])
           }
         }
-        if (cancelled) return
-        setPending(p)
-        setOverdue(o)
-        if (p > 0 || o > 0) setOpen(true)
-      } catch {
-        // silent — the alert is non-critical
+      } catch (err) {
+        console.warn('[PendingInvoicesAlert] Falha silenciosa ao carregar faturas:', err)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -66,16 +60,67 @@ export function PendingInvoicesAlert({ onViewInvoices }: Props) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [propInvoices])
+
+  // Lista normalizada e estritamente protegida por Array.isArray
+  const lista: Invoice[] = useMemo(() => {
+    if (propInvoices !== undefined) {
+      return Array.isArray(propInvoices) ? propInvoices : []
+    }
+    return Array.isArray(fetchedInvoices) ? fetchedInvoices : []
+  }, [propInvoices, fetchedInvoices])
+
+  // Contagem protegida
+  const { pending, overdue } = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    let p = 0
+    let o = 0
+
+    for (const inv of lista) {
+      if (!inv || typeof inv !== 'object') continue
+      const status = inv.status || ''
+      if (status === 'cancelado' || status === 'pago') continue
+
+      // Validação segura de data de vencimento
+      let due = ''
+      if (inv.due_date) {
+        try {
+          const parsed = new Date(inv.due_date)
+          if (!isNaN(parsed.getTime())) {
+            due = toISODate(inv.due_date) || ''
+          }
+        } catch {
+          due = ''
+        }
+      }
+
+      if (status === 'em_atraso' || (status === 'pendente' && due && due < today)) {
+        o++
+      } else if (status === 'pendente') {
+        p++
+      }
+    }
+
+    return { pending: p, overdue: o }
+  }, [lista])
+
+  // Abrir o diálogo apenas se houver pendências e não estiver carregando
+  useEffect(() => {
+    if (!loading && (pending > 0 || overdue > 0)) {
+      setOpen(true)
+    }
+  }, [loading, pending, overdue])
 
   const total = pending + overdue
 
   const handleView = () => {
     setOpen(false)
-    onViewInvoices()
+    if (typeof onViewInvoices === 'function') {
+      onViewInvoices()
+    }
   }
 
-  // Nothing to show.
+  // Nada a exibir caso ainda esteja carregando ou não haja pendências
   if (loading || total === 0) return null
 
   return (
