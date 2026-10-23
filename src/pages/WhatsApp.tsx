@@ -186,6 +186,25 @@ function formatPhoneBR(rawPhone?: string | null): string {
   return 'Número não disponível'
 }
 
+// Valida um nome de contato/pushName recebido do WhatsApp: descarta rótulos genéricos,
+// o próprio número e valores vazios antes de exibir no lugar do nome real.
+function isValidContactName(name?: string | null): boolean {
+  if (!name || typeof name !== 'string') return false
+  const clean = name.trim()
+  if (!clean) return false
+  const lower = clean.toLowerCase()
+  const genericLabels = [
+    'você',
+    'voce',
+    'interlocutor whatsapp',
+    'contato whatsapp',
+    'desconhecido',
+  ]
+  if (genericLabels.includes(lower)) return false
+  if (lower === clean.replace(/\D/g, '')) return false
+  return true
+}
+
 // Helper para detecção e exibição visual de anexos / documentos embutidos no conteúdo
 function detectAttachment(content?: string | null): {
   isFile: boolean
@@ -690,8 +709,6 @@ function WhatsAppView() {
       if (!map.has(threadKey)) {
         const isClient = Boolean(resolvedClient) || msg.classification === 'cliente_atual'
         const classification = isClient ? 'cliente_atual' : msg.classification || 'desconhecido'
-
-
 
         // Nome de contato prioritário: Cliente cadastrado > pushName/contact_name > Telefone formatado
         const rawPushOrContact =
