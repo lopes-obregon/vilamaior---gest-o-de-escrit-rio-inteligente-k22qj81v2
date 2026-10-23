@@ -145,10 +145,18 @@ routerAdd(
           const d = r.getString('direction') || ''
           const cr = (r.getString('created') || '').slice(0, 16)
           const mt = (r.getString('message_time') || '').slice(0, 16)
+          const crIso = r.getString('created') || ''
+          const mtIso = r.getString('message_time') || ''
           if (p && c) {
             existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
             if (mt) {
               existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mt}`] = true
+            }
+            if (crIso) {
+              existingKeys[`${p}__${d}__${c.slice(0, 80)}__${crIso}`] = true
+            }
+            if (mtIso) {
+              existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mtIso}`] = true
             }
           }
           try {
@@ -247,7 +255,7 @@ routerAdd(
 
         const key = m.key || {}
         const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
-        const msgId = String(key.id || m.id || m.messageId || '')
+        const msgId = String(m.id || (key && key.id) || m.messageId || '')
         const remoteJid = (key.remoteJid || m.remoteJid || '').toString().trim()
 
         if (!remoteJid || remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) {
@@ -310,9 +318,14 @@ routerAdd(
         const direction = fromMe ? 'outbound' : 'inbound'
         const dateKey = createdIso.slice(0, 16)
         const dupKey1 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
+        const dupKey2 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${createdIso}`
         const dupKeyId = msgId ? `id_${msgId}` : ''
 
-        if ((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey1]) {
+        if (
+          (dupKeyId && existingKeys[dupKeyId]) ||
+          existingKeys[dupKey2] ||
+          existingKeys[dupKey1]
+        ) {
           duplicatesCount++
           continue
         }
@@ -370,6 +383,7 @@ routerAdd(
 
           if (dupKeyId) existingKeys[dupKeyId] = true
           existingKeys[dupKey1] = true
+          existingKeys[dupKey2] = true
           importedCount++
 
           if (!fromMe) {
@@ -390,6 +404,7 @@ routerAdd(
           // Registrar chave para não travar os ciclos seguintes nem reprocessar infinitamente
           if (dupKeyId) existingKeys[dupKeyId] = true
           existingKeys[dupKey1] = true
+          existingKeys[dupKey2] = true
           result.errors_count++
           continue
         }
@@ -444,20 +459,50 @@ routerAdd(
           const latestRec = latest.record
 
           let alreadyReplied = false
+          let repliedRefTime = ''
           try {
             const latestRefTime =
               latestRec.getString('message_time') || latestRec.getString('created')
+            // Buscar os últimos 20 outbounds ordenados por -message_time e verificar em memória se são da IA
             const outbounds = $app.findRecordsByFilter(
               'whatsapp_messages',
-              `phone = '${pPhone}' && direction = 'outbound' && message_time > '${latestRefTime}'`,
+              `phone = '${pPhone}' && direction = 'outbound'`,
               '-message_time',
-              1,
+              20,
               0,
             )
-            if (outbounds && outbounds.length > 0) alreadyReplied = true
-          } catch (_) {}
+            if (outbounds && outbounds.length > 0) {
+              for (let oi = 0; oi < outbounds.length; oi++) {
+                const outRec = outbounds[oi]
+                const outMeta = outRec.get('meta') || {}
+                const isAiOutbound =
+                  outMeta.origin === 'ai_agent' ||
+                  outMeta.auto_reply === true ||
+                  outMeta.auto_replied === true ||
+                  outMeta.replied_by_agent === true
+                if (!isAiOutbound) continue
 
-          if (alreadyReplied) continue
+                const outTime = outRec.getString('message_time') || outRec.getString('created')
+                if (outTime && outTime > latestRefTime) {
+                  alreadyReplied = true
+                  repliedRefTime = outTime
+                  break
+                }
+              }
+            }
+          } catch (guardErr) {
+            console.warn(
+              `[whatsapp_poll] Erro ao verificar alreadyReplied para ${pPhone}:`,
+              guardErr,
+            )
+          }
+
+          if (alreadyReplied) {
+            console.log(
+              `[whatsapp_poll] Auto-reply pulado para ${pPhone}: já existe resposta da IA posterior (message_time=${repliedRefTime}).`,
+            )
+            continue
+          }
 
           const lowerContent = (latest.content || '').toLowerCase()
           const isClientAuth = Boolean(latest.clientId)
@@ -809,10 +854,18 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         const d = r.getString('direction') || ''
         const cr = (r.getString('created') || '').slice(0, 16)
         const mt = (r.getString('message_time') || '').slice(0, 16)
+        const crIso = r.getString('created') || ''
+        const mtIso = r.getString('message_time') || ''
         if (p && c) {
           existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
           if (mt) {
             existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mt}`] = true
+          }
+          if (crIso) {
+            existingKeys[`${p}__${d}__${c.slice(0, 80)}__${crIso}`] = true
+          }
+          if (mtIso) {
+            existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mtIso}`] = true
           }
         }
         try {
@@ -845,7 +898,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
 
       const key = m.key || {}
       const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
-      const msgId = String(key.id || m.id || m.messageId || '')
+      const msgId = String(m.id || (key && key.id) || m.messageId || '')
       const remoteJid = (key.remoteJid || m.remoteJid || '').toString().trim()
 
       if (!remoteJid || remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) continue
@@ -899,9 +952,10 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       const direction = fromMe ? 'outbound' : 'inbound'
       const dateKey = createdIso.slice(0, 16)
       const dupKey1 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
+      const dupKey2 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${createdIso}`
       const dupKeyId = msgId ? `id_${msgId}` : ''
 
-      if ((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey1]) {
+      if ((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey2] || existingKeys[dupKey1]) {
         duplicatesCount++
         continue
       }
@@ -965,6 +1019,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
 
         if (dupKeyId) existingKeys[dupKeyId] = true
         existingKeys[dupKey1] = true
+        existingKeys[dupKey2] = true
         importedCount++
 
         if (!fromMe) {
@@ -985,6 +1040,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         // Registrar chave para que mensagem com erro seja ignorada e não trave os ciclos seguintes
         if (dupKeyId) existingKeys[dupKeyId] = true
         existingKeys[dupKey1] = true
+        existingKeys[dupKey2] = true
         continue
       }
     }
@@ -1033,20 +1089,50 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         const latestRec = latest.record
 
         let alreadyReplied = false
+        let repliedRefTime = ''
         try {
           const latestRefTime =
             latestRec.getString('message_time') || latestRec.getString('created')
+          // Buscar os últimos 20 outbounds ordenados por -message_time e verificar em memória se são da IA
           const outbounds = $app.findRecordsByFilter(
             'whatsapp_messages',
-            `phone = '${pPhone}' && direction = 'outbound' && message_time > '${latestRefTime}'`,
+            `phone = '${pPhone}' && direction = 'outbound'`,
             '-message_time',
-            1,
+            20,
             0,
           )
-          if (outbounds && outbounds.length > 0) alreadyReplied = true
-        } catch (_) {}
+          if (outbounds && outbounds.length > 0) {
+            for (let oi = 0; oi < outbounds.length; oi++) {
+              const outRec = outbounds[oi]
+              const outMeta = outRec.get('meta') || {}
+              const isAiOutbound =
+                outMeta.origin === 'ai_agent' ||
+                outMeta.auto_reply === true ||
+                outMeta.auto_replied === true ||
+                outMeta.replied_by_agent === true
+              if (!isAiOutbound) continue
 
-        if (alreadyReplied) continue
+              const outTime = outRec.getString('message_time') || outRec.getString('created')
+              if (outTime && outTime > latestRefTime) {
+                alreadyReplied = true
+                repliedRefTime = outTime
+                break
+              }
+            }
+          }
+        } catch (cronGuardErr) {
+          console.warn(
+            `[whatsapp_cron] Erro ao verificar alreadyReplied para ${pPhone}:`,
+            cronGuardErr,
+          )
+        }
+
+        if (alreadyReplied) {
+          console.log(
+            `[whatsapp_cron] Auto-reply pulado para ${pPhone}: já existe resposta da IA posterior (message_time=${repliedRefTime}).`,
+          )
+          continue
+        }
 
         const lowerContent = (latest.content || '').toLowerCase()
         const isClientAuth = Boolean(latest.clientId)

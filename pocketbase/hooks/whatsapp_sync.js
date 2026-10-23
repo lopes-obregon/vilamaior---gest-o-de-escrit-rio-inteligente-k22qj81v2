@@ -376,10 +376,18 @@ routerAdd(
           const d = r.getString('direction') || ''
           const cr = (r.getString('created') || '').slice(0, 16)
           const mt = (r.getString('message_time') || '').slice(0, 16)
+          const crIso = r.getString('created') || ''
+          const mtIso = r.getString('message_time') || ''
           if (p && c) {
             existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
             if (mt) {
               existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mt}`] = true
+            }
+            if (crIso) {
+              existingKeys[`${p}__${d}__${c.slice(0, 80)}__${crIso}`] = true
+            }
+            if (mtIso) {
+              existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mtIso}`] = true
             }
           }
           try {
@@ -759,7 +767,7 @@ routerAdd(
           const key = m.key || {}
           // Determinar direção com precisão a partir de key.fromMe
           const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
-          const msgId = String(key.id || m.id || m.messageId || '')
+          const msgId = String(m.id || (key && key.id) || m.messageId || '')
 
           // Identificar o remoteJid real da própria mensagem (se disponível)
           let msgJid = (key.remoteJid || m.remoteJid || '').toString().trim()
@@ -886,9 +894,12 @@ routerAdd(
           const direction = fromMe ? 'outbound' : 'inbound'
           const dateKey = createdIso.slice(0, 16)
           const dupKey1 = `${msgDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
+          const dupKey2 = `${msgDigits}__${direction}__${text.slice(0, 80)}__${createdIso}`
           const dupKeyId = msgId ? `id_${msgId}` : ''
 
-          const isDuplicate = Boolean((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey1])
+          const isDuplicate = Boolean(
+            (dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey2] || existingKeys[dupKey1],
+          )
 
           if (isDuplicate) {
             totalDuplicates++
@@ -955,6 +966,7 @@ routerAdd(
             // Marcar chave como conhecida para evitar duplicar na mesma rodada
             if (dupKeyId) existingKeys[dupKeyId] = true
             existingKeys[dupKey1] = true
+            existingKeys[dupKey2] = true
 
             if (!fromMe) {
               newlyImportedInboundList.push({
@@ -1070,22 +1082,46 @@ routerAdd(
               const latestItem = pMsgs[pMsgs.length - 1]
               const latestRec = latestItem.record
 
-              // Checar se esta mensagem específica já foi respondida ou se já houve resposta nossa após ela
+              // Checar se esta mensagem específica já foi respondida ou se já houve resposta da IA posterior
               let alreadyReplied = false
+              let syncRepliedRefTime = ''
               try {
                 const latestRefTime =
                   latestRec.getString('message_time') || latestRec.getString('created')
+                // Buscar os últimos 20 outbounds e checar em memória apenas os originados por IA
                 const recentOutbounds = $app.findRecordsByFilter(
                   'whatsapp_messages',
-                  `phone = '${pPhone}' && direction = 'outbound' && message_time > '${latestRefTime}'`,
+                  `phone = '${pPhone}' && direction = 'outbound'`,
                   '-message_time',
-                  1,
+                  20,
                   0,
                 )
                 if (recentOutbounds && recentOutbounds.length > 0) {
-                  alreadyReplied = true
+                  for (let soi = 0; soi < recentOutbounds.length; soi++) {
+                    const sOutRec = recentOutbounds[soi]
+                    const sOutMeta = sOutRec.get('meta') || {}
+                    const isAiOut =
+                      sOutMeta.origin === 'ai_agent' ||
+                      sOutMeta.auto_reply === true ||
+                      sOutMeta.auto_replied === true ||
+                      sOutMeta.replied_by_agent === true
+                    if (!isAiOut) continue
+
+                    const sOutTime =
+                      sOutRec.getString('message_time') || sOutRec.getString('created')
+                    if (sOutTime && sOutTime > latestRefTime) {
+                      alreadyReplied = true
+                      syncRepliedRefTime = sOutTime
+                      break
+                    }
+                  }
                 }
-              } catch (_) {}
+              } catch (sGuardErr) {
+                console.warn(
+                  `[whatsapp_sync] Erro ao verificar alreadyReplied para ${pPhone}:`,
+                  sGuardErr,
+                )
+              }
 
               try {
                 const currentStatus = latestRec.getString('status')
@@ -1104,7 +1140,7 @@ routerAdd(
 
               if (alreadyReplied) {
                 console.log(
-                  `[whatsapp_sync] Mensagem de ${pPhone} já foi respondida ou processada. Pulando auto-reply para evitar duplicatas.`,
+                  `[whatsapp_sync] Auto-reply pulado para ${pPhone}: já existe resposta da IA posterior ou mensagem já triada (message_time=${syncRepliedRefTime || 'n/d'}).`,
                 )
                 continue
               }
