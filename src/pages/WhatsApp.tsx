@@ -491,6 +491,9 @@ function WhatsAppView() {
   const [generatingDraft, setGeneratingDraft] = useState(false)
   const [draftError, setDraftError] = useState<string | null>(null)
 
+  // Assistência IA: Disparo manual de resposta do Agente de Atendimento ("Responder com o agente")
+  const [triggeringAiReply, setTriggeringAiReply] = useState(false)
+
   // Sincronização de Histórico
   const [syncing, setSyncing] = useState(false)
   const [syncFeedback, setSyncFeedback] = useState<{
@@ -1446,6 +1449,52 @@ Regras obrigatórias:
     }
   }
 
+  // 3.4. Disparar resposta manual do agente de IA ("Responder com o agente")
+  const handleTriggerAiReply = async () => {
+    if (!activeThread) return
+    const targetPhone = activeThread.phone
+    if (!targetPhone) {
+      toast.warning('Esta conversa não possui número de telefone válido para envio.')
+      return
+    }
+
+    setTriggeringAiReply(true)
+    const toastId = toast.loading('Acionando o agente Ô Vila! para responder no WhatsApp...')
+
+    try {
+      const res = await api.triggerWhatsAppAiReply({
+        phone: targetPhone,
+        client_id: activeThread.client_id,
+        contact_id: activeThread.client_id,
+        message_id: activeThread.messages?.[activeThread.messages.length - 1]?.id,
+      })
+
+      if (res && res.success) {
+        toast.success(
+          res.message || 'Resposta do agente gerada e enviada pelo WhatsApp com sucesso!',
+          { id: toastId },
+        )
+        // Recarregar imediatamente as mensagens para exibir a resposta da IA na conversa
+        await loadData()
+      } else {
+        const errMsg =
+          res?.error ||
+          'Não foi possível concluir o envio da resposta com o agente. Verifique a conexão com a Evolution API.'
+        toast.error(errMsg, { id: toastId })
+      }
+    } catch (err: any) {
+      console.error('[WhatsAppPage] Erro ao disparar resposta manual do agente:', err)
+      const backendErr =
+        err?.data?.error ||
+        err?.response?.error ||
+        err?.message ||
+        'Falha ao acionar o agente de IA para responder.'
+      toast.error(backendErr, { id: toastId })
+    } finally {
+      setTriggeringAiReply(false)
+    }
+  }
+
   // Executar Polling Manual ou Periódico na Evolution API
   const handleTriggerPoll = async (isManual = true) => {
     if (pollingActive) return
@@ -2224,32 +2273,62 @@ Regras obrigatórias:
 
                   {/* Ações da conversa agrupadas em linha compacta */}
                   <div className="flex items-center gap-1.5 ml-auto shrink-0">
-                    {/* Menu Dropdown de Ações Rápidas de IA (Resumir, Checklist, Pauta) */}
+                    {/* Menu Dropdown de Ações Rápidas de IA (Responder com agente, Resumir, Checklist, Pauta) */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={!autoReplyEnabled}
+                          disabled={triggeringAiReply}
                           className="text-xs h-7 px-2.5 gap-1 border-purple-200 text-purple-800 bg-purple-50/60 hover:bg-purple-100 font-medium"
                           title="Ações de Inteligência Artificial com Ô Vila!"
                         >
-                          {generatingSummary || generatingChecklist ? (
+                          {triggeringAiReply ? (
+                            <RefreshCw className="w-3 h-3 animate-spin text-purple-600" />
+                          ) : generatingSummary || generatingChecklist ? (
                             <RefreshCw className="w-3 h-3 animate-spin text-purple-600" />
                           ) : (
                             <Sparkles className="w-3 h-3 text-purple-600" />
                           )}
-                          <span>Ações de IA</span>
+                          <span>{triggeringAiReply ? 'Respondendo...' : 'Ações de IA'}</span>
                           <ChevronDown className="w-3 h-3 opacity-60" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-56 text-xs">
+                      <DropdownMenuContent align="end" className="w-64 text-xs">
                         <DropdownMenuLabel className="text-[11px] text-slate-500 font-medium">
                           Assistente Ô Vila!
                         </DropdownMenuLabel>
                         <DropdownMenuItem
+                          onClick={handleTriggerAiReply}
+                          disabled={triggeringAiReply || !activeThread?.phone}
+                          className="cursor-pointer gap-2 py-2 text-emerald-950 hover:bg-emerald-50 focus:bg-emerald-50"
+                        >
+                          {triggeringAiReply ? (
+                            <RefreshCw className="w-3.5 h-3.5 text-emerald-600 animate-spin shrink-0" />
+                          ) : (
+                            <Bot className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          )}
+                          <div className="flex flex-col">
+                            <span className="font-semibold text-emerald-900 flex items-center gap-1.5">
+                              Responder com IA
+                              <Badge
+                                variant="outline"
+                                className="text-[9px] px-1 py-0 h-4 border-emerald-300 text-emerald-700 bg-emerald-50"
+                              >
+                                Envio Real
+                              </Badge>
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                              Gera e envia a resposta do agente agora
+                            </span>
+                          </div>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
                           onClick={handleGenerateSummary}
-                          disabled={generatingSummary || activeMessages.length === 0}
+                          disabled={
+                            generatingSummary || activeMessages.length === 0 || triggeringAiReply
+                          }
                           className="cursor-pointer gap-2 py-1.5 text-purple-900"
                         >
                           <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
@@ -2262,7 +2341,7 @@ Regras obrigatórias:
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={handleGenerateChecklist}
-                          disabled={generatingChecklist}
+                          disabled={generatingChecklist || triggeringAiReply}
                           className="cursor-pointer gap-2 py-1.5 text-blue-900"
                         >
                           <CheckSquareIcon className="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -2276,6 +2355,7 @@ Regras obrigatórias:
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           onClick={() => setPautaModalOpen(true)}
+                          disabled={triggeringAiReply}
                           className="cursor-pointer gap-2 py-1.5 text-emerald-900"
                         >
                           <Calendar className="w-3.5 h-3.5 text-emerald-700 shrink-0" />

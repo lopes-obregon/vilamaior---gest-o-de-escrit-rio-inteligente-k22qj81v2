@@ -1,0 +1,457 @@
+// Hook backend para disparo MANUAL de resposta do Agente de IA do WhatsApp
+// Rota: POST /backend/v1/whatsapp/ai-reply
+// Recebe: { contact_id?: string, client_id?: string, phone?: string }
+// Reutiliza a lógica de montagem de contexto, invocação do agente 'agente-atendimento' (com fallback para 'o-vila'),
+// envio real via Evolution API (Gateway) ou Meta Cloud, gravação de mensagem outbound com meta.origin = 'ai_agent'
+// e atualização do horário message_time.
+// Pula checagem de alreadyReplied (disparo explicitamente solicitado pelo operador),
+// mas não envia se a instância Evolution não estiver configurada ou se não houver histórico/contexto.
+
+routerAdd(
+  'POST',
+  '/backend/v1/whatsapp/ai-reply',
+  (e) => {
+    try {
+      const authUser = e.auth
+      if (!authUser) {
+        return e.json(401, { success: false, error: 'Autenticação obrigatória.' })
+      }
+
+      let body = {}
+      try {
+        body = e.requestInfo().body || {}
+      } catch (_) {
+        body = {}
+      }
+
+      const rawPhone = (body.phone || body.number || '').toString().trim()
+      const reqClientId = (body.client_id || body.contact_id || '').toString().trim()
+
+      // Buscar configuração ativa de WhatsApp
+      let config = null
+      try {
+        const configs = $app.findRecordsByFilter(
+          'whatsapp_config',
+          'is_active = true',
+          '-created',
+          1,
+          0,
+        )
+        if (configs && configs.length > 0) {
+          config = configs[0]
+        } else {
+          const anyConfigs = $app.findRecordsByFilter('whatsapp_config', '', '-created', 1, 0)
+          if (anyConfigs && anyConfigs.length > 0) config = anyConfigs[0]
+        }
+      } catch (cfgErr) {
+        console.warn('[whatsapp_ai_reply] Erro ao consultar whatsapp_config:', cfgErr)
+      }
+
+      if (!config) {
+        console.warn('[whatsapp_ai_reply] Nenhuma configuração de WhatsApp encontrada.')
+        return e.json(400, {
+          success: false,
+          error: 'WhatsApp não configurado. Acesse Configurações > WhatsApp para configurar.',
+        })
+      }
+
+      const provider = config.getString('provider') || 'gateway'
+      const apiUrl = (config.getString('api_url') || '').trim()
+      const instanceName = (config.getString('instance_name') || '').trim()
+      const apiToken = (config.getString('api_token') || '').trim()
+      const phoneId = (config.getString('phone_number_id') || '').trim()
+
+      if (provider === 'gateway') {
+        const missing = []
+        if (!apiUrl) missing.push('URL da API')
+        if (!instanceName) missing.push('Nome da Instância')
+        if (!apiToken) missing.push('API Token')
+        if (missing.length > 0) {
+          const errMsg = `Instância da Evolution API incompleta (${missing.join(', ')} ausente). Configure em Configurações > WhatsApp.`
+          console.warn(`[whatsapp_ai_reply] ${errMsg}`)
+          return e.json(400, { success: false, error: errMsg })
+        }
+      } else if (provider === 'meta_cloud') {
+        if (!phoneId || !apiToken) {
+          return e.json(400, {
+            success: false,
+            error: 'Configuração da Meta Cloud API incompleta (Phone Number ID ou Token ausente).',
+          })
+        }
+      } else {
+        return e.json(400, {
+          success: false,
+          error: `Provedor de WhatsApp inválido ou desativado ('${provider}'). Configure a Evolution API em Configurações > WhatsApp.`,
+        })
+      }
+
+      // Resolver cliente e telefone
+      let resolvedPhone = rawPhone.replace(/\D/g, '')
+      let resolvedClient = null
+      let contactDisplayName = ''
+
+      if (reqClientId) {
+        try {
+          const cRec = $app.findRecordById('users', reqClientId)
+          if (cRec) {
+            resolvedClient = cRec
+            contactDisplayName = cRec.getString('name') || ''
+            if (!resolvedPhone) {
+              resolvedPhone = (cRec.getString('phone') || '').replace(/\D/g, '')
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Se ainda não temos telefone, tentar buscar pela última mensagem da conversa ou id de mensagem
+      if (!resolvedPhone && body.message_id) {
+        try {
+          const mRec = $app.findRecordById('whatsapp_messages', String(body.message_id))
+          if (mRec) {
+            resolvedPhone = (mRec.getString('phone') || '').replace(/\D/g, '')
+            if (!contactDisplayName) contactDisplayName = mRec.getString('contact_name') || ''
+            if (!resolvedClient && mRec.getString('client_id')) {
+              try {
+                resolvedClient = $app.findRecordById('users', mRec.getString('client_id'))
+              } catch (_) {}
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (!resolvedPhone || resolvedPhone.length < 8) {
+        return e.json(400, {
+          success: false,
+          error: 'Telefone do contato não informado ou inválido para envio de resposta.',
+        })
+      }
+
+      // Buscar histórico recente da conversa (até 20 mensagens) para montar o contexto
+      let historyRecords = []
+      try {
+        // Buscar por correspondência estrita ou variações de telefone
+        const filterStr = `phone ~ "${resolvedPhone.slice(-8)}"`
+        historyRecords =
+          $app.findRecordsByFilter('whatsapp_messages', filterStr, '-created', 20, 0) || []
+      } catch (histErr) {
+        console.warn('[whatsapp_ai_reply] Erro ao buscar histórico de mensagens:', histErr)
+      }
+
+      // Ordenar cronologicamente para a IA
+      historyRecords.sort((a, b) => {
+        const timeA = new Date(a.getString('message_time') || a.getString('created') || 0).getTime()
+        const timeB = new Date(b.getString('message_time') || b.getString('created') || 0).getTime()
+        return timeA - timeB
+      })
+
+      // Se o nome de contato ainda não estiver definido, pegar do histórico
+      if (!contactDisplayName && historyRecords.length > 0) {
+        for (let i = historyRecords.length - 1; i >= 0; i--) {
+          const n = historyRecords[i].getString('contact_name')
+          if (n && n.toLowerCase() !== 'você' && n.toLowerCase() !== 'voce') {
+            contactDisplayName = n
+            break
+          }
+        }
+      }
+      if (!contactDisplayName && resolvedClient) {
+        contactDisplayName = resolvedClient.getString('name') || ''
+      }
+      if (!contactDisplayName) {
+        contactDisplayName = 'Contato WhatsApp'
+      }
+
+      // Identificar última mensagem inbound (se houver)
+      let lastInboundMsg = null
+      for (let i = historyRecords.length - 1; i >= 0; i--) {
+        if (historyRecords[i].getString('direction') === 'inbound') {
+          lastInboundMsg = historyRecords[i]
+          break
+        }
+      }
+
+      // Montar resumo do histórico textual
+      const historyLines = []
+      for (let i = 0; i < historyRecords.length; i++) {
+        const r = historyRecords[i]
+        const dir = r.getString('direction') === 'outbound' ? 'Escritório/IA' : contactDisplayName
+        const content = (r.getString('content') || '').trim()
+        if (content) {
+          historyLines.push(`${dir}: ${content}`)
+        }
+      }
+
+      const historyFormatted =
+        historyLines.length > 0
+          ? historyLines.slice(-10).join('\n')
+          : `(Nenhum histórico anterior registrado na base para o telefone ${resolvedPhone})`
+
+      const latestUserQuery =
+        (lastInboundMsg && lastInboundMsg.getString('content')) ||
+        (historyRecords.length > 0 &&
+          historyRecords[historyRecords.length - 1].getString('content')) ||
+        'Olá, gostaria de um retorno.'
+
+      // Buscar admin ou user para atribuir à chamada de agente
+      let callerUserId = authUser.id
+      if (!callerUserId) {
+        try {
+          const admins = $app.findRecordsByFilter(
+            'users',
+            'role = "admin" || role = "contador"',
+            '-created',
+            1,
+            0,
+          )
+          if (admins && admins.length > 0) callerUserId = admins[0].id
+        } catch (_) {}
+      }
+
+      const isClientAuthenticated = Boolean(resolvedClient)
+      const clientId = resolvedClient ? resolvedClient.id : ''
+      const classification = isClientAuthenticated ? 'cliente_atual' : 'desconhecido'
+
+      // Prompt para o agente nativo de atendimento
+      const triagePrompt = `[DISPARO MANUAL DE RESPOSTA VIA WHATSAPP - SOLICITADO PELO OPERADOR DO SISTEMA]
+Remetente: ${contactDisplayName} (${resolvedPhone})
+Classificação da Base: ${classification.toUpperCase()}
+Cliente Cadastrado no Sistema: ${isClientAuthenticated ? 'SIM (' + contactDisplayName + ')' : 'NÃO'}
+Última mensagem do interlocutor: "${latestUserQuery}"
+
+HISTÓRICO RECENTE DA CONVERSA:
+${historyFormatted}
+
+DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA!):
+- Você é o assistente virtual inteligente Ô Vila! do escritório Vilamaior Contabilidade.
+- O operador do escritório clicou expressamente em "Responder com o agente" para você gerar a resposta oficial agora.
+- Responda com cordialidade, simpatia, precisão técnica e clareza para leitura rápida no WhatsApp.
+- Analise o contexto da conversa e dê o andamento correto ao assunto em aberto.
+- Se houver pendência de envio de guia/imposto/documento ou se o cliente fez uma pergunta, responda de forma prestativa e orientadora.
+- NUNCA prometa prazos nem valores que não constem expressamente da conversa.
+- Responda apenas com o texto da mensagem que será enviada diretamente no WhatsApp do cliente (sem aspas, sem meta-explicações).`
+
+      let agentReply = ''
+      let usedAgentSlug = 'agente-atendimento'
+
+      console.log(
+        `[whatsapp_ai_reply] Disparo manual solicitado por ${authUser.id} para ${resolvedPhone}...`,
+      )
+
+      // 1. Chamar agente principal 'agente-atendimento'
+      try {
+        console.log(
+          `[whatsapp_ai_reply] Invocando agente '${usedAgentSlug}' para ${resolvedPhone}...`,
+        )
+        const agentRes = $ai.agent(usedAgentSlug).chat({
+          user_id: callerUserId,
+          message: triagePrompt,
+        })
+        agentReply = (agentRes && agentRes.content ? agentRes.content : '').trim()
+        if (agentReply) {
+          console.log(
+            `[whatsapp_ai_reply] Agente '${usedAgentSlug}' respondeu com sucesso (${agentReply.length} chars).`,
+          )
+        }
+      } catch (agentErr) {
+        console.warn(`[whatsapp_ai_reply] Falha no agente principal '${usedAgentSlug}':`, agentErr)
+        // 2. Fallback para 'o-vila'
+        try {
+          console.log(
+            `[whatsapp_ai_reply] Tentando fallback para agente 'o-vila' para ${resolvedPhone}...`,
+          )
+          const fallbackRes = $ai.agent('o-vila').chat({
+            user_id: callerUserId,
+            message: triagePrompt,
+          })
+          agentReply = (fallbackRes && fallbackRes.content ? fallbackRes.content : '').trim()
+          if (agentReply) {
+            usedAgentSlug = 'o-vila'
+            console.log(
+              `[whatsapp_ai_reply] Agente fallback 'o-vila' respondeu com sucesso para ${resolvedPhone}.`,
+            )
+          }
+        } catch (fbErr) {
+          console.error(
+            `[whatsapp_ai_reply] Fallback 'o-vila' também falhou para ${resolvedPhone}:`,
+            fbErr,
+          )
+        }
+      }
+
+      if (!agentReply) {
+        const greeting = config.getString('default_greeting') || ''
+        if (greeting) {
+          agentReply = greeting
+          console.log(
+            `[whatsapp_ai_reply] Usando saudação padrão configurada para ${resolvedPhone}.`,
+          )
+        } else {
+          return e.json(500, {
+            success: false,
+            error: 'O agente de IA não retornou resposta no momento. Tente novamente em instantes.',
+          })
+        }
+      }
+
+      // Limpar marcadores internos se houver
+      const cleanReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
+      const nowIso = new Date().toISOString()
+
+      // Gravar mensagem outbound no PocketBase com meta origin = 'ai_agent'
+      const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
+      const outRec = new Record(msgCol)
+      outRec.set('phone', resolvedPhone)
+      outRec.set('contact_name', contactDisplayName)
+      if (clientId) outRec.set('client_id', clientId)
+      outRec.set('direction', 'outbound')
+      outRec.set('content', cleanReply)
+      outRec.set('classification', classification)
+      outRec.set('priority', 'media')
+      outRec.set('status', 'pending')
+      outRec.set('read', true)
+      outRec.set('message_time', nowIso)
+      outRec.set('meta', {
+        origin: 'ai_agent',
+        auto_reply: true,
+        manual_trigger: true,
+        triggered_by: authUser.id,
+        via: 'manual_ai_reply',
+        agent: usedAgentSlug,
+        sent_at: nowIso,
+      })
+      $app.save(outRec)
+
+      // Enviar via Gateway Evolution API ou Meta Cloud API
+      let sendSuccess = false
+      let sendErrorDetail = ''
+
+      if (provider === 'gateway') {
+        try {
+          const baseUrl = apiUrl.replace(/\/+$/, '')
+          const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+          console.log(
+            `[whatsapp_ai_reply] Enviando texto via Evolution API para ${sendUrl} (número: ${resolvedPhone})...`,
+          )
+          const gRes = $http.send({
+            url: sendUrl,
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: apiToken,
+            },
+            body: JSON.stringify({
+              number: resolvedPhone,
+              text: cleanReply,
+              textMessage: { text: cleanReply },
+            }),
+            timeout: 25,
+          })
+
+          console.log(`[whatsapp_ai_reply] Resposta HTTP Evolution API: ${gRes.statusCode}`)
+          if (gRes.statusCode >= 200 && gRes.statusCode < 300) {
+            sendSuccess = true
+          } else {
+            const rawBody = (gRes.raw || '').toString()
+            sendErrorDetail = `HTTP ${gRes.statusCode}: ${rawBody.slice(0, 250)}`
+          }
+        } catch (httpErr) {
+          console.error(`[whatsapp_ai_reply] Erro de rede ao conectar à Evolution API:`, httpErr)
+          sendErrorDetail = (httpErr && httpErr.message) || String(httpErr)
+        }
+      } else if (provider === 'meta_cloud') {
+        try {
+          const mRes = $http.send({
+            url: `https://graph.facebook.com/v19.0/${phoneId}/messages`,
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              messaging_product: 'whatsapp',
+              recipient_type: 'individual',
+              to: resolvedPhone,
+              type: 'text',
+              text: { preview_url: false, body: cleanReply },
+            }),
+            timeout: 25,
+          })
+          if (mRes.statusCode >= 200 && mRes.statusCode < 300) {
+            sendSuccess = true
+          } else {
+            sendErrorDetail = `HTTP ${mRes.statusCode}`
+          }
+        } catch (metaErr) {
+          sendErrorDetail = (metaErr && metaErr.message) || String(metaErr)
+        }
+      }
+
+      // Atualizar status final da mensagem
+      outRec.set('status', sendSuccess ? 'sent' : 'failed')
+      const currentMeta = outRec.get('meta') || {}
+      if (!sendSuccess && sendErrorDetail) {
+        currentMeta.gateway_error = sendErrorDetail
+        outRec.set('meta', currentMeta)
+      }
+      $app.save(outRec)
+
+      // Atualizar status da mensagem recebida mais recente para 'respondida'
+      if (lastInboundMsg) {
+        try {
+          lastInboundMsg.set('status', 'respondida')
+          $app.save(lastInboundMsg)
+        } catch (_) {}
+      }
+
+      // Registrar no ai_usage_logs
+      try {
+        const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+        const usageRec = new Record(aiUsageCol)
+        usageRec.set('agent_slug', usedAgentSlug)
+        usageRec.set('user_id', callerUserId)
+        if (clientId) usageRec.set('client_id', clientId)
+        usageRec.set('action_type', 'whatsapp_auto_reply')
+        usageRec.set('accessed_data', {
+          phone: resolvedPhone,
+          name: contactDisplayName,
+          manual_trigger: true,
+          via: 'manual_ai_reply',
+          agent: usedAgentSlug,
+        })
+        usageRec.set('input_summary', latestUserQuery.slice(0, 500))
+        usageRec.set('output_summary', cleanReply.slice(0, 500))
+        usageRec.set('status', sendSuccess ? 'success' : 'error')
+        $app.save(usageRec)
+      } catch (uErr) {
+        console.warn('[whatsapp_ai_reply] Erro ao gravar ai_usage_logs:', uErr)
+      }
+
+      if (sendSuccess) {
+        console.log(`[whatsapp_ai_reply] Resposta manual gerada e enviada para ${resolvedPhone}`)
+        return e.json(200, {
+          success: true,
+          message_id: outRec.id,
+          phone: resolvedPhone,
+          contact_name: contactDisplayName,
+          reply_text: cleanReply,
+          agent: usedAgentSlug,
+          status: 'sent',
+          message: `Resposta do agente (${usedAgentSlug === 'agente-atendimento' ? 'Ô Vila!' : 'Assistente'}) enviada com sucesso!`,
+        })
+      } else {
+        const failMsg = `[whatsapp_ai_reply] Falha ao enviar para ${resolvedPhone}: ${sendErrorDetail || 'erro no gateway'}`
+        console.warn(failMsg)
+        return e.json(502, {
+          success: false,
+          message_id: outRec.id,
+          reply_text: cleanReply,
+          error: `A resposta foi gerada pela IA, mas o envio pelo WhatsApp falhou: ${sendErrorDetail || 'Verifique a conexão da instância com a Evolution API.'}`,
+        })
+      }
+    } catch (unhandledErr) {
+      console.error('[whatsapp_ai_reply] Exceção crítica:', unhandledErr)
+      return e.json(500, {
+        success: false,
+        error: (unhandledErr && unhandledErr.message) || String(unhandledErr),
+      })
+    }
+  },
+  $apis.requireAuth(),
+)

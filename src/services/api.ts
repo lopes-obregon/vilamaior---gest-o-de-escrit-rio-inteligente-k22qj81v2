@@ -296,6 +296,28 @@ export const api = {
       body: JSON.stringify({ message_id: messageId }),
     }),
 
+  triggerWhatsAppAiReply: (params: {
+    phone?: string
+    client_id?: string
+    contact_id?: string
+    message_id?: string
+  }): Promise<{
+    success: boolean
+    message_id?: string
+    phone?: string
+    contact_name?: string
+    reply_text?: string
+    agent?: string
+    status?: string
+    message?: string
+    error?: string
+  }> =>
+    pb.send('/backend/v1/whatsapp/ai-reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    }),
+
   gerarPautaReuniaoIA: (params: {
     client_id?: string
     phone?: string
