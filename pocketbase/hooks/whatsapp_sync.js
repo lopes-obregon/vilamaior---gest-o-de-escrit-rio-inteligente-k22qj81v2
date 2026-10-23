@@ -796,11 +796,23 @@ routerAdd(
           const msgClientId = msgClient ? msgClient.id : ''
 
           // Nome do remetente específico da mensagem, com fallback para o contato da conversa
-          const msgPushName = (m.pushName || (key && key.participant) || '').toString().trim()
+          // NUNCA aceitar "Você", "Voce" ou participante do próprio número como nome do contato
+          const rawPushName = (m.pushName || '').toString().trim()
+          const isValidPush =
+            rawPushName &&
+            rawPushName.toLowerCase() !== 'você' &&
+            rawPushName.toLowerCase() !== 'voce' &&
+            rawPushName.toLowerCase() !== 'interlocutor whatsapp'
+          const targetValidName =
+            target.name &&
+            target.name.toLowerCase() !== 'você' &&
+            target.name.toLowerCase() !== 'voce'
+              ? target.name
+              : ''
           const resolvedContactName =
             (msgClient && msgClient.name) ||
-            msgPushName ||
-            (msgDigits === cleanDigits ? target.name : '') ||
+            (isValidPush ? rawPushName : '') ||
+            (msgDigits === cleanDigits ? targetValidName : '') ||
             msgDigits
 
           // Extrair texto da mensagem e dados de mídia em todos os nós conhecidos da Evolution

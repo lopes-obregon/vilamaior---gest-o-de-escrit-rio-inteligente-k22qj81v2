@@ -424,10 +424,34 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     // Se a mensagem for outbound enviada pelo próprio número (fromMe === true), registrar como outbound e encerrar
     if (item.fromMe) {
       const cleanMyDigits = (item.phone || '').toString().replace(/\D/g, '')
+      // Resolver o contato da conversa para não gravar 'Você' no contact_name
+      let resolvedSelfContactName = ''
+      try {
+        if (cleanMyDigits) {
+          const matchedClients = $app.findRecordsByFilter(
+            'users',
+            `phone ~ '${cleanMyDigits.slice(-8)}'`,
+            '-created',
+            1,
+            0,
+          )
+          if (matchedClients && matchedClients.length > 0) {
+            resolvedSelfContactName = matchedClients[0].getString('name') || ''
+          }
+        }
+      } catch (_) {}
+      if (
+        !resolvedSelfContactName &&
+        item.contactName &&
+        item.contactName.toLowerCase() !== 'você' &&
+        item.contactName.toLowerCase() !== 'voce'
+      ) {
+        resolvedSelfContactName = item.contactName
+      }
       try {
         const outSelf = new Record(msgCol)
         outSelf.set('phone', cleanMyDigits)
-        outSelf.set('contact_name', item.contactName || 'Você')
+        outSelf.set('contact_name', resolvedSelfContactName || cleanMyDigits || 'Contato WhatsApp')
         outSelf.set('direction', 'outbound')
         outSelf.set('content', item.content || '')
         outSelf.set('status', 'sent')

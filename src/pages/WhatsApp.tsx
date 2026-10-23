@@ -654,9 +654,21 @@ function WhatsAppView() {
         const isClient = Boolean(resolvedClient) || msg.classification === 'cliente_atual'
         const classification = isClient ? 'cliente_atual' : msg.classification || 'desconhecido'
 
+        // Helper para validar se o nome é um nome real de contato (e nunca "Você", "Voce", etc.)
+        const isValidContactName = (val?: string | null): boolean => {
+          if (!val) return false
+          const trimmed = String(val).trim()
+          if (!trimmed) return false
+          const lower = trimmed.toLowerCase()
+          return lower !== 'você' && lower !== 'voce' && lower !== 'interlocutor whatsapp'
+        }
+
         // Nome de contato prioritário: Cliente cadastrado > pushName/contact_name > Telefone formatado
-        const pushOrContactName =
+        const rawPushOrContact =
           (msg.meta && typeof msg.meta === 'object' && msg.meta.push_name) || msg.contact_name
+        const validPushOrContact = isValidContactName(rawPushOrContact)
+          ? String(rawPushOrContact).trim()
+          : ''
         const rawPhoneClean = normalizePhone(msg.phone)
         const isBrokenId = !rawPhoneClean || rawPhoneClean.length < 10
         const phoneFormatted = formatPhoneBR(msg.phone || rawMsgPhone)
@@ -664,7 +676,7 @@ function WhatsAppView() {
         const contactName =
           (resolvedClient && (resolvedClient.name || resolvedClient.corporate_name)) ||
           msg.expand?.client_id?.name ||
-          (pushOrContactName && pushOrContactName !== rawMsgPhone ? pushOrContactName : '') ||
+          (validPushOrContact && validPushOrContact !== rawMsgPhone ? validPushOrContact : '') ||
           fallbackName
 
         const effectivePhone = msg.phone || rawMsgPhone
@@ -673,7 +685,7 @@ function WhatsAppView() {
           thread_id: threadKey,
           phone: effectivePhone,
           all_phones: effectivePhone ? [effectivePhone] : [],
-          contact_name: String(contactName || 'Contato'),
+          contact_name: String(contactName || fallbackName),
           client_id: resolvedClient
             ? resolvedClient.id
             : msg.client_id || msg.expand?.client_id?.id,
@@ -723,8 +735,11 @@ function WhatsAppView() {
           }
           thread.classification = 'cliente_atual'
         } else if (
-          (!thread.contact_name || thread.contact_name === thread.phone) &&
-          msg.contact_name &&
+          (!thread.contact_name ||
+            thread.contact_name === thread.phone ||
+            thread.contact_name.toLowerCase() === 'você' ||
+            thread.contact_name.toLowerCase() === 'voce') &&
+          isValidContactName(msg.contact_name) &&
           msg.contact_name !== msg.phone
         ) {
           thread.contact_name = msg.contact_name
@@ -1708,7 +1723,17 @@ Regras obrigatórias:
                                 hasUnread ? 'font-black text-slate-950' : 'font-bold text-slate-900'
                               }`}
                             >
-                              {thread.contact_name || 'Contato'}
+                              {(() => {
+                                const rawName = thread.contact_name
+                                const isBad =
+                                  !rawName ||
+                                  rawName.trim().toLowerCase() === 'você' ||
+                                  rawName.trim().toLowerCase() === 'voce' ||
+                                  rawName.trim().toLowerCase() === 'interlocutor whatsapp'
+                                return isBad
+                                  ? formatPhoneBR(thread.phone) || 'Contato WhatsApp'
+                                  : rawName
+                              })()}
                             </span>
                             {/* Badges de classificação */}
                             {isClient ? (
@@ -1807,7 +1832,17 @@ Regras obrigatórias:
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                         <h2 className="text-sm font-bold text-slate-900 truncate">
-                          {activeThread.contact_name || 'Contato WhatsApp'}
+                          {(() => {
+                            const rawName = activeThread.contact_name
+                            const isBad =
+                              !rawName ||
+                              rawName.trim().toLowerCase() === 'você' ||
+                              rawName.trim().toLowerCase() === 'voce' ||
+                              rawName.trim().toLowerCase() === 'interlocutor whatsapp'
+                            return isBad
+                              ? formatPhoneBR(activeThread.phone) || 'Contato WhatsApp'
+                              : rawName
+                          })()}
                         </h2>
                         {activeThread.classification === 'cliente_atual' ? (
                           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold">
@@ -2073,12 +2108,27 @@ Regras obrigatórias:
                           {isInbound && (
                             <div
                               className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold shrink-0 shadow-2xs"
-                              title={msg.contact_name || activeThread.contact_name || 'Cliente'}
+                              title={(() => {
+                                const n = msg.contact_name || activeThread.contact_name
+                                const isBad =
+                                  !n ||
+                                  n.trim().toLowerCase() === 'você' ||
+                                  n.trim().toLowerCase() === 'voce'
+                                return isBad ? formatPhoneBR(activeThread.phone) || 'Cliente' : n
+                              })()}
                             >
-                              {getSafeInitials(msg.contact_name || activeThread.contact_name)}
+                              {getSafeInitials(
+                                (() => {
+                                  const n = msg.contact_name || activeThread.contact_name
+                                  const isBad =
+                                    !n ||
+                                    n.trim().toLowerCase() === 'você' ||
+                                    n.trim().toLowerCase() === 'voce'
+                                  return isBad ? formatPhoneBR(activeThread.phone) || 'Cliente' : n
+                                })(),
+                              )}
                             </div>
                           )}
-
                           {/* Bolha da Mensagem */}
                           <div
                             className={`max-w-[88%] sm:max-w-[80%] lg:max-w-[75%] rounded-2xl px-3.5 sm:px-4 py-2.5 text-xs shadow-xs space-y-1.5 transition-shadow break-words ${
@@ -2101,7 +2151,17 @@ Regras obrigatórias:
                             >
                               <span className="font-semibold flex items-center gap-1 truncate">
                                 {isInbound ? (
-                                  msg.contact_name || activeThread.contact_name || 'Cliente'
+                                  (() => {
+                                    const n = msg.contact_name || activeThread.contact_name
+                                    const isBad =
+                                      !n ||
+                                      n.trim().toLowerCase() === 'você' ||
+                                      n.trim().toLowerCase() === 'voce' ||
+                                      n.trim().toLowerCase() === 'interlocutor whatsapp'
+                                    return isBad
+                                      ? formatPhoneBR(activeThread.phone) || 'Cliente'
+                                      : n
+                                  })()
                                 ) : isAiReply ? (
                                   <>
                                     <Bot className="w-3 h-3 text-teal-200" />
@@ -2114,7 +2174,7 @@ Regras obrigatórias:
                                     </span>
                                   </>
                                 ) : (
-                                  'Equipe Ô Vila!'
+                                  'Você'
                                 )}
                               </span>
 
