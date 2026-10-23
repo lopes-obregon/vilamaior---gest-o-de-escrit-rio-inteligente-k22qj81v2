@@ -760,8 +760,8 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
 
     // 7.0. Verificar se o remetente já enviou mensagens anteriores (contato recorrente)
-    // Se autoReplyRecurrentContacts for falso, o agente de IA só atende o primeiro contato de cada pessoa.
-    // OBS: Esse ramo só é avaliado quando autoReplyEnabled === true (desligamento geral tem precedência absoluta).
+    // REQUISITO DO USUÁRIO: O atendimento automático deve responder em conversas antigas e novas.
+    // Apenas silencia contatos recorrentes se explicitamente configurado com false no whatsapp_config.
     let isRecurrentContact = false
     try {
       let prevFilter = `id != '${msgRecord.id}' && (phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}')`
@@ -776,9 +776,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       console.warn('[whatsapp_webhook] Erro ao checar mensagens anteriores do contato:', prevErr)
     }
 
-    if (isRecurrentContact && !autoReplyRecurrentContacts) {
+    if (isRecurrentContact && autoReplyRecurrentContacts === false) {
       console.log(
-        '[whatsapp_webhook] Contato recorrente detectado e auto_reply_recurrent_contacts está DESLIGADO. Não disparar resposta automática por IA; aguardar equipe humana.',
+        '[whatsapp_webhook] Contato recorrente detectado e auto_reply_recurrent_contacts está explicitamente DESLIGADO. Não disparar resposta automática por IA; aguardar equipe humana.',
       )
       results.push({
         id: msgRecord.id,
@@ -1109,8 +1109,9 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
 - Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
 - Se a solicitação exigir parecer definitivo do sócio administrador, informe que o caso foi direcionado a ele com prioridade.`
 
-        // Resolver slug do agente com fallback: preferir 'agente-atendimento', senão usar 'o-vila'
-        let chosenAgentSlug = 'agente-atendimento'
+        // Resolver slug do agente: estritamente 'agente-atendimento' (Agente de Atendimento e Triagem/Roteador)
+        // O Operacional só entra via transferência decidida pelo Atendimento, nunca como respondente automático direto.
+        const chosenAgentSlug = 'agente-atendimento'
         let agentResult = null
         try {
           console.log('[whatsapp_webhook] Invocando agente', chosenAgentSlug, 'para:', cleanDigits)
@@ -1120,14 +1121,9 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
           })
         } catch (firstAgentErr) {
           console.warn(
-            `[whatsapp_webhook] Falha ao invocar '${chosenAgentSlug}', tentando fallback 'o-vila':`,
+            `[whatsapp_webhook] Falha ao invocar '${chosenAgentSlug}':`,
             firstAgentErr ? firstAgentErr.message : firstAgentErr,
           )
-          chosenAgentSlug = 'o-vila'
-          agentResult = $ai.agent(chosenAgentSlug).chat({
-            user_id: defaultAdminId,
-            message: triagePrompt,
-          })
         }
 
         agentReply = (agentResult && agentResult.content ? agentResult.content : '').trim()

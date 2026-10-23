@@ -2105,7 +2105,13 @@ Regras obrigatórias:
                                 ) : isAiReply ? (
                                   <>
                                     <Bot className="w-3 h-3 text-teal-200" />
-                                    <span>Ô Vila! (IA Automática)</span>
+                                    <span>
+                                      {msg.meta?.agent === 'agente-atendimento'
+                                        ? 'Agente de Atendimento (IA)'
+                                        : msg.meta?.agent === 'o-vila'
+                                          ? 'Ô Vila! Operacional (IA)'
+                                          : 'Atendimento Automático (IA)'}
+                                    </span>
                                   </>
                                 ) : (
                                   'Equipe Ô Vila!'

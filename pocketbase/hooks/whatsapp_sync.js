@@ -1039,12 +1039,14 @@ routerAdd(
             const latestItem = pMsgs[pMsgs.length - 1]
             const latestRec = latestItem.record
 
-            // Checar se já houve resposta automática nossa APÓS ou JUNTO a esta mensagem recente
+            // Checar se esta mensagem específica já foi respondida ou se já houve resposta nossa após ela
             let alreadyReplied = false
             try {
+              const msgCreatedTime = latestRec.getString('created')
+              // Se há mensagem nossa (outbound) posterior à criação da mensagem inbound do cliente, já foi respondida
               const recentOutbounds = $app.findRecordsByFilter(
                 'whatsapp_messages',
-                `phone = '${pPhone}' && direction = 'outbound' && created >= '${latestRec.getString('created')}'`,
+                `phone = '${pPhone}' && direction = 'outbound' && created > '${msgCreatedTime}'`,
                 '-created',
                 1,
                 0,
@@ -1054,14 +1056,34 @@ routerAdd(
               }
             } catch (_) {}
 
+            // Também checar se o status da mensagem já é 'triada', 'encaminhada' ou se tem meta marcando auto_replied
+            try {
+              const currentStatus = latestRec.getString('status')
+              const currentMeta = latestRec.get('meta') || {}
+              if (currentMeta.auto_replied === true || currentMeta.replied_by_agent) {
+                alreadyReplied = true
+              }
+              if (
+                currentStatus === 'triada' ||
+                currentStatus === 'encaminhada' ||
+                currentStatus === 'respondida'
+              ) {
+                // Se a mensagem já foi processada anteriormente, não re-responder
+                alreadyReplied = true
+              }
+            } catch (_) {}
+
             if (alreadyReplied) {
               console.log(
-                `[whatsapp_sync] Já existe resposta enviada para ${pPhone} após esta mensagem. Pulando auto-reply.`,
+                `[whatsapp_sync] Mensagem de ${pPhone} já foi respondida ou processada. Pulando auto-reply para evitar duplicatas.`,
               )
               continue
             }
 
-            // Checar regra de contatos recorrentes
+            // ATENDIMENTO AUTOMÁTICO PARA CONVERSAS NOVAS E ANTIGAS:
+            // Por solicitação expressa do usuário, o atendimento automático deve responder
+            // tanto em conversas novas quanto em conversas antigas (contatos recorrentes).
+            // Apenas se o campo 'auto_reply_recurrent_contacts' estiver explicitamente configurado como false bloqueamos.
             let isRecurrent = false
             try {
               let prevFilter = `id != '${latestRec.id}' && (phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}')`
@@ -1085,9 +1107,9 @@ routerAdd(
               )
             }
 
-            if (isRecurrent && !autoReplyRecurrentContacts) {
+            if (isRecurrent && autoReplyRecurrentContacts === false) {
               console.log(
-                `[whatsapp_sync] Contato recorrente detectado (${pPhone}) e auto_reply_recurrent_contacts está DESLIGADO. Pulando auto-reply.`,
+                `[whatsapp_sync] Contato recorrente (${pPhone}) silenciado porque auto_reply_recurrent_contacts está explicitamente false.`,
               )
               continue
             }
@@ -1183,9 +1205,10 @@ routerAdd(
               continue
             }
 
-            // Chamar agente nativo Skip Cloud ("agente-atendimento", fallback "o-vila")
+            // Chamar agente nativo Skip Cloud ("agente-atendimento" - Agente de Atendimento e Triagem)
+            // Requisito estrito: quem responde automaticamente é o Agente de Atendimento, nunca o Operacional.
             let agentReply = ''
-            let chosenAgentSlug = 'agente-atendimento'
+            const chosenAgentSlug = 'agente-atendimento'
             if (defaultAdminId && latestItem.content) {
               const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
 Remetente: ${latestItem.contactName || 'Desconhecido'} (${pPhone})
@@ -1194,12 +1217,13 @@ Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
 Prioridade: MEDIA
 Mensagem do Interlocutor: "${latestItem.content}"
 
-INSTRUÇÕES DO ASSISTENTE Ô VILA!:
-- Responda dúvidas de clientes sobre honorários, prazos e serviços pelo WhatsApp.
-- Seja cordial, objetivo e use formatação limpa para leitura rápida no celular.
+DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
+- Você é o Agente de Atendimento Inicial e Triagem. Responda com cordialidade, simpatia e clareza.
+- Acolha o interlocutor, tire dúvidas gerais ou institucionais e faça consultas de dados cadastrais quando pertinente.
+- Formatação limpa e objetiva para leitura rápida no WhatsApp.
 - NUNCA prometa prazos nem valores que não estejam expressamente cadastrados no sistema.
-- Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
-- Se a solicitação exigir parecer definitivo do sócio administrador, informe que o caso foi direcionado a ele com prioridade.`
+- Se o usuário solicitar reunião, demonstrar urgência/risco fiscal ou solicitar parecer do sócio administrador, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
+- Se o usuário solicitar ações operacionais de criação/alteração de dados ou faturas, acolha e informe que a demanda será encaminhada ao especialista operacional com os dados validados.`
 
               try {
                 console.log(
@@ -1212,21 +1236,9 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
                 agentReply = (agentResult && agentResult.content ? agentResult.content : '').trim()
               } catch (firstAgentErr) {
                 console.warn(
-                  `[whatsapp_sync] Falha ao invocar '${chosenAgentSlug}', tentando fallback 'o-vila':`,
+                  `[whatsapp_sync] Falha ao invocar '${chosenAgentSlug}':`,
                   firstAgentErr ? firstAgentErr.message : firstAgentErr,
                 )
-                chosenAgentSlug = 'o-vila'
-                try {
-                  const agentResult = $ai.agent(chosenAgentSlug).chat({
-                    user_id: defaultAdminId,
-                    message: triagePrompt,
-                  })
-                  agentReply = (
-                    agentResult && agentResult.content ? agentResult.content : ''
-                  ).trim()
-                } catch (fallbackErr) {
-                  console.warn('[whatsapp_sync] Fallback o-vila também falhou:', fallbackErr)
-                }
               }
 
               // Registrar uso da IA no ai_usage_logs
@@ -1234,7 +1246,7 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
                 try {
                   const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
                   const usageRec = new Record(aiUsageCol)
-                  usageRec.set('agent_slug', chosenAgentSlug || 'agente-atendimento')
+                  usageRec.set('agent_slug', chosenAgentSlug)
                   if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
                   if (latestItem.clientId) usageRec.set('client_id', latestItem.clientId)
                   usageRec.set('action_type', 'whatsapp_auto_reply')
