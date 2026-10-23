@@ -342,6 +342,11 @@ routerAdd(
           if (mediaName) rec.set('media_name', mediaName)
           if (mimetype) rec.set('media_mimetype', mimetype)
 
+          // Timestamp real da mensagem do WhatsApp para ordenação cronológica precisa
+          if (createdIso) {
+            rec.set('message_time', createdIso)
+          }
+
           // Controle de Status (Não Lidas): qualquer nova mensagem recebida DEVE ser não lida
           const isUnread = !fromMe
           rec.set('read', !isUnread)
@@ -353,6 +358,7 @@ routerAdd(
             from_me: fromMe,
             push_name: isValidPush ? rawPushName : null,
             polled_at: new Date().toISOString(),
+            original_timestamp: createdIso,
             gateway_payload: m,
           })
 
@@ -544,24 +550,78 @@ routerAdd(
           }
 
           let replyContent = ''
+          let usedPollAgent = 'agente-atendimento'
           if (defaultAdminId && latest.content) {
-            try {
-              const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING]
+            const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING]
 Remetente: ${latest.contactName || 'Desconhecido'} (${pPhone})
 Cliente Autenticado: ${isClientAuth ? 'SIM' : 'NÃO'}
 Mensagem: "${latest.content}"
 
-DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
-- Responda com cordialidade, simpatia e clareza.
+DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA!):
+- Você é o assistente virtual inteligente Ô Vila! do escritório Vilamaior Contabilidade.
+- Responda com cordialidade, simpatia, precisão e clareza para leitura rápida no WhatsApp.
 - Formatação limpa e objetiva para leitura rápida no WhatsApp.`
 
+            try {
+              console.log(
+                `[whatsapp_poll] Invocando agente 'agente-atendimento' para ${pPhone} (mensagem: "${latest.content.slice(0, 40)}")...`,
+              )
               const agentRes = $ai.agent('agente-atendimento').chat({
                 user_id: defaultAdminId,
                 message: triagePrompt,
               })
               replyContent = (agentRes && agentRes.content ? agentRes.content : '').trim()
+              if (replyContent) {
+                console.log(
+                  `[whatsapp_poll] Agente 'agente-atendimento' respondeu com sucesso para ${pPhone}.`,
+                )
+              }
             } catch (aErr) {
               console.warn('[whatsapp_poll] Falha ao invocar agente-atendimento:', aErr)
+              try {
+                console.log(`[whatsapp_poll] Tentando fallback para agente 'o-vila' (${pPhone})...`)
+                const fallbackRes = $ai.agent('o-vila').chat({
+                  user_id: defaultAdminId,
+                  message: triagePrompt,
+                })
+                replyContent = (
+                  fallbackRes && fallbackRes.content ? fallbackRes.content : ''
+                ).trim()
+                if (replyContent) {
+                  usedPollAgent = 'o-vila'
+                  console.log(
+                    `[whatsapp_poll] Agente fallback 'o-vila' respondeu com sucesso para ${pPhone}.`,
+                  )
+                }
+              } catch (fbErr) {
+                console.error(
+                  `[whatsapp_poll] Fallback 'o-vila' também falhou para ${pPhone}:`,
+                  fbErr,
+                )
+              }
+            }
+
+            if (replyContent) {
+              try {
+                const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+                const usageRec = new Record(aiUsageCol)
+                usageRec.set('agent_slug', usedPollAgent)
+                if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
+                if (latest.clientId) usageRec.set('client_id', latest.clientId)
+                usageRec.set('action_type', 'whatsapp_auto_reply')
+                usageRec.set('accessed_data', {
+                  phone: pPhone,
+                  name: latest.contactName,
+                  is_auth: isClientAuth,
+                  via: 'evolution_polling',
+                })
+                usageRec.set('input_summary', latest.content.slice(0, 500))
+                usageRec.set('output_summary', replyContent.slice(0, 500))
+                usageRec.set('status', 'success')
+                $app.save(usageRec)
+              } catch (uErr) {
+                console.warn('[whatsapp_poll] Erro ao gravar ai_usage_logs:', uErr)
+              }
             }
           }
 
@@ -642,12 +702,17 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       return
     }
 
-    const intervalSec = config.getInt('polling_interval_seconds') || 60
+    const rawInterval = config.getInt('polling_interval_seconds')
+    // O cron agenda roda a cada minuto (* * * * *). Garantimos que cada ciclo execute a busca ativa
+    // para capturar novas mensagens em ≤1 minuto. Se o intervalo configurado for >60, limitamos a 60s no cron.
+    const intervalSec = rawInterval > 0 ? Math.min(rawInterval, 60) : 60
     const lastRunIso = config.getString('polling_last_run')
     if (lastRunIso) {
       const lastRunMs = new Date(lastRunIso).getTime()
-      if (!isNaN(lastRunMs) && Date.now() - lastRunMs < Math.max(10, intervalSec - 5) * 1000) {
-        return // Ainda dentro do intervalo configurado
+      // Cooldown de 45s para evitar concorrência com webhook ou trigger manual imediato,
+      // mas garantindo que toda execução de 1 minuto do cron execute normalmente.
+      if (!isNaN(lastRunMs) && Date.now() - lastRunMs < 45 * 1000) {
+        return // Ainda dentro da mesma janela da última execução
       }
     }
 
@@ -719,7 +784,12 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       } catch (_) {}
     }
 
-    if (remoteMessages.length === 0) return
+    if (remoteMessages.length === 0) {
+      console.log(
+        `[whatsapp_cron] Ciclo finalizado: Nenhuma mensagem retornada pelos endpoints da Evolution API (${baseUrl}/chat/findMessages). Instância: ${instanceName}.`,
+      )
+      return
+    }
 
     // Buscar mensagens recentes para não duplicar
     const existingKeys = {}
@@ -858,6 +928,11 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         if (mediaName) rec.set('media_name', mediaName)
         if (mimetype) rec.set('media_mimetype', mimetype)
 
+        // Timestamp real da mensagem do WhatsApp para ordenação cronológica precisa
+        if (createdIso) {
+          rec.set('message_time', createdIso)
+        }
+
         // Controle de Status (Não Lidas): qualquer nova mensagem recebida DEVE ser não lida
         const isUnread = !fromMe
         rec.set('read', !isUnread)
@@ -869,6 +944,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
           from_me: fromMe,
           push_name: isValidPush ? rawPushName : null,
           polled_at: new Date().toISOString(),
+          original_timestamp: createdIso,
           gateway_payload: m,
         })
 
@@ -1045,7 +1121,9 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
             if (latest.clientId) actionEntry.set('client_id', latest.clientId)
             actionEntry.set('status', 'pending_review')
             $app.save(actionEntry)
-          } catch (_) {}
+          } catch (qErr) {
+            console.warn('[whatsapp_cron] Erro ao criar ai_action_queue:', qErr)
+          }
 
           const critMsg = `Olá, ${latest.contactName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
           sendCronReply(critMsg, 'encaminhada')
@@ -1053,24 +1131,87 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         }
 
         let replyContent = ''
+        let usedAgentSlug = 'agente-atendimento'
+
         if (defaultAdminId && latest.content) {
-          try {
-            const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING CRON]
+          const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING CRON]
 Remetente: ${latest.contactName || 'Desconhecido'} (${pPhone})
 Cliente Autenticado: ${isClientAuth ? 'SIM' : 'NÃO'}
 Mensagem: "${latest.content}"
 
-DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
-- Responda com cordialidade, simpatia e clareza.`
+DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA!):
+- Você é o assistente virtual inteligente Ô Vila! do escritório Vilamaior Contabilidade.
+- Responda com cordialidade, simpatia, precisão e clareza para leitura rápida no WhatsApp.
+- Apresente-se amigavelmente e forneça a orientação necessária.`
 
+          try {
+            console.log(
+              `[whatsapp_cron] Invocando agente 'agente-atendimento' para ${pPhone} (mensagem: "${latest.content.slice(0, 40)}")...`,
+            )
             const agentRes = $ai.agent('agente-atendimento').chat({
               user_id: defaultAdminId,
               message: triagePrompt,
             })
             replyContent = (agentRes && agentRes.content ? agentRes.content : '').trim()
+            if (replyContent) {
+              console.log(
+                `[whatsapp_cron] Agente 'agente-atendimento' respondeu com sucesso para ${pPhone} (${replyContent.length} chars).`,
+              )
+            }
           } catch (agentErr) {
-            console.warn('[whatsapp_cron] Erro ao invocar agente-atendimento:', agentErr)
+            console.warn(
+              `[whatsapp_cron] Falha ao invocar agente-atendimento para ${pPhone}:`,
+              agentErr,
+            )
+            // Fallback para agente operacional 'o-vila'
+            try {
+              console.log(`[whatsapp_cron] Tentando fallback para agente 'o-vila' (${pPhone})...`)
+              const fallbackRes = $ai.agent('o-vila').chat({
+                user_id: defaultAdminId,
+                message: triagePrompt,
+              })
+              replyContent = (fallbackRes && fallbackRes.content ? fallbackRes.content : '').trim()
+              if (replyContent) {
+                usedAgentSlug = 'o-vila'
+                console.log(
+                  `[whatsapp_cron] Agente fallback 'o-vila' respondeu com sucesso para ${pPhone}.`,
+                )
+              }
+            } catch (fbErr) {
+              console.error(
+                `[whatsapp_cron] Fallback 'o-vila' também falhou para ${pPhone}:`,
+                fbErr,
+              )
+            }
           }
+
+          // Registrar no ai_usage_logs se houve resposta da IA
+          if (replyContent) {
+            try {
+              const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+              const usageRec = new Record(aiUsageCol)
+              usageRec.set('agent_slug', usedAgentSlug)
+              if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
+              if (latest.clientId) usageRec.set('client_id', latest.clientId)
+              usageRec.set('action_type', 'whatsapp_auto_reply')
+              usageRec.set('accessed_data', {
+                phone: pPhone,
+                name: latest.contactName,
+                is_auth: isClientAuth,
+                via: 'evolution_polling_cron',
+              })
+              usageRec.set('input_summary', latest.content.slice(0, 500))
+              usageRec.set('output_summary', replyContent.slice(0, 500))
+              usageRec.set('status', 'success')
+              $app.save(usageRec)
+            } catch (uErr) {
+              console.warn('[whatsapp_cron] Erro ao gravar ai_usage_logs:', uErr)
+            }
+          }
+        } else {
+          console.warn(
+            `[whatsapp_cron] defaultAdminId ausente ou content vazio para ${pPhone}; auto-reply usará default_greeting.`,
+          )
         }
 
         const defaultGreeting =

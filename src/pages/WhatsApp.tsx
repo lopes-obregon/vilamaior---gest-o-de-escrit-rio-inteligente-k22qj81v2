@@ -98,6 +98,7 @@ export interface WhatsAppMessageRecord {
   media_mimetype?: string
   media_size?: number
   meta?: any
+  message_time?: string
   created: string
   expand?: {
     client_id?: {
@@ -347,6 +348,31 @@ function normalizeMessageRecord(raw: any): WhatsAppMessageRecord | null {
       }
     }
 
+    // Extrai o horário original do WhatsApp: campo message_time se preenchido, ou extrai de meta.gateway_payload
+    let messageTime: string | undefined = raw.message_time ? String(raw.message_time) : undefined
+    const metaObj = raw.meta && typeof raw.meta === 'object' ? raw.meta : undefined
+    if (!messageTime && metaObj) {
+      try {
+        const gw = metaObj.gateway_payload
+        const rawTs =
+          (gw && (gw.messageTimestamp || gw.timestamp || (gw.key && gw.key.timestamp))) ||
+          metaObj.original_timestamp ||
+          metaObj.raw_timestamp
+        if (rawTs) {
+          const numTs = Number(rawTs)
+          if (!isNaN(numTs) && numTs > 0) {
+            const ms = numTs < 1e11 ? numTs * 1000 : numTs
+            const d = new Date(ms)
+            if (!isNaN(d.getTime())) {
+              messageTime = d.toISOString()
+            }
+          }
+        }
+      } catch {
+        /* intentionally ignored */
+      }
+    }
+
     return {
       id: id || `tmp_${Math.random().toString(36).slice(2, 9)}`,
       client_id: raw.client_id ? String(raw.client_id) : undefined,
@@ -363,7 +389,8 @@ function normalizeMessageRecord(raw: any): WhatsAppMessageRecord | null {
       media_name: raw.media_name ? String(raw.media_name) : undefined,
       media_mimetype: raw.media_mimetype ? String(raw.media_mimetype) : undefined,
       media_size: typeof raw.media_size === 'number' ? raw.media_size : undefined,
-      meta: raw.meta && typeof raw.meta === 'object' ? raw.meta : undefined,
+      meta: metaObj,
+      message_time: messageTime,
       created: raw.created ? String(raw.created) : new Date().toISOString(),
       expand: safeExpand,
     }
@@ -714,7 +741,9 @@ function WhatsAppView() {
       // mesmo que o agente já tenha triado ou respondido (status 'triada'/'respondida').
       const isUnread = msg.direction === 'inbound' && msg.read === false
 
-      const msgCreated = msg.created || new Date().toISOString()
+      // Horário efetivo da mensagem para ordenação precisa: message_time (timestamp real do WhatsApp) com fallback para created
+      const effectiveMessageTime = msg.message_time || msg.created || new Date().toISOString()
+      const msgCreated = effectiveMessageTime
       const msgContent = getSafeText(msg.content)
       const msgDirection: 'inbound' | 'outbound' =
         msg.direction === 'inbound' ? 'inbound' : 'outbound'
@@ -840,7 +869,9 @@ function WhatsAppView() {
       }
 
       const msgs = [...thread.messages].sort(
-        (a, b) => new Date(b?.created || 0).getTime() - new Date(a?.created || 0).getTime(),
+        (a, b) =>
+          new Date(b?.message_time || b?.created || 0).getTime() -
+          new Date(a?.message_time || a?.created || 0).getTime(),
       )
       const lastMsg = msgs[0]
       const hasAiInteraction = msgs.some((m) => {
@@ -1054,8 +1085,8 @@ function WhatsAppView() {
   const activeMessagesAll = useMemo(() => {
     if (!activeThread || !Array.isArray(activeThread.messages)) return []
     return [...activeThread.messages].filter(Boolean).sort((a, b) => {
-      const timeA = new Date(a?.created || 0).getTime()
-      const timeB = new Date(b?.created || 0).getTime()
+      const timeA = new Date(a?.message_time || a?.created || 0).getTime()
+      const timeB = new Date(b?.message_time || b?.created || 0).getTime()
       return (isNaN(timeA) ? 0 : timeA) - (isNaN(timeB) ? 0 : timeB)
     })
   }, [activeThread])
@@ -2425,18 +2456,24 @@ Regras obrigatórias:
                       Boolean(msg.meta?.auto_reply) ||
                       msg.meta?.origin === 'ai_agent' ||
                       msg.meta?.origin === 'ai_auto_reply'
-                    const timeStr = formatSafeTime(msg.created)
+                    const displayTime = msg.message_time || msg.created
+                    const timeStr = formatSafeTime(displayTime)
                     const contentText = getSafeText(msg.content)
                     const attachInfo = detectAttachment(contentText)
 
                     // Cálculo de separador de data quando a mensagem for de um dia diferente da anterior
-                    const msgDayKey = (msg.created || '').slice(0, 10)
-                    const prevMsgDayKey =
-                      idx > 0 ? (activeMessages[idx - 1]?.created || '').slice(0, 10) : ''
+                    const msgDayKey = (displayTime || '').slice(0, 10)
+                    const prevMsgTime =
+                      idx > 0
+                        ? activeMessages[idx - 1]?.message_time ||
+                          activeMessages[idx - 1]?.created ||
+                          ''
+                        : ''
+                    const prevMsgDayKey = prevMsgTime.slice(0, 10)
                     const showDateSeparator =
                       idx === 0 || (msgDayKey && msgDayKey !== prevMsgDayKey)
                     const dateSeparatorLabel = showDateSeparator
-                      ? formatMessageDateSeparator(msg.created)
+                      ? formatMessageDateSeparator(displayTime)
                       : ''
 
                     return (

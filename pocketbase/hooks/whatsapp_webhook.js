@@ -633,6 +633,18 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     msgRecord.set('priority', priority)
     msgRecord.set('status', 'recebida')
     msgRecord.set('read', false)
+
+    // Timestamp original do WhatsApp se disponível no item recebido
+    if (item.timestamp) {
+      const numTs = Number(item.timestamp)
+      if (!isNaN(numTs) && numTs > 0) {
+        const ms = numTs < 1e11 ? numTs * 1000 : numTs
+        const d = new Date(ms)
+        if (!isNaN(d.getTime())) {
+          msgRecord.set('message_time', d.toISOString())
+        }
+      }
+    }
     if (item.mediaType) {
       msgRecord.set('media_type', item.mediaType)
     }

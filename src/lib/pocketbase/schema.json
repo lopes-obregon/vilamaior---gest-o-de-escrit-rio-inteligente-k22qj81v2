@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-23T20:29:21.956Z",
+  "generatedAt": "2026-10-23T21:09:10.185Z",
   "collections": [
     {
       "name": "users",
@@ -985,13 +985,20 @@
           "type": "number",
           "required": false,
           "system": false
+        },
+        {
+          "name": "message_time",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
         "CREATE INDEX `idx_wa_msg_phone` ON `whatsapp_messages` (phone)",
         "CREATE INDEX `idx_wa_msg_direction` ON `whatsapp_messages` (direction)",
         "CREATE INDEX `idx_wa_msg_status` ON `whatsapp_messages` (status)",
-        "CREATE INDEX `idx_wa_msg_read` ON `whatsapp_messages` (read)"
+        "CREATE INDEX `idx_wa_msg_read` ON `whatsapp_messages` (read)",
+        "CREATE INDEX `idx_wa_msg_message_time` ON `whatsapp_messages` (message_time)"
       ]
     },
     {

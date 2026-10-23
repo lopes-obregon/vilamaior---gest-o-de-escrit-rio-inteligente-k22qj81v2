@@ -907,6 +907,9 @@ routerAdd(
             if (syncMimetype) rec.set('media_mimetype', syncMimetype)
             // Status: 'sent' se enviada por nós, 'recebida' se recebida do cliente
             rec.set('status', fromMe ? 'sent' : 'recebida')
+            if (createdIso) {
+              rec.set('message_time', createdIso)
+            }
             // Mensagens inbound recentes (últimas 48h) entram como NÃO LIDAS (read = false)
             // para irem para a fila de atendimento do operador humano.
             // Regra: mensagem inbound recente => read = false sempre.

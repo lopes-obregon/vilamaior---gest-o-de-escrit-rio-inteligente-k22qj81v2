@@ -112,9 +112,9 @@ export const api = {
 
   getAllWhatsAppMessages: async (limit = 100) => {
     try {
-      // 1. Tentativa com expand completo
+      // 1. Tentativa com ordenação prioritária por message_time (fallback created) e expand completo
       return await pb.collection('whatsapp_messages').getList(1, limit, {
-        sort: '-created',
+        sort: '-message_time,-created',
         expand: 'client_id,sender_id',
       })
     } catch (firstErr) {
@@ -123,14 +123,14 @@ export const api = {
         firstErr,
       )
       try {
-        // 2. Fallback: tentar apenas expand=client_id (caso sender_id cause erro 400 se relation quebrada)
+        // 2. Fallback: tentar apenas expand=client_id
         return await pb.collection('whatsapp_messages').getList(1, limit, {
-          sort: '-created',
+          sort: '-message_time,-created',
           expand: 'client_id',
         })
       } catch (secondErr) {
         console.warn(
-          '[getAllWhatsAppMessages] Falha com expand client_id, tentando sem expand:',
+          '[getAllWhatsAppMessages] Falha com expand client_id, tentando ordenação simples por -created:',
           secondErr,
         )
         try {
