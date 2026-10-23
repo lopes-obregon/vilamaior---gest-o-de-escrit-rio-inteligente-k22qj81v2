@@ -327,12 +327,13 @@ routerAdd(
           (matchedClient && matchedClient.name) || (isValidPush ? rawPushName : '') || phoneDigits
 
         try {
+          const safeContent = (text || '').slice(0, 5000)
           const rec = new Record(msgCol)
           if (clientId) rec.set('client_id', clientId)
           rec.set('phone', phoneDigits)
           rec.set('contact_name', resolvedContactName)
           rec.set('direction', direction)
-          rec.set('content', text)
+          rec.set('content', safeContent)
           rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
           rec.set('priority', 'media')
           rec.set('status', fromMe ? 'sent' : 'recebida')
@@ -367,13 +368,20 @@ routerAdd(
               phone: phoneDigits,
               contactName: resolvedContactName,
               clientId: clientId,
-              content: text,
+              content: safeContent,
               createdIso: createdIso,
             })
           }
         } catch (saveErr) {
-          console.warn(`[whatsapp_poll] Erro ao gravar mensagem (${msgId}):`, saveErr)
+          console.warn(
+            `[whatsapp_poll] Erro ao gravar mensagem individual (msgId=${msgId || 'sem_id'}, telefone=${phoneDigits}):`,
+            saveErr,
+          )
+          // Registrar chave para não travar os ciclos seguintes nem reprocessar infinitamente
+          if (dupKeyId) existingKeys[dupKeyId] = true
+          existingKeys[dupKey1] = true
           result.errors_count++
+          continue
         }
       }
 
@@ -796,12 +804,13 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         (matchedClient && matchedClient.name) || (isValidPush ? rawPushName : '') || phoneDigits
 
       try {
+        const safeContent = (text || '').slice(0, 5000)
         const rec = new Record(msgCol)
         if (clientId) rec.set('client_id', clientId)
         rec.set('phone', phoneDigits)
         rec.set('contact_name', resolvedContactName)
         rec.set('direction', direction)
-        rec.set('content', text)
+        rec.set('content', safeContent)
         rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
         rec.set('priority', 'media')
         rec.set('status', fromMe ? 'sent' : 'recebida')
@@ -836,11 +845,20 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
             phone: phoneDigits,
             contactName: resolvedContactName,
             clientId: clientId,
-            content: text,
+            content: safeContent,
             createdIso: createdIso,
           })
         }
-      } catch (_) {}
+      } catch (cronSaveErr) {
+        console.warn(
+          `[whatsapp_cron] Erro ao gravar mensagem individual no cron (msgId=${msgId || 'sem_id'}, telefone=${phoneDigits}):`,
+          cronSaveErr,
+        )
+        // Registrar chave para que mensagem com erro seja ignorada e não trave os ciclos seguintes
+        if (dupKeyId) existingKeys[dupKeyId] = true
+        existingKeys[dupKey1] = true
+        continue
+      }
     }
 
     try {

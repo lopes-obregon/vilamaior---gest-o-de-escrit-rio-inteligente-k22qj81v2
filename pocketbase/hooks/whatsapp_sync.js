@@ -891,14 +891,15 @@ routerAdd(
             continue
           }
 
-          // Gravar nova mensagem na coleção whatsapp_messages
+          // Gravar nova mensagem na coleção whatsapp_messages com try/catch isolado e texto truncado em 5000 chars
           try {
+            const safeContent = (text || '').slice(0, 5000)
             const rec = new Record(msgCol)
             if (msgClientId) rec.set('client_id', msgClientId)
             rec.set('phone', msgDigits)
             rec.set('contact_name', resolvedContactName)
             rec.set('direction', direction)
-            rec.set('content', text)
+            rec.set('content', safeContent)
             rec.set('classification', msgClientId ? 'cliente_atual' : 'desconhecido')
             rec.set('priority', 'media')
             if (syncMediaType) rec.set('media_type', syncMediaType)
@@ -936,7 +937,7 @@ routerAdd(
               message_id: msgId,
               remote_jid: msgJid,
               from_me: fromMe,
-              push_name: msgPushName || null,
+              push_name: rawPushName || null,
               synced_at: new Date().toISOString(),
               raw_timestamp: ts || null,
               gateway_payload: m,
@@ -954,7 +955,7 @@ routerAdd(
                 phone: msgDigits,
                 contactName: resolvedContactName,
                 clientId: msgClientId,
-                content: text,
+                content: safeContent,
                 isRecent: isRecentInbound,
                 createdIso: createdIso,
               })
@@ -964,9 +965,10 @@ routerAdd(
           } catch (saveErr) {
             const errDetail = (saveErr && saveErr.message) || String(saveErr)
             console.warn(
-              `[whatsapp_sync] Erro ao gravar mensagem de ${msgDigits} (msgId=${msgId}): ${errDetail}`,
+              `[whatsapp_sync] Erro ao gravar mensagem individual (msgId=${msgId || 'sem_id'}, telefone=${msgDigits}): ${errDetail}`,
             )
             totalErrors++
+            continue
           }
         }
       }
@@ -1148,20 +1150,25 @@ routerAdd(
             if (isLgpdBlocked) {
               const LGPD_REFUSAL_MESSAGE =
                 'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir.'
-              latestRec.set('status', 'triada')
-              $app.save(latestRec)
-              enviarRespostaSync(
-                pPhone,
-                LGPD_REFUSAL_MESSAGE,
-                latestItem.clientId,
-                latestItem.contactName,
-                config,
-                msgCol,
-                'media',
-                'desconhecido',
-                'lgpd_refusal',
-              )
-              autoRepliesSent++
+              try {
+                latestRec.set('status', 'triada')
+                $app.save(latestRec)
+                enviarRespostaSync(
+                  pPhone,
+                  LGPD_REFUSAL_MESSAGE,
+                  latestItem.clientId,
+                  latestItem.contactName,
+                  config,
+                  msgCol,
+                  'media',
+                  'desconhecido',
+                  'lgpd_refusal',
+                )
+                autoRepliesSent++
+              } catch (lgpdErr) {
+                const sErr = sanitizeErrorSnippet((lgpdErr && lgpdErr.message) || String(lgpdErr))
+                console.error(`[whatsapp_sync] Erro ao aplicar recusa LGPD para ${pPhone}: ${sErr}`)
+              }
               continue
             }
 
@@ -1195,34 +1202,44 @@ routerAdd(
                 actionEntry.set('status', 'pending_review')
                 $app.save(actionEntry)
               } catch (qErr) {
-                console.warn('[whatsapp_sync] Erro ao gravar ai_action_queue no sync:', qErr)
+                const sErr = sanitizeErrorSnippet((qErr && qErr.message) || String(qErr))
+                console.warn(
+                  `[whatsapp_sync] Erro ao gravar ai_action_queue no sync para ${pPhone}: ${sErr}`,
+                )
               }
 
               const criticalReply = `Olá, ${latestItem.contactName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de segurança e validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
-              latestRec.set('status', 'encaminhada')
-              $app.save(latestRec)
+              try {
+                latestRec.set('status', 'encaminhada')
+                $app.save(latestRec)
 
-              enviarRespostaSync(
-                pPhone,
-                criticalReply,
-                latestItem.clientId,
-                latestItem.contactName,
-                config,
-                msgCol,
-                'alta',
-                isClientAuthenticated ? 'cliente_atual' : 'desconhecido',
-                'critical_action_guard',
-              )
-              autoRepliesSent++
+                enviarRespostaSync(
+                  pPhone,
+                  criticalReply,
+                  latestItem.clientId,
+                  latestItem.contactName,
+                  config,
+                  msgCol,
+                  'alta',
+                  isClientAuthenticated ? 'cliente_atual' : 'desconhecido',
+                  'critical_action_guard',
+                )
+                autoRepliesSent++
+              } catch (critErr) {
+                const sErr = sanitizeErrorSnippet((critErr && critErr.message) || String(critErr))
+                console.error(
+                  `[whatsapp_sync] Erro ao enviar resposta de ato crítico para ${pPhone}: ${sErr}`,
+                )
+              }
               continue
             }
 
-            // Chamar agente nativo Skip Cloud ("agente-atendimento" - Agente de Atendimento e Triagem)
-            // Requisito estrito: quem responde automaticamente é o Agente de Atendimento, nunca o Operacional.
-            let agentReply = ''
+            // Invocação com try/catch detalhado do agente nativo Skip Cloud ("agente-atendimento")
             const chosenAgentSlug = 'agente-atendimento'
-            if (defaultAdminId && latestItem.content) {
-              const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
+            try {
+              let agentReply = ''
+              if (defaultAdminId && latestItem.content) {
+                const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
 Remetente: ${latestItem.contactName || 'Desconhecido'} (${pPhone})
 Classificação da Base: ${isClientAuthenticated ? 'CLIENTE_ATUAL' : 'DESCONHECIDO'}
 Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
@@ -1237,67 +1254,81 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
 - Se o usuário solicitar reunião, demonstrar urgência/risco fiscal ou solicitar parecer do sócio administrador, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
 - Se o usuário solicitar ações operacionais de criação/alteração de dados ou faturas, acolha e informe que a demanda será encaminhada ao especialista operacional com os dados validados.`
 
-              try {
                 console.log(
                   `[whatsapp_sync] Invocando agente '${chosenAgentSlug}' para ${pPhone}...`,
                 )
-                const agentResult = $ai.agent(chosenAgentSlug).chat({
-                  user_id: defaultAdminId,
-                  message: triagePrompt,
-                })
-                agentReply = (agentResult && agentResult.content ? agentResult.content : '').trim()
-              } catch (firstAgentErr) {
-                console.warn(
-                  `[whatsapp_sync] Falha ao invocar '${chosenAgentSlug}':`,
-                  firstAgentErr ? firstAgentErr.message : firstAgentErr,
-                )
-              }
-
-              // Registrar uso da IA no ai_usage_logs
-              if (agentReply) {
                 try {
-                  const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
-                  const usageRec = new Record(aiUsageCol)
-                  usageRec.set('agent_slug', chosenAgentSlug)
-                  if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
-                  if (latestItem.clientId) usageRec.set('client_id', latestItem.clientId)
-                  usageRec.set('action_type', 'whatsapp_auto_reply')
-                  usageRec.set('accessed_data', {
-                    phone: pPhone,
-                    name: latestItem.contactName,
-                    is_auth: isClientAuthenticated,
-                    via: 'evolution_sync',
+                  const agentResult = $ai.agent(chosenAgentSlug).chat({
+                    user_id: defaultAdminId,
+                    message: triagePrompt,
                   })
-                  usageRec.set('input_summary', latestItem.content.slice(0, 500))
-                  usageRec.set('output_summary', agentReply.slice(0, 500))
-                  usageRec.set('status', 'success')
-                  $app.save(usageRec)
-                } catch (_) {}
+                  agentReply = (
+                    agentResult && agentResult.content ? agentResult.content : ''
+                  ).trim()
+                } catch (agentChatErr) {
+                  const chatErrSnippet = sanitizeErrorSnippet(
+                    (agentChatErr && agentChatErr.message) || String(agentChatErr),
+                  )
+                  console.error(
+                    `[whatsapp_sync] Falha na execução do agente '${chosenAgentSlug}' para ${pPhone}: ${chatErrSnippet}`,
+                  )
+                }
+
+                // Registrar uso da IA no ai_usage_logs quando houver resposta
+                if (agentReply) {
+                  try {
+                    const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+                    const usageRec = new Record(aiUsageCol)
+                    usageRec.set('agent_slug', chosenAgentSlug)
+                    if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
+                    if (latestItem.clientId) usageRec.set('client_id', latestItem.clientId)
+                    usageRec.set('action_type', 'whatsapp_auto_reply')
+                    usageRec.set('accessed_data', {
+                      phone: pPhone,
+                      name: latestItem.contactName,
+                      is_auth: isClientAuthenticated,
+                      via: 'evolution_sync',
+                    })
+                    usageRec.set('input_summary', latestItem.content.slice(0, 500))
+                    usageRec.set('output_summary', agentReply.slice(0, 500))
+                    usageRec.set('status', 'success')
+                    $app.save(usageRec)
+                  } catch (uLogErr) {
+                    console.warn('[whatsapp_sync] Erro ao gravar ai_usage_logs:', uLogErr)
+                  }
+                }
               }
+
+              const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
+              const defaultGreeting =
+                config.getString('default_greeting') ||
+                'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
+              const finalReply = cleanedReply || defaultGreeting
+              const isEscalated = agentReply.includes('[ESCALONAR: SIM]')
+
+              latestRec.set('status', isEscalated ? 'encaminhada' : 'triada')
+              $app.save(latestRec)
+
+              enviarRespostaSync(
+                pPhone,
+                finalReply,
+                latestItem.clientId,
+                latestItem.contactName,
+                config,
+                msgCol,
+                isEscalated ? 'alta' : 'media',
+                isClientAuthenticated ? 'cliente_atual' : 'desconhecido',
+                chosenAgentSlug,
+              )
+              autoRepliesSent++
+            } catch (callAgentError) {
+              const safeMsg = sanitizeErrorSnippet(
+                (callAgentError && callAgentError.message) || String(callAgentError),
+              )
+              console.error(
+                `[whatsapp_sync] Erro ao processar atendimento por IA para telefone ${pPhone} (mensagem id=${latestRec.id}): ${safeMsg}`,
+              )
             }
-
-            const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
-            const defaultGreeting =
-              config.getString('default_greeting') ||
-              'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
-            const finalReply = cleanedReply || defaultGreeting
-            const isEscalated = agentReply.includes('[ESCALONAR: SIM]')
-
-            latestRec.set('status', isEscalated ? 'encaminhada' : 'triada')
-            $app.save(latestRec)
-
-            enviarRespostaSync(
-              pPhone,
-              finalReply,
-              latestItem.clientId,
-              latestItem.contactName,
-              config,
-              msgCol,
-              isEscalated ? 'alta' : 'media',
-              isClientAuthenticated ? 'cliente_atual' : 'desconhecido',
-              chosenAgentSlug || 'agente-atendimento',
-            )
-            autoRepliesSent++
           }
         }
       }

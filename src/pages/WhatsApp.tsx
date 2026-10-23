@@ -1455,9 +1455,10 @@ Regras obrigatórias:
         }
       }
 
+      const validatedInterval = Math.max(5, Math.min(3600, Number(intervalSeconds) || 60))
       const payload = {
         polling_enabled: enabled,
-        polling_interval_seconds: Math.max(10, Math.min(3600, intervalSeconds)),
+        polling_interval_seconds: validatedInterval,
       }
 
       if (cfgId) {
@@ -2883,6 +2884,41 @@ Regras obrigatórias:
                   </Button>
                 ))}
               </div>
+
+              <div className="space-y-1.5 pt-1">
+                <Label
+                  htmlFor="custom-polling-interval"
+                  className="text-xs font-semibold text-slate-700 block"
+                >
+                  Intervalo personalizado (segundos)
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="custom-polling-interval"
+                    type="number"
+                    min={5}
+                    max={3600}
+                    step={1}
+                    value={pollingIntervalSec || ''}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val === '') {
+                        setPollingIntervalSec(0)
+                        return
+                      }
+                      const num = Number(val)
+                      if (!isNaN(num)) {
+                        const clamped = Math.max(5, Math.min(3600, num))
+                        setPollingIntervalSec(clamped)
+                      }
+                    }}
+                    placeholder="Mínimo 5s, máximo 3600s"
+                    className="text-xs h-8 font-mono max-w-[180px]"
+                  />
+                  <span className="text-[11px] text-slate-500">segundos (mín: 5s, máx: 3600s)</span>
+                </div>
+              </div>
+
               <p className="text-[10px] text-slate-400 mt-1">
                 O polling utiliza validação por ID oficial da mensagem, garantindo que nenhuma
                 mensagem recebida seja duplicada.
