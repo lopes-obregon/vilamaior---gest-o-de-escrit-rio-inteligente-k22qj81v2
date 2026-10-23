@@ -16,6 +16,7 @@ import {
   ArrowUpRight,
   CheckCheck,
   ChevronLeft,
+  ChevronDown,
   DownloadCloud,
   ShieldAlert,
   FileText,
@@ -30,12 +31,21 @@ import {
   Video,
   Clock,
   Calendar,
+  Settings,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu'
 import {
   Dialog,
   DialogContent,
@@ -1588,104 +1598,70 @@ Regras obrigatórias:
   }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1720px] mx-auto gap-3 sm:gap-4 overflow-hidden">
-      {/* Barra superior de cabeçalho e Toggle do Agente */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-xs shrink-0 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
-        <div className="flex items-center gap-3">
-          <div className="p-2 sm:p-2.5 bg-emerald-600 text-white rounded-xl shadow-xs shrink-0">
-            <MessageSquare className="w-5 h-5" />
+    <div className="flex flex-col flex-1 min-h-0 w-full max-w-[1720px] mx-auto gap-2 overflow-hidden">
+      {/* Barra superior de cabeçalho e Controles (Linha compacta otimizada) */}
+      <div className="bg-white border border-slate-200 rounded-lg px-3 py-2 shadow-xs shrink-0 flex flex-wrap items-center justify-between gap-2">
+        {/* Título e Badges em formato compacto */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="p-1.5 bg-emerald-600 text-white rounded-lg shadow-xs shrink-0">
+            <MessageSquare className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                Caixa de Entrada WhatsApp
-              </h1>
-              <Badge
-                variant="outline"
-                className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-semibold"
-              >
-                Ô Vila! Atendimento
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <h1 className="text-base font-bold text-slate-900 tracking-tight truncate">
+              Caixa de Entrada WhatsApp
+            </h1>
+            <Badge
+              variant="outline"
+              className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold px-1.5 py-0 h-5"
+            >
+              Ô Vila!
+            </Badge>
+            {totalUnreadConversations > 0 && (
+              <Badge className="bg-rose-500 hover:bg-rose-600 text-white text-[10px] font-bold px-1.5 h-5 animate-pulse">
+                {totalUnreadConversations}{' '}
+                {totalUnreadConversations === 1 ? 'não lida' : 'não lidas'}
               </Badge>
-              {totalUnreadConversations > 0 && (
-                <Badge className="bg-rose-500 hover:bg-rose-600 text-white text-[11px] font-bold px-2 h-5 animate-pulse">
-                  {totalUnreadConversations}{' '}
-                  {totalUnreadConversations === 1 ? 'não lida' : 'não lidas'}
-                </Badge>
-              )}
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5 truncate sm:whitespace-normal">
-              Central de conversas, triagem de clientes e respostas com inteligência artificial.
-            </p>
+            )}
           </div>
         </div>
 
-        {/* Controle do Atendimento Automático com Agente Ô Vila! */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:p-2.5 shrink-0">
-          <div className="flex items-center gap-2">
-            <Bot
-              className={`w-4 h-4 ${autoReplyEnabled ? 'text-emerald-600 animate-pulse' : 'text-slate-400'}`}
-            />
-            <div className="text-left">
-              <span className="text-xs font-bold text-slate-900 block leading-none">
-                Atendimento Automático (Ô Vila!)
-              </span>
-              <span className="text-[10px] text-slate-500">
-                {autoReplyEnabled
-                  ? 'Respostas ativas por IA (novos e recorrentes)'
-                  : 'Somente atendimento humano'}
-              </span>
-            </div>
-          </div>
+        {/* Linha discreta de controles: Atendimento Automático, Consultar API e Sincronizar Histórico */}
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0 ml-auto">
+          {/* Switch compacto Atendimento Automático IA */}
           <div
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/90 rounded-md px-2 py-1"
             title={
               autoReplyEnabled
-                ? 'Atendimento automático ativado. Conversas em andamento também recebem resposta da IA. Clique para desligar.'
-                : 'Clique para ligar o atendimento automático por IA para novos contatos e conversas em andamento.'
+                ? 'Atendimento automático ativado pelo Ô Vila!. Clique para alternar.'
+                : 'Clique para ligar o atendimento automático por IA.'
             }
           >
+            <Bot
+              className={`w-3.5 h-3.5 ${autoReplyEnabled ? 'text-emerald-600 animate-pulse' : 'text-slate-400'}`}
+            />
+            <span className="text-[11px] font-medium text-slate-700 hidden sm:inline">
+              Atendimento Automático
+            </span>
             <Switch
               checked={autoReplyEnabled}
               disabled={updatingAutoReply}
               onCheckedChange={handleToggleAutoReply}
-              className="cursor-pointer data-[state=checked]:bg-emerald-600"
+              className="cursor-pointer scale-75 data-[state=checked]:bg-emerald-600 -mr-1"
               aria-label="Ativar ou desativar atendimento automático do Ô Vila"
             />
-            <Badge
-              variant="outline"
-              className={`text-[10px] font-semibold px-1.5 py-0 h-5 ${
-                autoReplyEnabled
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-100 text-slate-600 border-slate-200'
-              }`}
-            >
-              {updatingAutoReply ? 'Salvando...' : autoReplyEnabled ? 'Ativado' : 'Desativado'}
-            </Badge>
           </div>
-          <div className="h-6 w-px bg-slate-200 hidden sm:block" />
-          <Link to="/integracoes?tab=whatsapp">
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs h-8 gap-1 border-slate-300 text-slate-700 hover:text-blue-900"
-              title="Ir para configurações do WhatsApp e atendimento automático"
-            >
-              <span className="hidden sm:inline">Configurações</span>
-              <span className="sm:hidden">Ajustes</span>
-              <ExternalLink className="w-3 h-3" />
-            </Button>
-          </Link>
-          {/* Botão Consultar Evolution API (Polling Manual) */}
+
+          {/* Botão Consultar Evolution API */}
           <Button
             variant="outline"
             size="sm"
             onClick={() => handleTriggerPoll(true)}
             disabled={pollingActive || loading}
-            className="text-xs h-8 gap-1.5 border-blue-300 text-blue-900 bg-blue-50/80 hover:bg-blue-100 font-semibold"
+            className="text-xs h-7 px-2.5 gap-1.5 border-blue-200 text-blue-900 bg-blue-50/70 hover:bg-blue-100 font-medium"
             title={`Consultar Evolution API agora buscando novas mensagens (Polling a cada ${pollingIntervalSec}s)`}
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 ${pollingActive ? 'animate-spin text-blue-600' : 'text-blue-700'}`}
+              className={`w-3 h-3 ${pollingActive ? 'animate-spin text-blue-600' : 'text-blue-700'}`}
             />
             <span className="hidden sm:inline">
               {pollingActive ? 'Consultando...' : 'Consultar API'}
@@ -1698,32 +1674,44 @@ Regras obrigatórias:
             variant="ghost"
             size="sm"
             onClick={() => setPollingSettingsOpen(true)}
-            className="text-xs h-8 px-2 text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+            className="text-xs h-7 w-7 p-0 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
             title={`Frequência do polling: ${pollingIntervalSec}s (${pollingEnabledState ? 'Ativo' : 'Pausado'})`}
           >
             <Clock className="w-3.5 h-3.5" />
           </Button>
 
-          {/* Botão Sincronizar Histórico Completo */}
+          {/* Botão Sincronizar Histórico */}
           <Button
             variant="outline"
             size="sm"
             onClick={handleSyncHistory}
             disabled={syncing || loading}
-            className="text-xs h-8 gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-semibold"
+            className="text-xs h-7 px-2.5 gap-1.5 border-emerald-200 text-emerald-800 bg-emerald-50/60 hover:bg-emerald-100 font-medium"
             title="Sincronizar histórico completo de conversas da Evolution API"
           >
-            <DownloadCloud className={`w-3.5 h-3.5 ${syncing ? 'animate-bounce' : ''}`} />
-            <span className="hidden lg:inline">
+            <DownloadCloud className={`w-3 h-3 ${syncing ? 'animate-bounce' : ''}`} />
+            <span className="hidden md:inline">
               {syncing ? 'Sincronizando...' : 'Sincronizar Histórico'}
             </span>
-            <span className="lg:hidden">Sync</span>
+            <span className="md:hidden">Sync</span>
           </Button>
+
+          {/* Link para Configurações */}
+          <Link to="/integracoes?tab=whatsapp">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs h-7 w-7 p-0 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+              title="Configurações do WhatsApp e atendimento"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
         </div>
       </div>
 
       {/* Abas Superiores: Conversas vs Fila de Revisão Humana */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2 shrink-0">
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-1.5 shrink-0">
         <Button
           variant={mainViewTab === 'conversas' ? 'default' : 'ghost'}
           size="sm"
@@ -2112,22 +2100,22 @@ Regras obrigatórias:
           >
             {activeThread ? (
               <>
-                {/* Header da Conversa: Nome e Telefone Formatado com Destaque */}
-                <div className="p-2.5 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
-                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                {/* Header da Conversa: Linha horizontal única compacta (Nome, Telefone, Status + Ações de IA e Cadastro) */}
+                <div className="px-3 py-2 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     {/* Botão Voltar para lista em mobile */}
                     <Button
                       variant="ghost"
                       size="icon"
                       onClick={() => setMobileChatView(false)}
-                      className="md:hidden h-8 w-8 text-slate-700 shrink-0 -ml-1"
+                      className="md:hidden h-7 w-7 text-slate-700 shrink-0 -ml-1"
                       title="Voltar para lista de conversas"
                     >
-                      <ChevronLeft className="w-5 h-5" />
+                      <ChevronLeft className="w-4 h-4" />
                     </Button>
 
                     <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
+                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 shadow-xs ${
                         activeThread.classification === 'cliente_atual'
                           ? 'bg-emerald-100 text-emerald-900 border border-emerald-200'
                           : 'bg-amber-100 text-amber-900 border border-amber-200'
@@ -2135,156 +2123,150 @@ Regras obrigatórias:
                     >
                       {getSafeInitials(activeThread.contact_name)}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                        {/* Nome do Contato em Grande Destaque */}
-                        <h2 className="text-base font-extrabold text-slate-900 truncate">
-                          {(() => {
-                            const rawName = activeThread.contact_name
-                            const isBad =
-                              !rawName ||
-                              rawName.trim().toLowerCase() === 'você' ||
-                              rawName.trim().toLowerCase() === 'voce' ||
-                              rawName.trim().toLowerCase() === 'interlocutor whatsapp'
-                            return isBad
-                              ? formatPhoneBR(activeThread.phone) || 'Contato WhatsApp'
-                              : rawName
-                          })()}
-                        </h2>
-                        {activeThread.classification === 'cliente_atual' ? (
-                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold">
-                            Cliente
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-semibold">
-                            Não Cadastrado
-                          </Badge>
-                        )}
-                        {/* Estado do atendimento por IA */}
+                    <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                      {/* Nome do Contato */}
+                      <h2 className="text-sm font-bold text-slate-900 truncate max-w-[200px] sm:max-w-[260px] md:max-w-[320px]">
                         {(() => {
-                          const state = getThreadAiState(activeThread)
-                          if (state === 'ai_completed') {
-                            return (
-                              <Badge
-                                variant="outline"
-                                className="bg-purple-50 text-purple-700 border-purple-200 text-[10px]"
-                              >
-                                <Bot className="w-3 h-3 mr-1 text-purple-600" /> Atendido pela IA
-                              </Badge>
-                            )
-                          }
-                          if (state === 'ai_in_progress') {
-                            return (
-                              <Badge
-                                variant="outline"
-                                className="bg-teal-50 text-teal-700 border-teal-200 text-[10px] animate-pulse"
-                              >
-                                <Sparkles className="w-3 h-3 mr-1 text-teal-600" /> Em Atendimento
-                                pela IA
-                              </Badge>
-                            )
-                          }
+                          const rawName = activeThread.contact_name
+                          const isBad =
+                            !rawName ||
+                            rawName.trim().toLowerCase() === 'você' ||
+                            rawName.trim().toLowerCase() === 'voce' ||
+                            rawName.trim().toLowerCase() === 'interlocutor whatsapp'
+                          return isBad
+                            ? formatPhoneBR(activeThread.phone) || 'Contato WhatsApp'
+                            : rawName
+                        })()}
+                      </h2>
+
+                      {/* Telefone Formatado */}
+                      <span className="font-mono text-xs font-semibold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 shrink-0">
+                        {formatPhoneBR(activeThread.phone)}
+                      </span>
+
+                      {/* Badge Cliente / Não Cadastrado */}
+                      {activeThread.classification === 'cliente_atual' ? (
+                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold px-1.5 py-0 h-4.5">
+                          Cliente
+                        </Badge>
+                      ) : (
+                        <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-semibold px-1.5 py-0 h-4.5">
+                          Não Cadastrado
+                        </Badge>
+                      )}
+
+                      {/* Estado do atendimento por IA */}
+                      {(() => {
+                        const state = getThreadAiState(activeThread)
+                        if (state === 'ai_completed') {
                           return (
                             <Badge
                               variant="outline"
-                              className="bg-amber-50 text-amber-800 border-amber-200 text-[10px]"
+                              className="bg-purple-50 text-purple-700 border-purple-200 text-[10px] px-1.5 py-0 h-4.5"
                             >
-                              <UserCheck className="w-3 h-3 mr-1 text-amber-600" /> Atendimento
-                              Humano
+                              <Bot className="w-3 h-3 mr-1 text-purple-600" /> Atendido pela IA
                             </Badge>
                           )
-                        })()}
-                      </div>
-                      {/* Telefone Formatado com Destaque Visual */}
-                      <div className="flex items-center gap-2 text-xs text-slate-600 font-mono flex-wrap mt-0.5">
-                        <span className="font-bold text-slate-800 text-[13px] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                          {formatPhoneBR(activeThread.phone)}
-                        </span>
-                        {activeThread.all_phones && activeThread.all_phones.length > 1 && (
-                          <span
-                            className="text-[11px] font-sans text-slate-500 bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5"
-                            title={`Números associados a esta conversa: ${activeThread.all_phones.map((p) => formatPhoneBR(p)).join(', ')}`}
+                        }
+                        if (state === 'ai_in_progress') {
+                          return (
+                            <Badge
+                              variant="outline"
+                              className="bg-teal-50 text-teal-700 border-teal-200 text-[10px] px-1.5 py-0 h-4.5 animate-pulse"
+                            >
+                              <Sparkles className="w-3 h-3 mr-1 text-teal-600" /> Em Atendimento
+                              pela IA
+                            </Badge>
+                          )
+                        }
+                        return (
+                          <Badge
+                            variant="outline"
+                            className="bg-amber-50 text-amber-800 border-amber-200 text-[10px] px-1.5 py-0 h-4.5"
                           >
-                            +{activeThread.all_phones.length - 1} número(s) unificado(s)
-                          </span>
-                        )}
-                        {activeThread.client?.tax_id && (
-                          <span>• CPF/CNPJ: {activeThread.client.tax_id}</span>
-                        )}
-                      </div>
+                            <UserCheck className="w-3 h-3 mr-1 text-amber-600" /> Humano
+                          </Badge>
+                        )
+                      })()}
                     </div>
                   </div>
-                  {/* Ações da conversa e Botões de Assistência IA */}
-                  <div className="flex items-center gap-1.5 ml-auto flex-wrap shrink-0">
-                    {/* Botão IA: Resumir conversa */}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleGenerateSummary}
-                      disabled={
-                        !autoReplyEnabled || generatingSummary || activeMessages.length === 0
-                      }
-                      className={`text-xs h-8 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100 transition-opacity ${
-                        !autoReplyEnabled ? 'opacity-50 cursor-not-allowed' : ''
-                      }`}
-                      title={
-                        !autoReplyEnabled
-                          ? 'Assistente Ô Vila! desativado nas integrações'
-                          : 'Resumir histórico da conversa com o agente Ô Vila!'
-                      }
-                    >
-                      <Sparkles
-                        className={`w-3.5 h-3.5 ${generatingSummary ? 'animate-spin' : ''}`}
-                      />
-                      <span className="hidden xl:inline">Resumir conversa (IA)</span>
-                      <span className="xl:hidden">Resumir</span>
-                    </Button>
 
-                    {/* Botão IA: Checklist de pendências */}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleGenerateChecklist}
-                      disabled={!autoReplyEnabled || generatingChecklist}
-                      className={`text-xs h-8 gap-1 border-blue-200 text-blue-800 bg-blue-50/50 hover:bg-blue-100 transition-opacity ${
-                        !autoReplyEnabled ? 'opacity-50 cursor-not-allowed' : ''
-                      }`}
-                      title={
-                        !autoReplyEnabled
-                          ? 'Assistente Ô Vila! desativado nas integrações'
-                          : 'Checklist de pendências do cliente com Ô Vila!'
-                      }
-                    >
-                      <CheckSquareIcon
-                        className={`w-3.5 h-3.5 ${generatingChecklist ? 'animate-spin' : ''}`}
-                      />
-                      <span className="hidden xl:inline">Checklist (IA)</span>
-                      <span className="xl:hidden">Checklist</span>
-                    </Button>
-
-                    {/* Botão IA: Gerar Pauta de Reunião com IA */}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setPautaModalOpen(true)}
-                      className="text-xs h-8 gap-1 border-emerald-300 text-emerald-800 bg-emerald-50/60 hover:bg-emerald-100 font-semibold shadow-2xs"
-                      title="Gerar automaticamente a pauta da reunião a partir do histórico do cliente no WhatsApp, faturas e tarefas"
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-emerald-700" />
-                      <span className="hidden xl:inline">Gerar Pauta Reunião (IA)</span>
-                      <span className="xl:hidden">Pauta Reunião</span>
-                    </Button>
+                  {/* Ações da conversa agrupadas em linha compacta */}
+                  <div className="flex items-center gap-1.5 ml-auto shrink-0">
+                    {/* Menu Dropdown de Ações Rápidas de IA (Resumir, Checklist, Pauta) */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!autoReplyEnabled}
+                          className="text-xs h-7 px-2.5 gap-1 border-purple-200 text-purple-800 bg-purple-50/60 hover:bg-purple-100 font-medium"
+                          title="Ações de Inteligência Artificial com Ô Vila!"
+                        >
+                          {generatingSummary || generatingChecklist ? (
+                            <RefreshCw className="w-3 h-3 animate-spin text-purple-600" />
+                          ) : (
+                            <Sparkles className="w-3 h-3 text-purple-600" />
+                          )}
+                          <span>Ações de IA</span>
+                          <ChevronDown className="w-3 h-3 opacity-60" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56 text-xs">
+                        <DropdownMenuLabel className="text-[11px] text-slate-500 font-medium">
+                          Assistente Ô Vila!
+                        </DropdownMenuLabel>
+                        <DropdownMenuItem
+                          onClick={handleGenerateSummary}
+                          disabled={generatingSummary || activeMessages.length === 0}
+                          className="cursor-pointer gap-2 py-1.5 text-purple-900"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                          <div className="flex flex-col">
+                            <span className="font-medium">Resumir conversa</span>
+                            <span className="text-[10px] text-slate-400">
+                              Síntese rápida dos pontos tratados
+                            </span>
+                          </div>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={handleGenerateChecklist}
+                          disabled={generatingChecklist}
+                          className="cursor-pointer gap-2 py-1.5 text-blue-900"
+                        >
+                          <CheckSquareIcon className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          <div className="flex flex-col">
+                            <span className="font-medium">Checklist de pendências</span>
+                            <span className="text-[10px] text-slate-400">
+                              Pendências fiscais e documentais
+                            </span>
+                          </div>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => setPautaModalOpen(true)}
+                          className="cursor-pointer gap-2 py-1.5 text-emerald-900"
+                        >
+                          <Calendar className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                          <div className="flex flex-col">
+                            <span className="font-medium">Gerar Pauta Reunião</span>
+                            <span className="text-[10px] text-slate-400">
+                              Pauta com base no histórico e faturas
+                            </span>
+                          </div>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
 
                     {/* Botão Cadastrar como Cliente quando não cadastrado */}
                     {activeThread.classification !== 'cliente_atual' && !activeThread.client_id && (
                       <Button
                         size="sm"
                         onClick={() => handleOpenQuickClient(activeThread)}
-                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1.5 h-8 shadow-xs"
+                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs gap-1 h-7 px-2.5 shadow-2xs font-medium"
                       >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span className="hidden xl:inline">Cadastrar como Cliente</span>
-                        <span className="xl:hidden sm:inline">Cadastrar</span>
+                        <UserPlus className="w-3 h-3" />
+                        <span className="hidden sm:inline">Cadastrar</span>
                       </Button>
                     )}
                     {activeThread.client_id && (
@@ -2292,45 +2274,45 @@ Regras obrigatórias:
                         <Button
                           variant="outline"
                           size="sm"
-                          className="text-xs h-8 gap-1 border-slate-300"
+                          className="text-xs h-7 px-2 gap-1 border-slate-300 text-slate-700"
+                          title="Ver cadastro do cliente"
                         >
-                          <User className="w-3.5 h-3.5" />
-                          <span className="hidden xl:inline">Ver Cadastro</span>
-                          <span className="xl:hidden">Cadastro</span>
+                          <User className="w-3 h-3" />
+                          <span className="hidden sm:inline">Cadastro</span>
                         </Button>
                       </Link>
                     )}
-                  </div>{' '}
+                  </div>
                 </div>
 
-                {/* Alertas de erro inline (nunca derrubam a página) */}
+                {/* Alertas de erro inline compactos (nunca derrubam a página) */}
                 {sendInlineError && (
-                  <div className="mx-3 sm:mx-4 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-start justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <div className="mx-3 mt-1.5 p-2 bg-rose-50 border border-rose-200 rounded-md text-xs text-rose-800 flex items-start justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
                       <span>
-                        <strong>Erro ao enviar mensagem:</strong> {sendInlineError}
+                        <strong>Erro ao enviar:</strong> {sendInlineError}
                       </span>
                     </div>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => setSendInlineError(null)}
-                      className="h-6 px-1.5 text-xs text-rose-700 hover:bg-rose-100"
+                      className="h-5 px-1 text-xs text-rose-700 hover:bg-rose-100"
                     >
-                      Fechar
+                      ✕
                     </Button>
                   </div>
                 )}
 
                 {summaryError && (
-                  <div className="mx-3 sm:mx-4 mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
+                  <div className="mx-3 mt-1.5 p-2 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
                     <span>{summaryError}</span>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => setSummaryError(null)}
-                      className="h-6 px-1 text-xs"
+                      className="h-5 px-1 text-xs"
                     >
                       ✕
                     </Button>
@@ -2338,13 +2320,13 @@ Regras obrigatórias:
                 )}
 
                 {checklistError && (
-                  <div className="mx-3 sm:mx-4 mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
+                  <div className="mx-3 mt-1.5 p-2 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
                     <span>{checklistError}</span>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => setChecklistError(null)}
-                      className="h-6 px-1 text-xs"
+                      className="h-5 px-1 text-xs"
                     >
                       ✕
                     </Button>
@@ -2352,71 +2334,70 @@ Regras obrigatórias:
                 )}
 
                 {draftError && (
-                  <div className="mx-3 sm:mx-4 mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
+                  <div className="mx-3 mt-1.5 p-2 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-800 flex items-center justify-between gap-2 shrink-0">
                     <span>{draftError}</span>
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() => setDraftError(null)}
-                      className="h-6 px-1 text-xs"
+                      className="h-5 px-1 text-xs"
                     >
                       ✕
                     </Button>
                   </div>
                 )}
 
-                {/* Painel do Resumo da Conversa (IA) */}
+                {/* Painel do Resumo da Conversa (IA) compacto */}
                 {conversationSummary && (
-                  <div className="mx-3 sm:mx-4 mt-3 p-3.5 bg-purple-50/70 border border-purple-200 rounded-xl text-xs space-y-2 shrink-0 shadow-2xs">
+                  <div className="mx-3 mt-1.5 p-2.5 bg-purple-50/70 border border-purple-200 rounded-lg text-xs space-y-1.5 shrink-0 shadow-2xs">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-purple-950 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-purple-600" />
+                        <Sparkles className="w-3.5 h-3.5 text-purple-600" />
                         Resumo da Conversa &bull; Ô Vila!
                       </span>
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => setConversationSummary(null)}
-                        className="h-6 px-1 text-xs text-purple-700 hover:bg-purple-100"
+                        className="h-5 px-1.5 text-xs text-purple-700 hover:bg-purple-100"
                       >
                         ✕ Fechar
                       </Button>
                     </div>
-                    <div className="text-slate-800 whitespace-pre-wrap leading-relaxed bg-white/80 p-2.5 rounded-lg border border-purple-100 font-sans">
+                    <div className="text-slate-800 max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed bg-white/80 p-2 rounded border border-purple-100 font-sans">
                       {conversationSummary}
                     </div>
                   </div>
                 )}
 
-                {/* Painel do Checklist de Pendências (IA) */}
+                {/* Painel do Checklist de Pendências (IA) compacto */}
                 {clientChecklist && (
-                  <div className="mx-3 sm:mx-4 mt-3 p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl text-xs space-y-2 shrink-0 shadow-2xs">
+                  <div className="mx-3 mt-1.5 p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs space-y-1.5 shrink-0 shadow-2xs">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-blue-950 flex items-center gap-1.5">
-                        <CheckSquareIcon className="w-4 h-4 text-blue-600" />
+                        <CheckSquareIcon className="w-3.5 h-3.5 text-blue-600" />
                         Checklist de Pendências (Rascunho Revisável)
                       </span>
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => setClientChecklist(null)}
-                        className="h-6 px-1 text-xs text-blue-700 hover:bg-blue-100"
+                        className="h-5 px-1.5 text-xs text-blue-700 hover:bg-blue-100"
                       >
                         ✕ Fechar
                       </Button>
                     </div>
-                    <div className="text-slate-800 whitespace-pre-wrap leading-relaxed bg-white/80 p-2.5 rounded-lg border border-blue-100 font-sans">
+                    <div className="text-slate-800 max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed bg-white/80 p-2 rounded border border-blue-100 font-sans">
                       {clientChecklist}
                     </div>
                     <p className="text-[10px] text-blue-700 italic">
-                      * Rascunho gerado pela IA com base nas faturas, documentos e conversas.
-                      Conferência humana mandatória.
+                      * Rascunho gerado pela IA. Conferência humana mandatória.
                     </p>
                   </div>
                 )}
 
-                {/* Área de Mensagens (Thread) com scroll interno independente e paginação de histórico */}
-                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 space-y-3 bg-slate-50/40">
+                {/* Área de Mensagens (Thread) com flex-1, overflow-y-auto e espaçamento otimizado */}
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2.5 sm:p-3 space-y-2.5 bg-slate-50/40">
                   {/* Botão de carregar histórico anterior se houver mais mensagens */}
                   {hasMoreMessages && (
                     <div className="flex justify-center pb-2">
@@ -2695,8 +2676,8 @@ Regras obrigatórias:
                   <div ref={messagesEndRef} />
                 </div>
 
-                {/* Caixa de Entrada de Resposta & Envio de Documentos / Áudio */}
-                <div className="p-2.5 sm:p-3 bg-white border-t border-slate-200 shrink-0 space-y-2">
+                {/* Caixa de Entrada de Resposta & Envio de Documentos / Áudio (Rodapé Compacto) */}
+                <div className="p-2 sm:p-2.5 bg-white border-t border-slate-200 shrink-0 space-y-1.5">
                   {/* Input invisível para seleção de anexos (todos os formatos aceitos pelo WhatsApp) */}
                   <input
                     ref={fileInputRef}
@@ -2728,8 +2709,8 @@ Regras obrigatórias:
 
                   {/* Estado 3: Composer padrão com botões de Anexo (clipe), Microfone e Envio */}
                   {!pendingMediaFile && !isRecordingAudio && (
-                    <form onSubmit={handleSendMessage} className="space-y-2">
-                      <div className="relative flex items-center gap-1.5">
+                    <form onSubmit={handleSendMessage} className="space-y-1.5">
+                      <div className="relative flex items-center gap-1">
                         {/* Botão de Anexo (Clipe) */}
                         <Button
                           type="button"
@@ -2737,7 +2718,7 @@ Regras obrigatórias:
                           size="sm"
                           onClick={() => fileInputRef.current?.click()}
                           disabled={sending || sendingMedia || sendingAudio}
-                          className="h-9 w-9 p-0 rounded-full text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 shrink-0 transition-colors"
+                          className="h-8 w-8 p-0 rounded-full text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 shrink-0 transition-colors"
                           title="Anexar documento, imagem, vídeo ou áudio (PDF, DOCX, XLS, ZIP, JPG, MP4, etc.)"
                         >
                           <Paperclip className="w-4 h-4" />
@@ -2750,19 +2731,25 @@ Regras obrigatórias:
                           size="sm"
                           onClick={() => setIsRecordingAudio(true)}
                           disabled={sending || sendingMedia || sendingAudio}
-                          className="h-9 w-9 p-0 rounded-full text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition-colors"
+                          className="h-8 w-8 p-0 rounded-full text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition-colors"
                           title="Gravar mensagem de voz (WhatsApp Voice Note)"
                         >
                           <Mic className="w-4 h-4" />
                         </Button>
 
-                        {/* Campo de Texto para digitação da resposta */}
+                        {/* Campo de Texto auto-expansível para digitação da resposta */}
                         <Textarea
-                          placeholder={`Responder para ${activeThread.contact_name || 'contato'}...`}
+                          placeholder={`Responder para ${activeThread.contact_name || 'contato'}... (Enter para enviar)`}
                           value={replyText}
-                          onChange={(e) => setReplyText(e.target.value)}
-                          rows={2}
-                          className="text-xs resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900 flex-1 min-w-0"
+                          onChange={(e) => {
+                            setReplyText(e.target.value)
+                            // Auto-expansão controlada de altura
+                            e.target.style.height = 'auto'
+                            e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`
+                          }}
+                          rows={1}
+                          style={{ minHeight: '36px', maxHeight: '120px' }}
+                          className="text-xs py-2 px-3 resize-none bg-slate-50 border-slate-200 focus-visible:ring-1 focus-visible:ring-slate-900 flex-1 min-w-0 leading-relaxed overflow-y-auto"
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.shiftKey) {
                               e.preventDefault()
@@ -2774,21 +2761,22 @@ Regras obrigatórias:
 
                       {/* Feedback de erro de envio inline se houver */}
                       {sendInlineError && (
-                        <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 p-2 rounded-md border border-rose-200">
+                        <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 px-2 py-1 rounded border border-rose-200">
                           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>{sendInlineError}</span>
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-2">
+                      {/* Linha inferior compactada: Sugerir resposta (IA) à esquerda e Enviar à direita */}
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <div className="flex items-center gap-1.5">
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
                             onClick={handleSuggestDraft}
                             disabled={!autoReplyEnabled || generatingDraft}
-                            className={`text-xs h-7 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100 transition-opacity ${
+                            className={`text-[11px] h-6 px-2 gap-1 border-purple-200 text-purple-800 bg-purple-50/50 hover:bg-purple-100 transition-opacity ${
                               !autoReplyEnabled ? 'opacity-50 cursor-not-allowed' : ''
                             }`}
                             title={
@@ -2797,29 +2785,26 @@ Regras obrigatórias:
                                 : 'O Ô Vila preenche um rascunho de resposta para você editar'
                             }
                           >
-                            <Wand2
-                              className={`w-3.5 h-3.5 ${generatingDraft ? 'animate-spin' : ''}`}
-                            />
+                            <Wand2 className={`w-3 h-3 ${generatingDraft ? 'animate-spin' : ''}`} />
                             <span>Sugerir resposta (IA)</span>
                           </Button>
-
-                          <p className="text-[10px] text-slate-400 hidden sm:block">
-                            O envio é sempre manual após sua revisão.
-                          </p>
+                          <span className="text-[10px] text-slate-400 hidden md:inline">
+                            Envio manual após revisão
+                          </span>
                         </div>
 
-                        <div className="flex items-center gap-1.5 ml-auto">
+                        <div className="flex items-center gap-1 ml-auto">
                           <Button
                             type="submit"
                             disabled={sending || !replyText.trim()}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-8 px-4 font-semibold shadow-xs"
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5 h-7 px-3 font-semibold shadow-xs"
                           >
                             {sending ? (
-                              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              <RefreshCw className="w-3 h-3 animate-spin" />
                             ) : (
-                              <Send className="w-3.5 h-3.5" />
+                              <Send className="w-3 h-3" />
                             )}
-                            {sending ? 'Enviando...' : 'Enviar Resposta'}
+                            <span>{sending ? 'Enviando...' : 'Enviar'}</span>
                           </Button>
                         </div>
                       </div>
