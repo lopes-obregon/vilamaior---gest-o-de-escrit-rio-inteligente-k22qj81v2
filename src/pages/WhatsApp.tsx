@@ -29,6 +29,7 @@ import {
   Image as ImageIcon,
   Video,
   Clock,
+  Calendar,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -1972,7 +1973,7 @@ Regras obrigatórias:
 
                   return (
                     <div
-                      key={thread.phone || thread.contact_name}
+                      key={thread.thread_id || thread.phone || String(thread.contact_name)}
                       onClick={() => {
                         setSelectedThreadId(thread.thread_id)
                         setSendInlineError(null)
