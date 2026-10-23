@@ -295,4 +295,45 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message_id: messageId }),
     }),
+
+  gerarPautaReuniaoIA: (params: {
+    client_id?: string
+    phone?: string
+    appointment_id?: string
+    contact_name?: string
+    custom_topic?: string
+  }): Promise<{
+    success: boolean
+    client?: {
+      id?: string
+      name?: string
+      tax_id?: string
+      classification?: string
+    }
+    pauta: {
+      titulo_sugerido: string
+      objetivo_geral: string
+      itens: Array<{
+        numero: number
+        topico: string
+        descricao: string
+        origem: string
+        contexto_origem: string
+      }>
+      pontos_atencao_fiscal?: string
+      texto_formatado: string
+    }
+    stats?: {
+      whatsapp_messages_analyzed: number
+      pending_invoices_count: number
+      pending_tasks_count: number
+    }
+    appointment?: any
+    error?: string
+  }> =>
+    pb.send('/backend/v1/agenda/gerar-pauta', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    }),
 }

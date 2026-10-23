@@ -68,6 +68,7 @@ import { AudioRecorderBar } from '@/components/whatsapp/audio-recorder-bar'
 import { MediaPreviewDialog } from '@/components/whatsapp/media-preview-dialog'
 import { WhatsAppImageViewerDialog } from '@/components/whatsapp/whatsapp-image-viewer-dialog'
 import { WhatsAppMediaAttachmentBubble } from '@/components/whatsapp/whatsapp-media-attachment-bubble'
+import { WhatsAppPautaModal } from '@/components/agenda/whatsapp-pauta-modal'
 
 export interface WhatsAppMessageRecord {
   id: string
@@ -519,6 +520,7 @@ function WhatsAppView() {
 
   // Modal rápido de cadastro como cliente
   const [quickClientModalOpen, setQuickClientModalOpen] = useState(false)
+  const [pautaModalOpen, setPautaModalOpen] = useState(false)
   const [quickClientPhone, setQuickClientPhone] = useState('')
   const [quickClientName, setQuickClientName] = useState('')
   const [quickClientEmail, setQuickClientEmail] = useState('')
@@ -2259,6 +2261,19 @@ Regras obrigatórias:
                       <span className="xl:hidden">Checklist</span>
                     </Button>
 
+                    {/* Botão IA: Gerar Pauta de Reunião com IA */}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setPautaModalOpen(true)}
+                      className="text-xs h-8 gap-1 border-emerald-300 text-emerald-800 bg-emerald-50/60 hover:bg-emerald-100 font-semibold shadow-2xs"
+                      title="Gerar automaticamente a pauta da reunião a partir do histórico do cliente no WhatsApp, faturas e tarefas"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+                      <span className="hidden xl:inline">Gerar Pauta Reunião (IA)</span>
+                      <span className="xl:hidden">Pauta Reunião</span>
+                    </Button>
+
                     {/* Botão Cadastrar como Cliente quando não cadastrado */}
                     {activeThread.classification !== 'cliente_atual' && !activeThread.client_id && (
                       <Button
@@ -3056,6 +3071,24 @@ Regras obrigatórias:
         senderName={imageViewerSender}
         timeStr={imageViewerTime}
       />
+
+      {/* Diálogo da Pauta Automática de Reunião com IA */}
+      {activeThread && (
+        <WhatsAppPautaModal
+          open={pautaModalOpen}
+          onOpenChange={setPautaModalOpen}
+          clientName={activeThread.contact_name}
+          clientId={activeThread.client_id}
+          phone={activeThread.phone}
+          lastMessage={activeThread.last_message}
+          onAppointmentCreated={() => {
+            toast.success('Compromisso agendado com sucesso e visível na Agenda!')
+          }}
+          onSendToChat={(pautaText) => {
+            setReplyText(pautaText)
+          }}
+        />
+      )}
     </div>
   )
 }

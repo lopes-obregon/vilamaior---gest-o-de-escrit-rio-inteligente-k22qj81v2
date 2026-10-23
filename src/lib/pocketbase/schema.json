@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-23T13:54:03.809Z",
+  "generatedAt": "2026-10-23T14:45:28.264Z",
   "collections": [
     {
       "name": "users",
@@ -367,6 +367,30 @@
         {
           "name": "google_html_link",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pauta",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pauta_gerada_ia",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pauta_origem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pauta_itens",
+          "type": "json",
           "required": false,
           "system": false
         }
