@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-23T02:07:33.769Z",
+  "generatedAt": "2026-10-23T02:26:13.640Z",
   "collections": [
     {
       "name": "users",
@@ -789,6 +789,30 @@
         {
           "name": "auto_reply_recurrent_contacts",
           "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "polling_enabled",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "polling_interval_seconds",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "polling_last_run",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "polling_last_status",
+          "type": "text",
           "required": false,
           "system": false
         }

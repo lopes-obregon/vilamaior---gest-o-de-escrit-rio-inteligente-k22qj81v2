@@ -6,6 +6,7 @@ import {
   Send,
   User,
   UserPlus,
+  UserCheck,
   Bot,
   RefreshCw,
   ExternalLink,
@@ -27,6 +28,7 @@ import {
   Mic,
   Image as ImageIcon,
   Video,
+  Clock,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -357,9 +359,35 @@ function WhatsAppView() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
+  // Filtros rápidos prescritivos:
+  // - "all": Todas as conversas
+  // - "unread": Não lidas (mantém contador e conversas com mensagens pendentes de abertura)
+  // - "ai_completed": Atendidos pela IA (IA já concluiu o fluxo de triagem/atendimento)
+  // - "ai_in_progress": Em Atendimento pela IA (IA ativa interagindo diretamente)
+  // - "human_pending": Atendimento Humano / Pendente (transferidas para humanos ou IA desativada)
+  // - "clients": Clientes cadastrados
+  // - "unregistered": Não cadastrados
   const [filterType, setFilterType] = useState<
-    'all' | 'unread' | 'ai_assistant' | 'clients' | 'unregistered'
+    | 'all'
+    | 'unread'
+    | 'ai_completed'
+    | 'ai_in_progress'
+    | 'human_pending'
+    | 'clients'
+    | 'unregistered'
   >('all')
+
+  // Estado de paginação/scroll infinito para histórico longo
+  const [chatPageSize, setChatPageSize] = useState(50)
+  const [threadListLimit, setThreadListLimit] = useState(60)
+
+  // Polling e resiliência da Evolution API
+  const [pollingActive, setPollingActive] = useState(false)
+  const [pollingIntervalSec, setPollingIntervalSec] = useState<number>(60)
+  const [pollingEnabledState, setPollingEnabledState] = useState<boolean>(true)
+  const [lastPollTime, setLastPollTime] = useState<string | null>(null)
+  const [pollingSettingsOpen, setPollingSettingsOpen] = useState(false)
+  const [savingPollingConfig, setSavingPollingConfig] = useState(false)
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
   const [mobileChatView, setMobileChatView] = useState(false)
 
@@ -514,6 +542,15 @@ function WhatsAppView() {
         const cfg = cfgRes.value[0]
         setWaConfig(cfg)
         setAutoReplyEnabled(Boolean(cfg.auto_reply_enabled))
+        if (cfg.polling_interval_seconds) {
+          setPollingIntervalSec(Number(cfg.polling_interval_seconds))
+        }
+        if (cfg.polling_enabled !== undefined && cfg.polling_enabled !== null) {
+          setPollingEnabledState(Boolean(cfg.polling_enabled))
+        }
+        if (cfg.polling_last_run) {
+          setLastPollTime(cfg.polling_last_run)
+        }
       }
 
       loadQueueCount()
@@ -654,14 +691,7 @@ function WhatsAppView() {
         const isClient = Boolean(resolvedClient) || msg.classification === 'cliente_atual'
         const classification = isClient ? 'cliente_atual' : msg.classification || 'desconhecido'
 
-        // Helper para validar se o nome é um nome real de contato (e nunca "Você", "Voce", etc.)
-        const isValidContactName = (val?: string | null): boolean => {
-          if (!val) return false
-          const trimmed = String(val).trim()
-          if (!trimmed) return false
-          const lower = trimmed.toLowerCase()
-          return lower !== 'você' && lower !== 'voce' && lower !== 'interlocutor whatsapp'
-        }
+
 
         // Nome de contato prioritário: Cliente cadastrado > pushName/contact_name > Telefone formatado
         const rawPushOrContact =
@@ -762,21 +792,73 @@ function WhatsAppView() {
     })
   }, [messages, registeredClients])
 
-  // Determina se uma mensagem ou conversa foi atendida por IA
-  const isAiAttendedThread = useCallback(
-    (thread: ConversationThread | null | undefined): boolean => {
-      if (!thread || !Array.isArray(thread.messages)) return false
-      return thread.messages.some((m) => {
+  // Classificação dos 3 estados de atendimento por IA requeridos:
+  // 1. "ai_completed": Agente de IA concluiu o fluxo de triagem/atendimento (última ação foi resposta de IA ou status triada)
+  // 2. "ai_in_progress": IA está interagindo ativamente (última mensagem foi inbound aguardando resposta imediata ou status pendente com IA ligada)
+  // 3. "human_pending": Atendimento Humano / Pendente (transferida, escalonada, ato crítico pendente ou IA desativada)
+  const getThreadAiState = useCallback(
+    (
+      thread: ConversationThread | null | undefined,
+    ): 'ai_completed' | 'ai_in_progress' | 'human_pending' => {
+      if (!thread || !Array.isArray(thread.messages) || thread.messages.length === 0) {
+        return 'human_pending'
+      }
+
+      // Se o atendimento automático está desativado globalmente, cai em atendimento humano
+      if (!autoReplyEnabled) {
+        return 'human_pending'
+      }
+
+      const msgs = [...thread.messages].sort(
+        (a, b) => new Date(b?.created || 0).getTime() - new Date(a?.created || 0).getTime(),
+      )
+      const lastMsg = msgs[0]
+      const hasAiInteraction = msgs.some((m) => {
         if (!m || m.direction !== 'outbound') return false
         const meta = m.meta as any
-        if (meta && typeof meta === 'object') {
-          if (meta.auto_reply === true) return true
-          if (meta.origin === 'ai_agent' || meta.origin === 'ai_auto_reply') return true
-        }
-        return false
+        return (
+          meta &&
+          (meta.auto_reply === true ||
+            meta.origin === 'ai_agent' ||
+            meta.origin === 'ai_auto_reply')
+        )
       })
+
+      // Se foi encaminhada para equipe ou é demanda crítica
+      if (lastMsg?.status === 'encaminhada' || thread.priority === 'alta') {
+        return 'human_pending'
+      }
+
+      // Se a última mensagem foi enviada pela IA
+      if (lastMsg?.direction === 'outbound') {
+        const meta = lastMsg.meta as any
+        const isFromAi =
+          meta &&
+          (meta.auto_reply === true ||
+            meta.origin === 'ai_agent' ||
+            meta.origin === 'ai_auto_reply')
+        if (isFromAi) {
+          return 'ai_completed'
+        }
+      }
+
+      // Se a última mensagem é inbound
+      if (lastMsg?.direction === 'inbound') {
+        // Se já foi triada pela IA
+        if (lastMsg.status === 'triada') {
+          return 'ai_completed'
+        }
+        // Se é recebida recente e IA está ativa, está em atendimento
+        return 'ai_in_progress'
+      }
+
+      if (hasAiInteraction) {
+        return 'ai_completed'
+      }
+
+      return 'human_pending'
     },
-    [],
+    [autoReplyEnabled],
   )
 
   // Total de conversas e total de mensagens não lidas
@@ -784,19 +866,32 @@ function WhatsAppView() {
     return threads.filter((t) => t && t.unread_count > 0).length
   }, [threads])
 
-  // Total de conversas atendidas por IA
-  const totalAiAttendedConversations = useMemo(() => {
-    return threads.filter((t) => isAiAttendedThread(t)).length
-  }, [threads, isAiAttendedThread])
+  // Contadores para os filtros de IA
+  const totalAiCompletedConversations = useMemo(() => {
+    return threads.filter((t) => getThreadAiState(t) === 'ai_completed').length
+  }, [threads, getThreadAiState])
 
-  // Filtrar threads com suporte a filtro "Não lidas", "Atendidas por IA", "Clientes" e "Não Cadastrados"
+  const totalAiInProgressConversations = useMemo(() => {
+    return threads.filter((t) => getThreadAiState(t) === 'ai_in_progress').length
+  }, [threads, getThreadAiState])
+
+  const totalHumanPendingConversations = useMemo(() => {
+    return threads.filter((t) => getThreadAiState(t) === 'human_pending').length
+  }, [threads, getThreadAiState])
+
+  // Filtrar threads conforme as novas categorias prescritivas
   const filteredThreads = useMemo(() => {
     return threads.filter((t) => {
       if (!t) return false
+
       if (filterType === 'unread') {
         if (t.unread_count === 0) return false
-      } else if (filterType === 'ai_assistant') {
-        if (!isAiAttendedThread(t)) return false
+      } else if (filterType === 'ai_completed') {
+        if (getThreadAiState(t) !== 'ai_completed') return false
+      } else if (filterType === 'ai_in_progress') {
+        if (getThreadAiState(t) !== 'ai_in_progress') return false
+      } else if (filterType === 'human_pending') {
+        if (getThreadAiState(t) !== 'human_pending') return false
       } else if (filterType === 'clients') {
         if (t.classification !== 'cliente_atual' && !t.client_id) return false
       } else if (filterType === 'unregistered') {
@@ -813,7 +908,7 @@ function WhatsAppView() {
 
       return true
     })
-  }, [threads, filterType, searchTerm])
+  }, [threads, filterType, searchTerm, getThreadAiState])
 
   // Selecionar conversa ativa por thread_id (ou fallback por telefone)
   const activeThread = useMemo(() => {
@@ -925,7 +1020,8 @@ function WhatsAppView() {
   }, [selectedThreadId, activeThreadKey, threads])
 
   // Mensagens da conversa ativa ordenadas cronologicamente (da mais antiga para a mais recente)
-  const activeMessages = useMemo(() => {
+  // com suporte a paginação / carregar histórico completo sob demanda
+  const activeMessagesAll = useMemo(() => {
     if (!activeThread || !Array.isArray(activeThread.messages)) return []
     return [...activeThread.messages].filter(Boolean).sort((a, b) => {
       const timeA = new Date(a?.created || 0).getTime()
@@ -933,6 +1029,16 @@ function WhatsAppView() {
       return (isNaN(timeA) ? 0 : timeA) - (isNaN(timeB) ? 0 : timeB)
     })
   }, [activeThread])
+
+  const activeMessages = useMemo(() => {
+    if (activeMessagesAll.length <= chatPageSize) {
+      return activeMessagesAll
+    }
+    // Mostra as mais recentes até o limite de chatPageSize
+    return activeMessagesAll.slice(-chatPageSize)
+  }, [activeMessagesAll, chatPageSize])
+
+  const hasMoreMessages = activeMessagesAll.length > activeMessages.length
 
   // Scroll automático para o final da conversa
   useEffect(() => {
@@ -1279,6 +1385,88 @@ Regras obrigatórias:
     }
   }
 
+  // Executar Polling Manual ou Periódico na Evolution API
+  const handleTriggerPoll = async (isManual = true) => {
+    if (pollingActive) return
+    setPollingActive(true)
+    try {
+      const res = await api.pollWhatsAppEvolution()
+      if (res && res.success) {
+        setLastPollTime(new Date().toISOString())
+        if (res.imported_messages > 0) {
+          toast.success(
+            `Polling: ${res.imported_messages} nova(s) mensagem(ns) importada(s) da Evolution API!`,
+          )
+          await loadData()
+        } else if (isManual) {
+          toast.info(res.message || 'Nenhuma nova mensagem na Evolution API.')
+        }
+      } else if (isManual) {
+        toast.warning(res?.message || 'Evolution API consultada.')
+      }
+    } catch (pollErr: any) {
+      if (isManual) {
+        console.warn('Erro ao consultar polling:', pollErr)
+        toast.error('Falha ao consultar a Evolution API.')
+      }
+    } finally {
+      setPollingActive(false)
+    }
+  }
+
+  // Polling automático no cliente (resiliência contra webhooks falhos)
+  useEffect(() => {
+    if (!pollingEnabledState || pollingIntervalSec < 10) return
+    const intervalMs = Math.max(10, pollingIntervalSec) * 1000
+    const timer = setInterval(() => {
+      // Disparar polling silencioso de background
+      handleTriggerPoll(false)
+    }, intervalMs)
+
+    return () => clearInterval(timer)
+  }, [pollingEnabledState, pollingIntervalSec])
+
+  // Salvar ajustes de polling da Evolution API
+  const handleSavePollingConfig = async (enabled: boolean, intervalSeconds: number) => {
+    try {
+      setSavingPollingConfig(true)
+      let cfgId = waConfig?.id
+      if (!cfgId) {
+        const freshList = await api.getWhatsAppConfig()
+        if (Array.isArray(freshList) && freshList.length > 0) {
+          cfgId = freshList[0].id
+        }
+      }
+
+      const payload = {
+        polling_enabled: enabled,
+        polling_interval_seconds: Math.max(10, Math.min(3600, intervalSeconds)),
+      }
+
+      if (cfgId) {
+        const updated = await api.updateWhatsAppConfig(cfgId, payload)
+        setWaConfig(updated)
+      } else {
+        const created = await api.createWhatsAppConfig({
+          ...payload,
+          provider: 'gateway',
+          is_active: true,
+        })
+        setWaConfig(created)
+      }
+
+      setPollingEnabledState(enabled)
+      setPollingIntervalSec(intervalSeconds)
+      setPollingSettingsOpen(false)
+      toast.success('Configurações de polling atualizadas com sucesso!')
+    } catch (err: any) {
+      console.error('Erro ao salvar configuração de polling:', err)
+      toast.error('Erro ao salvar preferências de polling.')
+    } finally {
+      setSavingPollingConfig(false)
+    }
+  }
+
   // Sincronizar Histórico de Conversas via backend
   const handleSyncHistory = async () => {
     if (syncing) return
@@ -1466,28 +1654,49 @@ Regras obrigatórias:
               <ExternalLink className="w-3 h-3" />
             </Button>
           </Link>
-          {/* Botão Sincronizar Histórico */}
+          {/* Botão Consultar Evolution API (Polling Manual) */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleTriggerPoll(true)}
+            disabled={pollingActive || loading}
+            className="text-xs h-8 gap-1.5 border-blue-300 text-blue-900 bg-blue-50/80 hover:bg-blue-100 font-semibold"
+            title={`Consultar Evolution API agora buscando novas mensagens (Polling a cada ${pollingIntervalSec}s)`}
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${pollingActive ? 'animate-spin text-blue-600' : 'text-blue-700'}`}
+            />
+            <span className="hidden sm:inline">
+              {pollingActive ? 'Consultando...' : 'Consultar API'}
+            </span>
+            <span className="sm:hidden">Consultar</span>
+          </Button>
+
+          {/* Botão Ajustes de Polling */}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setPollingSettingsOpen(true)}
+            className="text-xs h-8 px-2 text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
+            title={`Frequência do polling: ${pollingIntervalSec}s (${pollingEnabledState ? 'Ativo' : 'Pausado'})`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+          </Button>
+
+          {/* Botão Sincronizar Histórico Completo */}
           <Button
             variant="outline"
             size="sm"
             onClick={handleSyncHistory}
             disabled={syncing || loading}
             className="text-xs h-8 gap-1.5 border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 font-semibold"
-            title="Sincronizar histórico de conversas antigas da Evolution API"
+            title="Sincronizar histórico completo de conversas da Evolution API"
           >
             <DownloadCloud className={`w-3.5 h-3.5 ${syncing ? 'animate-bounce' : ''}`} />
-            <span>{syncing ? 'Sincronizando...' : 'Sincronizar conversas'}</span>
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={loadData}
-            disabled={loading || syncing}
-            className="text-xs h-8 px-2 text-slate-600"
-            title="Atualizar conversas"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span className="hidden lg:inline">
+              {syncing ? 'Sincronizando...' : 'Sincronizar Histórico'}
+            </span>
+            <span className="lg:hidden">Sync</span>
           </Button>
         </div>
       </div>
@@ -1603,6 +1812,7 @@ Regras obrigatórias:
                   className="pl-9 text-xs h-8 bg-slate-50"
                 />
               </div>
+              {/* Filtros de Atendimento por Agente (IA) e Caixa de Entrada */}
               <div className="flex items-center gap-1 flex-wrap">
                 <Button
                   variant={filterType === 'all' ? 'default' : 'ghost'}
@@ -1610,46 +1820,91 @@ Regras obrigatórias:
                   onClick={() => setFilterType('all')}
                   className={`text-[11px] h-7 px-2.5 rounded-md ${
                     filterType === 'all'
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-slate-900 text-white font-semibold'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   Todas ({threads.length})
                 </Button>
+
+                {/* Filtro: Não Lidas */}
                 <Button
                   variant={filterType === 'unread' ? 'default' : 'ghost'}
                   size="sm"
                   onClick={() => setFilterType('unread')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md ${
+                  className={`text-[11px] h-7 px-2.5 rounded-md gap-1 font-semibold ${
                     filterType === 'unread'
                       ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
+                      : totalUnreadConversations > 0
+                        ? 'text-blue-700 bg-blue-50/70 hover:bg-blue-100'
+                        : 'text-slate-600 hover:bg-slate-100'
                   }`}
+                  title="Conversas com mensagens recebidas ainda não abertas ativamente pelo atendente"
                 >
-                  Não lidas ({totalUnreadConversations})
+                  <span>Não lidas</span>
+                  {totalUnreadConversations > 0 && (
+                    <span className="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold">
+                      {totalUnreadConversations}
+                    </span>
+                  )}
                 </Button>
+
+                {/* 1. Atendidos pela IA */}
                 <Button
-                  variant={filterType === 'ai_assistant' ? 'default' : 'ghost'}
+                  variant={filterType === 'ai_completed' ? 'default' : 'ghost'}
                   size="sm"
-                  onClick={() => setFilterType('ai_assistant')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md gap-1 ${
-                    filterType === 'ai_assistant'
-                      ? 'bg-purple-700 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
+                  onClick={() => setFilterType('ai_completed')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md gap-1 font-medium ${
+                    filterType === 'ai_completed'
+                      ? 'bg-purple-700 text-white font-semibold'
+                      : 'text-slate-700 hover:bg-purple-50'
                   }`}
-                  title="Conversas com respostas automáticas enviadas pelo assistente de IA"
+                  title="Conversas em que o Agente de IA já concluiu o fluxo de triagem/atendimento"
                 >
-                  <Bot className="w-3 h-3 text-purple-400 shrink-0" />
-                  <span>Atendidas por IA ({totalAiAttendedConversations})</span>
+                  <Bot className="w-3 h-3 text-purple-600 shrink-0" />
+                  <span>Atendidos pela IA ({totalAiCompletedConversations})</span>
                 </Button>
+
+                {/* 2. Em Atendimento pela IA */}
+                <Button
+                  variant={filterType === 'ai_in_progress' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilterType('ai_in_progress')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md gap-1 font-medium ${
+                    filterType === 'ai_in_progress'
+                      ? 'bg-teal-700 text-white font-semibold'
+                      : 'text-slate-700 hover:bg-teal-50'
+                  }`}
+                  title="Conversas ativas no momento em que a IA está interagindo diretamente com o cliente"
+                >
+                  <Sparkles className="w-3 h-3 text-teal-600 shrink-0" />
+                  <span>Em Atendimento pela IA ({totalAiInProgressConversations})</span>
+                </Button>
+
+                {/* 3. Atendimento Humano / Pendente */}
+                <Button
+                  variant={filterType === 'human_pending' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilterType('human_pending')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md gap-1 font-medium ${
+                    filterType === 'human_pending'
+                      ? 'bg-amber-600 text-white font-semibold'
+                      : 'text-slate-700 hover:bg-amber-50'
+                  }`}
+                  title="Conversas transferidas para atendentes humanos ou onde a IA está desativada"
+                >
+                  <UserCheck className="w-3 h-3 text-amber-600 shrink-0" />
+                  <span>Atendimento Humano / Pendente ({totalHumanPendingConversations})</span>
+                </Button>
+
                 <Button
                   variant={filterType === 'clients' ? 'default' : 'ghost'}
                   size="sm"
                   onClick={() => setFilterType('clients')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md ${
+                  className={`text-[11px] h-7 px-2 rounded-md ${
                     filterType === 'clients'
-                      ? 'bg-emerald-700 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
+                      ? 'bg-emerald-700 text-white font-semibold'
+                      : 'text-slate-500 hover:bg-slate-100'
                   }`}
                 >
                   Clientes
@@ -1658,10 +1913,10 @@ Regras obrigatórias:
                   variant={filterType === 'unregistered' ? 'default' : 'ghost'}
                   size="sm"
                   onClick={() => setFilterType('unregistered')}
-                  className={`text-[11px] h-7 px-2.5 rounded-md ${
+                  className={`text-[11px] h-7 px-2 rounded-md ${
                     filterType === 'unregistered'
-                      ? 'bg-amber-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100'
+                      ? 'bg-slate-800 text-white font-semibold'
+                      : 'text-slate-500 hover:bg-slate-100'
                   }`}
                 >
                   Não Cadastrados
@@ -1717,10 +1972,13 @@ Regras obrigatórias:
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
+                          {/* Identificação Clara do Contato: Nome Destacado e Telefone Formatado */}
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span
                               className={`text-xs truncate ${
-                                hasUnread ? 'font-black text-slate-950' : 'font-bold text-slate-900'
+                                hasUnread
+                                  ? 'font-black text-slate-950 text-[13px]'
+                                  : 'font-bold text-slate-900'
                               }`}
                             >
                               {(() => {
@@ -1750,20 +2008,47 @@ Regras obrigatórias:
                                 <Flame className="w-2.5 h-2.5 text-rose-600" /> Urgente
                               </Badge>
                             )}
-                            {isAiAttendedThread(thread) && (
-                              <Badge
-                                variant="outline"
-                                className="bg-purple-50 text-purple-700 border-purple-200 text-[9px] px-1 py-0 h-4 font-semibold flex items-center gap-0.5"
-                                title="Conversa atendida pela IA Ô Vila!"
-                              >
-                                <Bot className="w-2.5 h-2.5 text-purple-600" /> IA
-                              </Badge>
-                            )}
+                            {/* Badge do estado de IA */}
+                            {(() => {
+                              const aiState = getThreadAiState(thread)
+                              if (aiState === 'ai_completed') {
+                                return (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-purple-50 text-purple-700 border-purple-200 text-[9px] px-1 py-0 h-4 font-semibold flex items-center gap-0.5"
+                                    title="Atendido pela IA (Triagem concluída)"
+                                  >
+                                    <Bot className="w-2.5 h-2.5 text-purple-600" /> Atendido IA
+                                  </Badge>
+                                )
+                              }
+                              if (aiState === 'ai_in_progress') {
+                                return (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-teal-50 text-teal-700 border-teal-200 text-[9px] px-1 py-0 h-4 font-semibold flex items-center gap-0.5 animate-pulse"
+                                    title="Em Atendimento pela IA"
+                                  >
+                                    <Sparkles className="w-2.5 h-2.5 text-teal-600" /> Em IA
+                                  </Badge>
+                                )
+                              }
+                              return (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-slate-100 text-slate-700 border-slate-200 text-[9px] px-1 py-0 h-4 font-medium"
+                                  title="Atendimento Humano / Pendente"
+                                >
+                                  Humano
+                                </Badge>
+                              )
+                            })()}
                           </div>
-                          <p className="text-[11px] text-slate-500 font-mono mt-0.5 truncate">
+                          {/* Número de Telefone Formatado com Destaque (+55 XX XXXXX-XXXX) */}
+                          <p className="text-[11px] font-semibold text-slate-600 font-mono mt-0.5 truncate tracking-tight">
                             {formatPhoneBR(thread.phone)}
                           </p>
-                        </div>
+                        </div>{' '}
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <span className="text-[10px] text-slate-400 whitespace-nowrap">
                             {formatSafeTime(thread.last_message_at) || '-'}
@@ -1806,7 +2091,7 @@ Regras obrigatórias:
           >
             {activeThread ? (
               <>
-                {/* Header da Conversa */}
+                {/* Header da Conversa: Nome e Telefone Formatado com Destaque */}
                 <div className="p-2.5 sm:p-3.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
                   <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                     {/* Botão Voltar para lista em mobile */}
@@ -1821,17 +2106,18 @@ Regras obrigatórias:
                     </Button>
 
                     <div
-                      className={`w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 shadow-xs ${
                         activeThread.classification === 'cliente_atual'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
+                          ? 'bg-emerald-100 text-emerald-900 border border-emerald-200'
+                          : 'bg-amber-100 text-amber-900 border border-amber-200'
                       }`}
                     >
                       {getSafeInitials(activeThread.contact_name)}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                        <h2 className="text-sm font-bold text-slate-900 truncate">
+                        {/* Nome do Contato em Grande Destaque */}
+                        <h2 className="text-base font-extrabold text-slate-900 truncate">
                           {(() => {
                             const rawName = activeThread.contact_name
                             const isBad =
@@ -1853,9 +2139,44 @@ Regras obrigatórias:
                             Não Cadastrado
                           </Badge>
                         )}
+                        {/* Estado do atendimento por IA */}
+                        {(() => {
+                          const state = getThreadAiState(activeThread)
+                          if (state === 'ai_completed') {
+                            return (
+                              <Badge
+                                variant="outline"
+                                className="bg-purple-50 text-purple-700 border-purple-200 text-[10px]"
+                              >
+                                <Bot className="w-3 h-3 mr-1 text-purple-600" /> Atendido pela IA
+                              </Badge>
+                            )
+                          }
+                          if (state === 'ai_in_progress') {
+                            return (
+                              <Badge
+                                variant="outline"
+                                className="bg-teal-50 text-teal-700 border-teal-200 text-[10px] animate-pulse"
+                              >
+                                <Sparkles className="w-3 h-3 mr-1 text-teal-600" /> Em Atendimento
+                                pela IA
+                              </Badge>
+                            )
+                          }
+                          return (
+                            <Badge
+                              variant="outline"
+                              className="bg-amber-50 text-amber-800 border-amber-200 text-[10px]"
+                            >
+                              <UserCheck className="w-3 h-3 mr-1 text-amber-600" /> Atendimento
+                              Humano
+                            </Badge>
+                          )
+                        })()}
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500 font-mono flex-wrap">
-                        <span className="font-medium text-slate-700">
+                      {/* Telefone Formatado com Destaque Visual */}
+                      <div className="flex items-center gap-2 text-xs text-slate-600 font-mono flex-wrap mt-0.5">
+                        <span className="font-bold text-slate-800 text-[13px] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                           {formatPhoneBR(activeThread.phone)}
                         </span>
                         {activeThread.all_phones && activeThread.all_phones.length > 1 && (
@@ -2060,8 +2381,24 @@ Regras obrigatórias:
                   </div>
                 )}
 
-                {/* Área de Mensagens (Thread) com scroll interno independente */}
+                {/* Área de Mensagens (Thread) com scroll interno independente e paginação de histórico */}
                 <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 sm:p-4 space-y-3 bg-slate-50/40">
+                  {/* Botão de carregar histórico anterior se houver mais mensagens */}
+                  {hasMoreMessages && (
+                    <div className="flex justify-center pb-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setChatPageSize((prev) => prev + 50)}
+                        className="text-xs h-7 gap-1.5 border-slate-300 text-slate-700 bg-white shadow-2xs hover:bg-slate-100"
+                      >
+                        <Clock className="w-3 h-3 text-slate-500" />
+                        Carregar mensagens anteriores (
+                        {activeMessagesAll.length - activeMessages.length} restantes)
+                      </Button>
+                    </div>
+                  )}
+
                   {activeMessages.map((msg, idx) => {
                     if (!msg) return null
 
@@ -2469,6 +2806,104 @@ Regras obrigatórias:
           </div>
         </div>
       )}
+
+      {/* Diálogo de Ajuste do Polling da Evolution API */}
+      <Dialog open={pollingSettingsOpen} onOpenChange={setPollingSettingsOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-900 text-base">
+              <Clock className="w-5 h-5 text-blue-600" />
+              Configurar Polling da Evolution API
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Ajuste a consulta periódica ativa para buscar novas mensagens diretamente na Evolution
+              API, prevenindo falhas de entrega em webhooks.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2 text-xs">
+            <div className="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50">
+              <div>
+                <Label className="text-xs font-semibold block text-slate-900">
+                  Polling Periódico Ativo
+                </Label>
+                <p className="text-[11px] text-slate-500">
+                  Consulta a Evolution API em segundo plano
+                </p>
+              </div>
+              <Switch
+                checked={pollingEnabledState}
+                onCheckedChange={setPollingEnabledState}
+                className="data-[state=checked]:bg-blue-600"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex justify-between items-center">
+                <Label className="text-xs font-semibold">
+                  Intervalo de Consulta:{' '}
+                  <span className="text-blue-700 font-bold">{pollingIntervalSec} segundos</span>
+                </Label>
+                <span className="text-[11px] text-slate-500">
+                  {pollingIntervalSec >= 60
+                    ? `${(pollingIntervalSec / 60).toFixed(1)} minuto(s)`
+                    : `${pollingIntervalSec}s`}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {[15, 30, 60, 120].map((sec) => (
+                  <Button
+                    key={sec}
+                    type="button"
+                    variant={pollingIntervalSec === sec ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setPollingIntervalSec(sec)}
+                    className={`text-xs h-8 ${
+                      pollingIntervalSec === sec ? 'bg-blue-600 text-white' : 'text-slate-700'
+                    }`}
+                  >
+                    {sec}s
+                  </Button>
+                ))}
+              </div>
+              <p className="text-[10px] text-slate-400 mt-1">
+                O polling utiliza validação por ID oficial da mensagem, garantindo que nenhuma
+                mensagem recebida seja duplicada.
+              </p>
+            </div>
+
+            {lastPollTime && (
+              <div className="p-2.5 rounded-md bg-slate-100 text-[11px] text-slate-600 flex items-center justify-between">
+                <span>Última execução:</span>
+                <span className="font-mono font-medium">
+                  {new Date(lastPollTime).toLocaleTimeString('pt-BR')}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPollingSettingsOpen(false)}
+              className="text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={savingPollingConfig}
+              onClick={() => handleSavePollingConfig(pollingEnabledState, pollingIntervalSec)}
+              className="bg-blue-600 hover:bg-blue-700 text-white text-xs gap-1.5 font-semibold"
+            >
+              {savingPollingConfig ? 'Salvando...' : 'Salvar Preferências'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Rápido de Cadastro como Cliente */}
       <Dialog open={quickClientModalOpen} onOpenChange={setQuickClientModalOpen}>

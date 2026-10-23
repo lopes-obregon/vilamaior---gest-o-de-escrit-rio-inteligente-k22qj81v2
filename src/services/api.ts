@@ -257,6 +257,23 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
     }),
 
+  pollWhatsAppEvolution: (): Promise<{
+    success: boolean
+    trigger?: string
+    executed_at?: string
+    synced_conversations: number
+    imported_messages: number
+    duplicates_skipped: number
+    errors_count: number
+    auto_replies_sent?: number
+    message: string
+    error?: string
+  }> =>
+    pb.send('/backend/v1/whatsapp/poll', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    }),
+
   fetchWhatsAppMedia: (
     messageId: string,
   ): Promise<{

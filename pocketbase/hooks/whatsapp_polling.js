@@ -1,0 +1,1015 @@
+// Hook e Cron Backend de Polling Ativo da Evolution API (Resiliência contra falhas de Webhook)
+// ATENÇÃO: Conforme diretrizes do PocketBase JSVM, nenhuma função/variável top-level pode ser referenciada dentro de callbacks routerAdd/cronAdd. Toda a lógica deve ser contida inline dentro de cada handler.
+
+// 1. Rota HTTP sob demanda para o frontend executar polling: POST /backend/v1/whatsapp/poll
+routerAdd(
+  'POST',
+  '/backend/v1/whatsapp/poll',
+  (e) => {
+    try {
+      const userId = e.auth && e.auth.id
+      if (!userId) return e.unauthorizedError('auth required')
+
+      const result = {
+        trigger: 'manual_trigger',
+        executed_at: new Date().toISOString(),
+        success: false,
+        synced_conversations: 0,
+        imported_messages: 0,
+        duplicates_skipped: 0,
+        errors_count: 0,
+        auto_replies_sent: 0,
+        message: '',
+      }
+
+      let config = null
+      try {
+        const activeConfigs = $app.findRecordsByFilter(
+          'whatsapp_config',
+          'is_active = true',
+          '-created',
+          1,
+          0,
+        )
+        if (activeConfigs && activeConfigs.length > 0) {
+          config = activeConfigs[0]
+        } else {
+          const anyConfigs = $app.findRecordsByFilter('whatsapp_config', '', '-created', 1, 0)
+          if (anyConfigs && anyConfigs.length > 0) config = anyConfigs[0]
+        }
+      } catch (cfgErr) {
+        console.warn('[whatsapp_poll] Erro ao buscar whatsapp_config:', cfgErr)
+      }
+
+      if (!config) {
+        result.message = 'Configuração do WhatsApp não encontrada.'
+        return e.json(200, result)
+      }
+
+      const provider = config.getString('provider') || 'none'
+      if (provider !== 'gateway') {
+        result.message = `Polling desativado: provedor configurado é '${provider}' (requer gateway/Evolution API).`
+        return e.json(200, result)
+      }
+
+      const apiUrl = (config.getString('api_url') || '').trim()
+      const instanceName = (config.getString('instance_name') || '').trim()
+      const apiToken = (config.getString('api_token') || '').trim()
+
+      if (!apiUrl || !instanceName || !apiToken) {
+        result.message =
+          'Credenciais da Evolution API incompletas (URL, instância ou API Key ausente).'
+        result.errors_count = 1
+        return e.json(200, result)
+      }
+
+      const baseUrl = apiUrl.replace(/\/+$/, '')
+      const headers = {
+        'Content-Type': 'application/json',
+        apikey: apiToken,
+        'User-Agent': 'Vilamaior-WhatsApp-Polling/2.0',
+      }
+
+      // Mapeamento rápido de usuários/clientes
+      const clientMap = []
+      try {
+        const users = $app.findRecordsByFilter('users', '', '-created', 1000, 0)
+        for (let i = 0; i < users.length; i++) {
+          const u = users[i]
+          const rawP = (u.getString('phone') || '').replace(/\D/g, '')
+          if (rawP) {
+            clientMap.push({
+              id: u.id,
+              name: u.getString('name') || '',
+              phoneDigits: rawP,
+            })
+          }
+        }
+      } catch (uErr) {
+        console.warn('[whatsapp_poll] Erro ao carregar usuários:', uErr)
+      }
+
+      const normalizeBrPhone = (raw) => {
+        if (!raw) return ''
+        let digits = String(raw).replace(/\D/g, '')
+        if (!digits) return ''
+        if (digits.startsWith('55') && digits.length >= 12) {
+          digits = digits.slice(2)
+        }
+        if (digits.length === 11) return digits
+        if (digits.length === 10) {
+          const ddd = digits.slice(0, 2)
+          const rest = digits.slice(2)
+          return `${ddd}9${rest}`
+        }
+        return digits
+      }
+
+      const findClient = (rawDigits) => {
+        if (!rawDigits) return null
+        const normInput = normalizeBrPhone(rawDigits)
+        const plainDigits = String(rawDigits).replace(/\D/g, '')
+        for (let i = 0; i < clientMap.length; i++) {
+          const c = clientMap[i]
+          if (!c.phoneDigits) continue
+          const normClient = normalizeBrPhone(c.phoneDigits)
+          if (normInput && normClient && normInput.length >= 10 && normInput === normClient) {
+            return c
+          }
+          if (plainDigits && c.phoneDigits && plainDigits === c.phoneDigits) {
+            return c
+          }
+          if (normInput.length >= 10 && normClient.length >= 10) {
+            if (normInput.slice(-10) === normClient.slice(-10)) {
+              return c
+            }
+          }
+        }
+        return null
+      }
+
+      // Banco de chaves existentes para deduplicação instantânea
+      const existingKeys = {}
+      try {
+        const existingRecords = $app.findRecordsByFilter(
+          'whatsapp_messages',
+          '',
+          '-created',
+          2500,
+          0,
+        )
+        for (let i = 0; i < existingRecords.length; i++) {
+          const r = existingRecords[i]
+          const p = (r.getString('phone') || '').replace(/\D/g, '')
+          const c = (r.getString('content') || '').trim()
+          const d = r.getString('direction') || ''
+          const cr = (r.getString('created') || '').slice(0, 16)
+          if (p && c) {
+            existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
+          }
+          try {
+            const meta = r.get('meta') || {}
+            if (meta && meta.message_id) {
+              existingKeys[`id_${meta.message_id}`] = true
+            }
+          } catch (_) {}
+        }
+      } catch (existErr) {
+        console.warn('[whatsapp_poll] Erro ao ler mensagens existentes:', existErr)
+      }
+
+      const candidateUrls = [
+        `${baseUrl}/chat/findMessages/${encodeURIComponent(instanceName)}`,
+        `${baseUrl}/message/findMessages/${encodeURIComponent(instanceName)}`,
+      ]
+
+      let remoteMessages = []
+      for (let ci = 0; ci < candidateUrls.length; ci++) {
+        const epUrl = candidateUrls[ci]
+        try {
+          const res = $http.send({
+            url: epUrl,
+            method: 'POST',
+            headers: headers,
+            body: JSON.stringify({ take: 100, limit: 100, page: 1 }),
+            timeout: 20,
+          })
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            let parsed = res.json
+            if (!parsed) {
+              try {
+                parsed = JSON.parse((res.raw || '').toString() || '[]')
+              } catch (_) {
+                parsed = []
+              }
+            }
+            let list = []
+            if (Array.isArray(parsed)) list = parsed
+            else if (parsed && typeof parsed === 'object') {
+              list =
+                parsed.messages?.records ||
+                parsed.messages ||
+                parsed.records ||
+                parsed.data ||
+                parsed.result ||
+                []
+            }
+            if (Array.isArray(list) && list.length > 0) {
+              remoteMessages = list
+              break
+            }
+          }
+        } catch (epErr) {
+          console.warn(`[whatsapp_poll] Exceção ao consultar ${epUrl}:`, epErr)
+        }
+      }
+
+      if (remoteMessages.length === 0) {
+        try {
+          const chatsRes = $http.send({
+            url: `${baseUrl}/chat/findChats/${encodeURIComponent(instanceName)}`,
+            method: 'POST',
+            headers: headers,
+            body: '{}',
+            timeout: 15,
+          })
+          if (chatsRes.statusCode >= 200 && chatsRes.statusCode < 300) {
+            let chats = chatsRes.json || []
+            if (!Array.isArray(chats) && chats && typeof chats === 'object') {
+              chats = chats.chats || chats.data || chats.records || []
+            }
+            if (Array.isArray(chats)) {
+              for (let chi = 0; chi < Math.min(chats.length, 30); chi++) {
+                const ch = chats[chi]
+                if (ch && (ch.lastMessage || ch.message)) {
+                  remoteMessages.push(ch.lastMessage || ch.message)
+                }
+              }
+            }
+          }
+        } catch (chErr) {
+          console.warn('[whatsapp_poll] Fallback findChats falhou:', chErr)
+        }
+      }
+
+      const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
+      let importedCount = 0
+      let duplicatesCount = 0
+      const newlyImportedInbounds = []
+
+      for (let mi = 0; mi < remoteMessages.length; mi++) {
+        const m = remoteMessages[mi]
+        if (!m || typeof m !== 'object') continue
+
+        const key = m.key || {}
+        const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
+        const msgId = String(key.id || m.id || m.messageId || '')
+        const remoteJid = (key.remoteJid || m.remoteJid || '').toString().trim()
+
+        if (!remoteJid || remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) {
+          continue
+        }
+
+        const phoneDigits = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+        if (!phoneDigits || phoneDigits.length < 10) continue
+
+        let text = ''
+        let mediaType = ''
+        let mediaName = ''
+        let mimetype = ''
+        const msgObj = m.message || m
+
+        if (typeof msgObj === 'string') text = msgObj
+        else if (msgObj.conversation) text = msgObj.conversation
+        else if (msgObj.extendedTextMessage?.text) text = msgObj.extendedTextMessage.text
+        else if (msgObj.imageMessage) {
+          mediaType = 'image'
+          text = msgObj.imageMessage.caption || '[Imagem]'
+          mimetype = msgObj.imageMessage.mimetype || 'image/jpeg'
+        } else if (msgObj.documentMessage) {
+          mediaType = 'document'
+          mediaName = msgObj.documentMessage.fileName || ''
+          mimetype = msgObj.documentMessage.mimetype || 'application/pdf'
+          text = msgObj.documentMessage.caption || msgObj.documentMessage.fileName || '[Documento]'
+        } else if (msgObj.audioMessage) {
+          mediaType = 'audio'
+          mimetype = msgObj.audioMessage.mimetype || 'audio/ogg'
+          text = '[Mensagem de Voz/Áudio]'
+        } else if (msgObj.videoMessage) {
+          mediaType = 'video'
+          mimetype = msgObj.videoMessage.mimetype || 'video/mp4'
+          text = msgObj.videoMessage.caption || '[Vídeo]'
+        } else if (msgObj.buttonsResponseMessage?.selectedDisplayText) {
+          text = msgObj.buttonsResponseMessage.selectedDisplayText
+        } else if (msgObj.listResponseMessage?.title) {
+          text = msgObj.listResponseMessage.title
+        } else if (m.text) {
+          text = m.text
+        } else if (m.content) {
+          text = m.content
+        }
+
+        text = (text || '').trim()
+        if (!text && !mediaType) continue
+
+        let createdIso = new Date().toISOString()
+        const ts = m.messageTimestamp || m.timestamp || (key && key.timestamp)
+        if (ts) {
+          const numTs = Number(ts)
+          if (!isNaN(numTs)) {
+            const ms = numTs < 1e11 ? numTs * 1000 : numTs
+            const d = new Date(ms)
+            if (!isNaN(d.getTime())) createdIso = d.toISOString()
+          }
+        }
+
+        const direction = fromMe ? 'outbound' : 'inbound'
+        const dateKey = createdIso.slice(0, 16)
+        const dupKey1 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
+        const dupKeyId = msgId ? `id_${msgId}` : ''
+
+        if ((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey1]) {
+          duplicatesCount++
+          continue
+        }
+
+        const matchedClient = findClient(phoneDigits)
+        const clientId = matchedClient ? matchedClient.id : ''
+
+        const rawPushName = (m.pushName || '').toString().trim()
+        const isValidPush =
+          rawPushName &&
+          rawPushName.toLowerCase() !== 'você' &&
+          rawPushName.toLowerCase() !== 'voce' &&
+          rawPushName.toLowerCase() !== 'interlocutor whatsapp'
+
+        const resolvedContactName =
+          (matchedClient && matchedClient.name) || (isValidPush ? rawPushName : '') || phoneDigits
+
+        try {
+          const rec = new Record(msgCol)
+          if (clientId) rec.set('client_id', clientId)
+          rec.set('phone', phoneDigits)
+          rec.set('contact_name', resolvedContactName)
+          rec.set('direction', direction)
+          rec.set('content', text)
+          rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
+          rec.set('priority', 'media')
+          rec.set('status', fromMe ? 'sent' : 'recebida')
+
+          if (mediaType) rec.set('media_type', mediaType)
+          if (mediaName) rec.set('media_name', mediaName)
+          if (mimetype) rec.set('media_mimetype', mimetype)
+
+          // Controle de Status (Não Lidas): qualquer nova mensagem recebida DEVE ser não lida
+          const isUnread = !fromMe
+          rec.set('read', !isUnread)
+
+          rec.set('meta', {
+            origin: 'evolution_polling',
+            message_id: msgId,
+            remote_jid: remoteJid,
+            from_me: fromMe,
+            push_name: isValidPush ? rawPushName : null,
+            polled_at: new Date().toISOString(),
+            gateway_payload: m,
+          })
+
+          $app.save(rec)
+
+          if (dupKeyId) existingKeys[dupKeyId] = true
+          existingKeys[dupKey1] = true
+          importedCount++
+
+          if (!fromMe) {
+            newlyImportedInbounds.push({
+              record: rec,
+              phone: phoneDigits,
+              contactName: resolvedContactName,
+              clientId: clientId,
+              content: text,
+              createdIso: createdIso,
+            })
+          }
+        } catch (saveErr) {
+          console.warn(`[whatsapp_poll] Erro ao gravar mensagem (${msgId}):`, saveErr)
+          result.errors_count++
+        }
+      }
+
+      result.imported_messages = importedCount
+      result.duplicates_skipped = duplicatesCount
+
+      // Atualizar config com registro do último polling
+      try {
+        config.set('polling_last_run', new Date().toISOString())
+        config.set(
+          'polling_last_status',
+          `Sucesso: ${importedCount} importadas, ${duplicatesCount} ignoradas (${result.trigger})`,
+        )
+        $app.save(config)
+      } catch (updErr) {
+        console.warn('[whatsapp_poll] Erro ao gravar status na config:', updErr)
+      }
+
+      // 2. DISPARO DE RESPOSTA AUTOMÁTICA (IA) SE E SOMENTE SE auto_reply_enabled for TRUE
+      let autoReplyEnabled = false
+      try {
+        autoReplyEnabled = Boolean(config.getBool('auto_reply_enabled'))
+      } catch (_) {
+        try {
+          autoReplyEnabled = Boolean(config.get('auto_reply_enabled'))
+        } catch (_) {}
+      }
+
+      if (autoReplyEnabled && newlyImportedInbounds.length > 0) {
+        let defaultAdminId = ''
+        try {
+          const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)
+          if (admins && admins.length > 0) defaultAdminId = admins[0].id
+        } catch (_) {}
+
+        const byPhone = {}
+        for (let ni = 0; ni < newlyImportedInbounds.length; ni++) {
+          const item = newlyImportedInbounds[ni]
+          const p = item.phone
+          if (!byPhone[p]) byPhone[p] = []
+          byPhone[p].push(item)
+        }
+
+        const phones = Object.keys(byPhone)
+        for (let pi = 0; pi < phones.length; pi++) {
+          const pPhone = phones[pi]
+          const items = byPhone[pPhone]
+          items.sort((a, b) => new Date(a.createdIso).getTime() - new Date(b.createdIso).getTime())
+          const latest = items[items.length - 1]
+          const latestRec = latest.record
+
+          let alreadyReplied = false
+          try {
+            const outbounds = $app.findRecordsByFilter(
+              'whatsapp_messages',
+              `phone = '${pPhone}' && direction = 'outbound' && created > '${latestRec.getString('created')}'`,
+              '-created',
+              1,
+              0,
+            )
+            if (outbounds && outbounds.length > 0) alreadyReplied = true
+          } catch (_) {}
+
+          if (alreadyReplied) continue
+
+          const lowerContent = (latest.content || '').toLowerCase()
+          const isClientAuth = Boolean(latest.clientId)
+          const asksFiscal =
+            lowerContent.includes('cpf') ||
+            lowerContent.includes('cnpj') ||
+            lowerContent.includes('faturamento') ||
+            lowerContent.includes('extrato') ||
+            lowerContent.includes('imposto de renda') ||
+            lowerContent.includes('darf') ||
+            lowerContent.includes('das')
+
+          const sendTextDirect = (replyText, targetStatus) => {
+            if (!pPhone || !replyText) return
+            const outRec = new Record(msgCol)
+            outRec.set('phone', pPhone)
+            outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
+            if (latest.clientId) outRec.set('client_id', latest.clientId)
+            outRec.set('direction', 'outbound')
+            outRec.set('content', replyText)
+            outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
+            outRec.set('priority', 'baixa')
+            outRec.set('status', 'pending')
+            outRec.set('read', true)
+            outRec.set('meta', {
+              origin: 'ai_agent',
+              auto_reply: true,
+              via: 'evolution_polling',
+              agent: 'agente-atendimento',
+              sent_at: new Date().toISOString(),
+            })
+            $app.save(outRec)
+
+            let isSent = false
+            try {
+              const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+              const sRes = $http.send({
+                url: sendUrl,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: apiToken },
+                body: JSON.stringify({
+                  number: pPhone,
+                  text: replyText,
+                  textMessage: { text: replyText },
+                }),
+                timeout: 20,
+              })
+              if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
+            } catch (err) {
+              console.warn('[whatsapp_poll] Erro no envio externo:', err)
+            }
+
+            outRec.set('status', isSent ? 'sent' : 'failed')
+            $app.save(outRec)
+
+            latestRec.set('status', targetStatus || 'triada')
+            $app.save(latestRec)
+            result.auto_replies_sent++
+          }
+
+          if (!isClientAuth && asksFiscal) {
+            const LGPD_MSG =
+              'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir com dados fiscais sensíveis.'
+            sendTextDirect(LGPD_MSG, 'triada')
+            continue
+          }
+
+          const isCritical =
+            /(lan[çc]amento\s+cont[áa]bil|lan[çc]ar\s+nota|emitir\s+guia|guia\s+das|darf|imposto\s+de\s+renda|declarar|rescis[ãa]o|recis[ãa]o)/i.test(
+              latest.content || '',
+            )
+
+          if (isCritical) {
+            try {
+              const queueCol = $app.findCollectionByNameOrId('ai_action_queue')
+              const actionEntry = new Record(queueCol)
+              actionEntry.set('action_type', 'orientacao_tributaria')
+              actionEntry.set('title', `Demanda crítica: "${latest.content.slice(0, 60)}"`)
+              actionEntry.set('whatsapp_message_id', latestRec.id)
+              if (latest.clientId) actionEntry.set('client_id', latest.clientId)
+              actionEntry.set('status', 'pending_review')
+              $app.save(actionEntry)
+            } catch (_) {}
+
+            const critMsg = `Olá, ${latest.contactName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
+            sendTextDirect(critMsg, 'encaminhada')
+            continue
+          }
+
+          let replyContent = ''
+          if (defaultAdminId && latest.content) {
+            try {
+              const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING]
+Remetente: ${latest.contactName || 'Desconhecido'} (${pPhone})
+Cliente Autenticado: ${isClientAuth ? 'SIM' : 'NÃO'}
+Mensagem: "${latest.content}"
+
+DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
+- Responda com cordialidade, simpatia e clareza.
+- Formatação limpa e objetiva para leitura rápida no WhatsApp.`
+
+              const agentRes = $ai.agent('agente-atendimento').chat({
+                user_id: defaultAdminId,
+                message: triagePrompt,
+              })
+              replyContent = (agentRes && agentRes.content ? agentRes.content : '').trim()
+            } catch (aErr) {
+              console.warn('[whatsapp_poll] Falha ao invocar agente-atendimento:', aErr)
+            }
+          }
+
+          const defaultGreeting =
+            config.getString('default_greeting') ||
+            'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
+          sendTextDirect(replyContent || defaultGreeting, 'triada')
+        }
+      }
+
+      result.success = true
+      result.message =
+        importedCount > 0
+          ? `Polling concluído: ${importedCount} nova(s) mensagem(ns) importada(s). ${duplicatesCount} duplicadas ignoradas.`
+          : `Polling finalizado: nenhuma mensagem nova na Evolution API (${duplicatesCount} já existentes).`
+
+      return e.json(200, result)
+    } catch (err) {
+      console.error('[whatsapp_poll] Exceção crítica:', err)
+      return e.json(500, {
+        success: false,
+        error: (err && err.message) || String(err),
+      })
+    }
+  },
+  $apis.requireAuth(),
+)
+
+// 2. Job Cron periódico de resiliência: roda a cada minuto (e respeita polling_interval_seconds de whatsapp_config)
+cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
+  try {
+    let config = null
+    try {
+      const activeConfigs = $app.findRecordsByFilter(
+        'whatsapp_config',
+        'is_active = true',
+        '-created',
+        1,
+        0,
+      )
+      if (activeConfigs && activeConfigs.length > 0) {
+        config = activeConfigs[0]
+      }
+    } catch (cfgErr) {
+      console.warn('[whatsapp_cron] Erro ao buscar whatsapp_config:', cfgErr)
+    }
+
+    if (!config) return
+
+    const provider = config.getString('provider') || 'none'
+    if (provider !== 'gateway') return
+
+    let pollingEnabled = true
+    try {
+      if (config.get('polling_enabled') !== null && config.get('polling_enabled') !== undefined) {
+        pollingEnabled = Boolean(config.getBool('polling_enabled'))
+      }
+    } catch (_) {}
+
+    if (!pollingEnabled) return
+
+    const intervalSec = config.getInt('polling_interval_seconds') || 60
+    const lastRunIso = config.getString('polling_last_run')
+    if (lastRunIso) {
+      const lastRunMs = new Date(lastRunIso).getTime()
+      if (!isNaN(lastRunMs) && Date.now() - lastRunMs < Math.max(10, intervalSec - 5) * 1000) {
+        return // Ainda dentro do intervalo configurado
+      }
+    }
+
+    const apiUrl = (config.getString('api_url') || '').trim()
+    const instanceName = (config.getString('instance_name') || '').trim()
+    const apiToken = (config.getString('api_token') || '').trim()
+
+    if (!apiUrl || !instanceName || !apiToken) return
+
+    const baseUrl = apiUrl.replace(/\/+$/, '')
+    const headers = {
+      'Content-Type': 'application/json',
+      apikey: apiToken,
+      'User-Agent': 'Vilamaior-WhatsApp-Cron/2.0',
+    }
+
+    const candidateUrls = [
+      `${baseUrl}/chat/findMessages/${encodeURIComponent(instanceName)}`,
+      `${baseUrl}/message/findMessages/${encodeURIComponent(instanceName)}`,
+    ]
+
+    let remoteMessages = []
+    for (let ci = 0; ci < candidateUrls.length; ci++) {
+      const epUrl = candidateUrls[ci]
+      try {
+        const res = $http.send({
+          url: epUrl,
+          method: 'POST',
+          headers: headers,
+          body: JSON.stringify({ take: 50, limit: 50, page: 1 }),
+          timeout: 20,
+        })
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          let parsed = res.json
+          if (!parsed) {
+            try {
+              parsed = JSON.parse((res.raw || '').toString() || '[]')
+            } catch (_) {
+              parsed = []
+            }
+          }
+          let list = []
+          if (Array.isArray(parsed)) list = parsed
+          else if (parsed && typeof parsed === 'object') {
+            list =
+              parsed.messages?.records ||
+              parsed.messages ||
+              parsed.records ||
+              parsed.data ||
+              parsed.result ||
+              []
+          }
+          if (Array.isArray(list) && list.length > 0) {
+            remoteMessages = list
+            break
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (remoteMessages.length === 0) return
+
+    // Buscar mensagens recentes para não duplicar
+    const existingKeys = {}
+    try {
+      const existingRecords = $app.findRecordsByFilter('whatsapp_messages', '', '-created', 1000, 0)
+      for (let i = 0; i < existingRecords.length; i++) {
+        const r = existingRecords[i]
+        const p = (r.getString('phone') || '').replace(/\D/g, '')
+        const c = (r.getString('content') || '').trim()
+        const d = r.getString('direction') || ''
+        const cr = (r.getString('created') || '').slice(0, 16)
+        if (p && c) existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
+        try {
+          const meta = r.get('meta') || {}
+          if (meta && meta.message_id) existingKeys[`id_${meta.message_id}`] = true
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    // Mapeamento de usuários
+    const clientMap = []
+    try {
+      const users = $app.findRecordsByFilter('users', '', '-created', 500, 0)
+      for (let i = 0; i < users.length; i++) {
+        const u = users[i]
+        const rawP = (u.getString('phone') || '').replace(/\D/g, '')
+        if (rawP) clientMap.push({ id: u.id, name: u.getString('name') || '', digits: rawP })
+      }
+    } catch (_) {}
+
+    const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
+    let importedCount = 0
+    let duplicatesCount = 0
+    const newlyImportedInbounds = []
+
+    for (let mi = 0; mi < remoteMessages.length; mi++) {
+      const m = remoteMessages[mi]
+      if (!m || typeof m !== 'object') continue
+
+      const key = m.key || {}
+      const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
+      const msgId = String(key.id || m.id || m.messageId || '')
+      const remoteJid = (key.remoteJid || m.remoteJid || '').toString().trim()
+
+      if (!remoteJid || remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) continue
+
+      const phoneDigits = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+      if (!phoneDigits || phoneDigits.length < 10) continue
+
+      let text = ''
+      let mediaType = ''
+      let mediaName = ''
+      let mimetype = ''
+      const msgObj = m.message || m
+
+      if (typeof msgObj === 'string') text = msgObj
+      else if (msgObj.conversation) text = msgObj.conversation
+      else if (msgObj.extendedTextMessage?.text) text = msgObj.extendedTextMessage.text
+      else if (msgObj.imageMessage) {
+        mediaType = 'image'
+        text = msgObj.imageMessage.caption || '[Imagem]'
+        mimetype = msgObj.imageMessage.mimetype || 'image/jpeg'
+      } else if (msgObj.documentMessage) {
+        mediaType = 'document'
+        mediaName = msgObj.documentMessage.fileName || ''
+        mimetype = msgObj.documentMessage.mimetype || 'application/pdf'
+        text = msgObj.documentMessage.caption || msgObj.documentMessage.fileName || '[Documento]'
+      } else if (msgObj.audioMessage) {
+        mediaType = 'audio'
+        mimetype = msgObj.audioMessage.mimetype || 'audio/ogg'
+        text = '[Mensagem de Voz/Áudio]'
+      } else if (msgObj.videoMessage) {
+        mediaType = 'video'
+        mimetype = msgObj.videoMessage.mimetype || 'video/mp4'
+        text = msgObj.videoMessage.caption || '[Vídeo]'
+      } else if (m.text) text = m.text
+      else if (m.content) text = m.content
+
+      text = (text || '').trim()
+      if (!text && !mediaType) continue
+
+      let createdIso = new Date().toISOString()
+      const ts = m.messageTimestamp || m.timestamp || (key && key.timestamp)
+      if (ts) {
+        const numTs = Number(ts)
+        if (!isNaN(numTs)) {
+          const ms = numTs < 1e11 ? numTs * 1000 : numTs
+          const d = new Date(ms)
+          if (!isNaN(d.getTime())) createdIso = d.toISOString()
+        }
+      }
+
+      const direction = fromMe ? 'outbound' : 'inbound'
+      const dateKey = createdIso.slice(0, 16)
+      const dupKey1 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
+      const dupKeyId = msgId ? `id_${msgId}` : ''
+
+      if ((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey1]) {
+        duplicatesCount++
+        continue
+      }
+
+      let matchedClient = null
+      for (let ci = 0; ci < clientMap.length; ci++) {
+        if (clientMap[ci].digits === phoneDigits || phoneDigits.endsWith(clientMap[ci].digits)) {
+          matchedClient = clientMap[ci]
+          break
+        }
+      }
+      const clientId = matchedClient ? matchedClient.id : ''
+
+      const rawPushName = (m.pushName || '').toString().trim()
+      const isValidPush =
+        rawPushName &&
+        rawPushName.toLowerCase() !== 'você' &&
+        rawPushName.toLowerCase() !== 'voce' &&
+        rawPushName.toLowerCase() !== 'interlocutor whatsapp'
+
+      const resolvedContactName =
+        (matchedClient && matchedClient.name) || (isValidPush ? rawPushName : '') || phoneDigits
+
+      try {
+        const rec = new Record(msgCol)
+        if (clientId) rec.set('client_id', clientId)
+        rec.set('phone', phoneDigits)
+        rec.set('contact_name', resolvedContactName)
+        rec.set('direction', direction)
+        rec.set('content', text)
+        rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
+        rec.set('priority', 'media')
+        rec.set('status', fromMe ? 'sent' : 'recebida')
+
+        if (mediaType) rec.set('media_type', mediaType)
+        if (mediaName) rec.set('media_name', mediaName)
+        if (mimetype) rec.set('media_mimetype', mimetype)
+
+        // Controle de Status (Não Lidas): qualquer nova mensagem recebida DEVE ser não lida
+        const isUnread = !fromMe
+        rec.set('read', !isUnread)
+
+        rec.set('meta', {
+          origin: 'evolution_polling_cron',
+          message_id: msgId,
+          remote_jid: remoteJid,
+          from_me: fromMe,
+          push_name: isValidPush ? rawPushName : null,
+          polled_at: new Date().toISOString(),
+          gateway_payload: m,
+        })
+
+        $app.save(rec)
+
+        if (dupKeyId) existingKeys[dupKeyId] = true
+        existingKeys[dupKey1] = true
+        importedCount++
+
+        if (!fromMe) {
+          newlyImportedInbounds.push({
+            record: rec,
+            phone: phoneDigits,
+            contactName: resolvedContactName,
+            clientId: clientId,
+            content: text,
+            createdIso: createdIso,
+          })
+        }
+      } catch (_) {}
+    }
+
+    try {
+      config.set('polling_last_run', new Date().toISOString())
+      config.set(
+        'polling_last_status',
+        `Cron executado: ${importedCount} importadas, ${duplicatesCount} duplicadas ignoradas`,
+      )
+      $app.save(config)
+    } catch (_) {}
+
+    // Se auto_reply_enabled for false, NENHUMA resposta automática deve ser disparada
+    let autoReplyEnabled = false
+    try {
+      autoReplyEnabled = Boolean(config.getBool('auto_reply_enabled'))
+    } catch (_) {
+      try {
+        autoReplyEnabled = Boolean(config.get('auto_reply_enabled'))
+      } catch (_) {}
+    }
+
+    if (!autoReplyEnabled || newlyImportedInbounds.length === 0) return
+
+    let defaultAdminId = ''
+    try {
+      const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)
+      if (admins && admins.length > 0) defaultAdminId = admins[0].id
+    } catch (_) {}
+
+    // Responder apenas a mais recente de cada contato
+    const byPhone = {}
+    for (let ni = 0; ni < newlyImportedInbounds.length; ni++) {
+      const item = newlyImportedInbounds[ni]
+      const p = item.phone
+      if (!byPhone[p]) byPhone[p] = []
+      byPhone[p].push(item)
+    }
+
+    const phones = Object.keys(byPhone)
+    for (let pi = 0; pi < phones.length; pi++) {
+      const pPhone = phones[pi]
+      const items = byPhone[pPhone]
+      items.sort((a, b) => new Date(a.createdIso).getTime() - new Date(b.createdIso).getTime())
+      const latest = items[items.length - 1]
+      const latestRec = latest.record
+
+      let alreadyReplied = false
+      try {
+        const outbounds = $app.findRecordsByFilter(
+          'whatsapp_messages',
+          `phone = '${pPhone}' && direction = 'outbound' && created > '${latestRec.getString('created')}'`,
+          '-created',
+          1,
+          0,
+        )
+        if (outbounds && outbounds.length > 0) alreadyReplied = true
+      } catch (_) {}
+
+      if (alreadyReplied) continue
+
+      const lowerContent = (latest.content || '').toLowerCase()
+      const isClientAuth = Boolean(latest.clientId)
+      const asksFiscal =
+        lowerContent.includes('cpf') ||
+        lowerContent.includes('cnpj') ||
+        lowerContent.includes('faturamento') ||
+        lowerContent.includes('extrato') ||
+        lowerContent.includes('imposto de renda') ||
+        lowerContent.includes('darf') ||
+        lowerContent.includes('das')
+
+      const sendCronReply = (text, targetStatus) => {
+        const outRec = new Record(msgCol)
+        outRec.set('phone', pPhone)
+        outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
+        if (latest.clientId) outRec.set('client_id', latest.clientId)
+        outRec.set('direction', 'outbound')
+        outRec.set('content', text)
+        outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
+        outRec.set('priority', 'baixa')
+        outRec.set('status', 'pending')
+        outRec.set('read', true)
+        outRec.set('meta', {
+          origin: 'ai_agent',
+          auto_reply: true,
+          via: 'evolution_polling_cron',
+          agent: 'agente-atendimento',
+          sent_at: new Date().toISOString(),
+        })
+        $app.save(outRec)
+
+        let isSent = false
+        try {
+          const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+          const sRes = $http.send({
+            url: sendUrl,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: apiToken },
+            body: JSON.stringify({
+              number: pPhone,
+              text: text,
+              textMessage: { text: text },
+            }),
+            timeout: 20,
+          })
+          if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
+        } catch (_) {}
+
+        outRec.set('status', isSent ? 'sent' : 'failed')
+        $app.save(outRec)
+
+        latestRec.set('status', targetStatus || 'triada')
+        $app.save(latestRec)
+      }
+
+      if (!isClientAuth && asksFiscal) {
+        const LGPD_MSG =
+          'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir.'
+        sendCronReply(LGPD_MSG, 'triada')
+        continue
+      }
+
+      const isCritical =
+        /(lan[çc]amento\s+cont[áa]bil|lan[çc]ar\s+nota|emitir\s+guia|guia\s+das|darf|imposto\s+de\s+renda|declarar|rescis[ãa]o|recis[ãa]o)/i.test(
+          latest.content || '',
+        )
+
+      if (isCritical) {
+        try {
+          const queueCol = $app.findCollectionByNameOrId('ai_action_queue')
+          const actionEntry = new Record(queueCol)
+          actionEntry.set('action_type', 'orientacao_tributaria')
+          actionEntry.set('title', `Demanda crítica: "${latest.content.slice(0, 60)}"`)
+          actionEntry.set('whatsapp_message_id', latestRec.id)
+          if (latest.clientId) actionEntry.set('client_id', latest.clientId)
+          actionEntry.set('status', 'pending_review')
+          $app.save(actionEntry)
+        } catch (_) {}
+
+        const critMsg = `Olá, ${latest.contactName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
+        sendCronReply(critMsg, 'encaminhada')
+        continue
+      }
+
+      let replyContent = ''
+      if (defaultAdminId && latest.content) {
+        try {
+          const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING CRON]
+Remetente: ${latest.contactName || 'Desconhecido'} (${pPhone})
+Cliente Autenticado: ${isClientAuth ? 'SIM' : 'NÃO'}
+Mensagem: "${latest.content}"
+
+DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
+- Responda com cordialidade, simpatia e clareza.`
+
+          const agentRes = $ai.agent('agente-atendimento').chat({
+            user_id: defaultAdminId,
+            message: triagePrompt,
+          })
+          replyContent = (agentRes && agentRes.content ? agentRes.content : '').trim()
+        } catch (_) {}
+      }
+
+      const defaultGreeting =
+        config.getString('default_greeting') ||
+        'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
+      sendCronReply(replyContent || defaultGreeting, 'triada')
+    }
+  } catch (cronErr) {
+    console.error('[whatsapp_cron] Erro no job de cron:', cronErr)
+  }
+})
