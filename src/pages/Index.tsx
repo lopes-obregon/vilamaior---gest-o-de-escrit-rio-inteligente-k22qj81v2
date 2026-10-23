@@ -215,9 +215,15 @@ export default function Index() {
       // Priority: use contracts collection
       if (safeContractItems.length > 0) {
         safeContractItems.forEach((c) => {
-          if (!c) return
-          const val = Number(getContractFinalValue(c)) || 0
-          const period = (c.billing_period || 'mensal').toLowerCase()
+          if (!c || typeof c !== 'object') return
+          let val = 0
+          try {
+            val = Number(getContractFinalValue(c)) || 0
+          } catch {
+            val = 0
+          }
+          if (isNaN(val) || !isFinite(val) || val < 0) val = 0
+          const period = String(c.billing_period || 'mensal').toLowerCase()
           activeCount++
           if (period === 'anual') {
             totalMrr += val / 12
@@ -230,9 +236,10 @@ export default function Index() {
       } else {
         // Fallback to clients table
         safeUserContractItems.forEach((u) => {
-          if (!u) return
-          const val = Number(u.contract_value || 0)
-          const period = (u.billing_period || 'mensal').toLowerCase()
+          if (!u || typeof u !== 'object') return
+          let val = Number(u.contract_value || 0)
+          if (isNaN(val) || !isFinite(val) || val < 0) val = 0
+          const period = String(u.billing_period || 'mensal').toLowerCase()
           activeCount++
           if (period === 'anual') {
             totalMrr += val / 12
@@ -243,7 +250,6 @@ export default function Index() {
           }
         })
       }
-
       // Merge recent activities
       const recentDocsItems = Array.isArray(recentDocsRes?.items) ? recentDocsRes.items : []
       const recentApptsItems = Array.isArray(recentApptsRes?.items) ? recentApptsRes.items : []
@@ -262,26 +268,28 @@ export default function Index() {
       }))
       const mergedActivity = [...recentDocs, ...recentAppts]
         .sort((a, b) => {
-          const tA = a.created ? new Date(a.created).getTime() : 0
-          const tB = b.created ? new Date(b.created).getTime() : 0
+          const tA = parseSafeDateMillis(a?.created)
+          const tB = parseSafeDateMillis(b?.created)
           return tB - tA
         })
         .slice(0, 5)
 
       // ITEM 1: Faturas em aberto cálculo de soma e lista das mais próximas
-      const openInvoicesItems = Array.isArray(openInvoicesRes?.items) ? openInvoicesRes.items : []
+      const openInvoicesItems = Array.isArray(openInvoicesRes?.items)
+        ? openInvoicesRes.items.filter(Boolean)
+        : []
       const openInvoicesTotal = openInvoicesItems.reduce((sum, inv) => {
         const val = Number(inv?.amount)
-        return sum + (!isNaN(val) ? val : 0)
+        return sum + (!isNaN(val) && isFinite(val) ? val : 0)
       }, 0)
-      const upcomingInvoices = openInvoicesItems.filter(Boolean).slice(0, 3)
+      const upcomingInvoices = openInvoicesItems.slice(0, 3)
 
       // Transações vencidas: filtrar defensivamente em memória por data estritamente anterior a hoje
       const rawPendingTrans = Array.isArray(pendingTransRes?.items)
         ? pendingTransRes.items.filter(Boolean)
         : []
       const overdueTransFiltered = rawPendingTrans.filter((tx) => {
-        if (!tx) return false
+        if (!tx || typeof tx !== 'object') return false
         if (tx.is_active === false) return false
         if (tx.paid_date) return false
         if (!tx.date) return false
@@ -290,7 +298,7 @@ export default function Index() {
       })
       const overdueTransTotal = overdueTransFiltered.reduce((sum, tx) => {
         const amt = Number(tx?.amount)
-        return sum + (!isNaN(amt) ? amt : 0)
+        return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
       }, 0)
       const overdueTransCount = Number(pendingTransRes?.totalItems) || overdueTransFiltered.length
 
@@ -330,12 +338,24 @@ export default function Index() {
   useRealtime('tasks', loadDashboardData)
   useRealtime('invoices', loadDashboardData)
 
-  const formatCurrency = (val: number) => {
-    const num = typeof val === 'number' && !isNaN(val) ? val : 0
+  const formatCurrency = (val: unknown) => {
+    const parsed = typeof val === 'number' ? val : Number(val)
+    const num = !isNaN(parsed) && isFinite(parsed) ? parsed : 0
     return new Intl.NumberFormat('pt-BR', {
       style: 'currency',
       currency: 'BRL',
     }).format(num)
+  }
+
+  const parseSafeDateMillis = (dateVal: unknown): number => {
+    if (!dateVal) return 0
+    try {
+      const d = new Date(String(dateVal))
+      const time = d.getTime()
+      return !isNaN(time) ? time : 0
+    } catch {
+      return 0
+    }
   }
 
   const safeUserName = (() => {
@@ -404,6 +424,7 @@ export default function Index() {
                     >
                       <span className="truncate max-w-[150px] font-medium text-slate-700">
                         {inv?.expand?.client_id?.name ||
+                          inv?.client_name ||
                           inv?.invoice_number ||
                           (inv?.id ? `#${String(inv.id).slice(0, 8)}` : 'Fatura')}
                       </span>
@@ -650,41 +671,47 @@ export default function Index() {
 
       {/* QUICK STATUS STRIP */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center">
-              <Calendar className="w-5 h-5" />
+        <ErrorBoundary inline fallbackTitle="Compromissos indisponível">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Compromissos para hoje</p>
+                <p className="text-lg font-bold text-slate-800">
+                  {data.todayAppointmentsCount || 0}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Compromissos para hoje</p>
-              <p className="text-lg font-bold text-slate-800">{data.todayAppointmentsCount}</p>
-            </div>
+            <Link
+              to="/agenda"
+              className="text-xs text-blue-700 hover:text-blue-900 font-medium flex items-center gap-1"
+            >
+              Ver agenda <ChevronRight className="w-3 h-3" />
+            </Link>
           </div>
-          <Link
-            to="/agenda"
-            className="text-xs text-blue-700 hover:text-blue-900 font-medium flex items-center gap-1"
-          >
-            Ver agenda <ChevronRight className="w-3 h-3" />
-          </Link>
-        </div>
+        </ErrorBoundary>
 
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
-              <CheckSquare className="w-5 h-5" />
+        <ErrorBoundary inline fallbackTitle="Tarefas abertas indisponível">
+          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
+                <CheckSquare className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Tarefas em aberto</p>
+                <p className="text-lg font-bold text-slate-800">{data.pendingTasksCount || 0}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs text-slate-500">Tarefas em aberto</p>
-              <p className="text-lg font-bold text-slate-800">{data.pendingTasksCount}</p>
-            </div>
+            <Link
+              to="/tarefas"
+              className="text-xs text-teal-700 hover:text-teal-900 font-medium flex items-center gap-1"
+            >
+              Abrir Kanban <ChevronRight className="w-3 h-3" />
+            </Link>
           </div>
-          <Link
-            to="/tarefas"
-            className="text-xs text-teal-700 hover:text-teal-900 font-medium flex items-center gap-1"
-          >
-            Abrir Kanban <ChevronRight className="w-3 h-3" />
-          </Link>
-        </div>
+        </ErrorBoundary>
       </div>
 
       {/* DETAILED SECTIONS: EXPIRING DOCS & PENDING TRANSACTIONS */}

@@ -192,10 +192,19 @@ export function NotificationBell() {
                         {item.title || item.message?.split('-')[0] || 'Aviso do Sistema'}
                       </p>
                       <span className="text-[10px] text-slate-400 shrink-0">
-                        {new Date(item.created).toLocaleDateString('pt-BR', {
-                          day: '2-digit',
-                          month: '2-digit',
-                        })}
+                        {(() => {
+                          if (!item?.created) return '-'
+                          try {
+                            const d = new Date(item.created)
+                            if (isNaN(d.getTime())) return '-'
+                            return d.toLocaleDateString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                            })
+                          } catch {
+                            return '-'
+                          }
+                        })()}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2 leading-relaxed">

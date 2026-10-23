@@ -29,6 +29,7 @@ import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { GlobalSearch } from '@/components/global-search'
 import { NotificationBell } from '@/components/notification-bell'
 import { Building2, Plug, ShieldCheck } from 'lucide-react'
+import { ErrorBoundary } from '@/components/error-boundary'
 
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed'
 
@@ -360,7 +361,9 @@ export default function Layout() {
           </div>
           <div className="flex items-center gap-4 ml-auto">
             <div className="relative">
-              <NotificationBell />
+              <ErrorBoundary inline fallbackTitle="Notificações indisponíveis">
+                <NotificationBell />
+              </ErrorBoundary>
             </div>
             <div className="h-8 w-px bg-slate-200 hidden md:block"></div>
             <span className="text-sm font-medium text-slate-700 hidden md:block">{user?.name}</span>
