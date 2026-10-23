@@ -820,9 +820,9 @@ function WhatsAppView() {
       // Atualização otimista no estado local (marca como lida mantendo o status existente)
       setMessages((prev) => prev.map((m) => (m && unreadIds.has(m.id) ? { ...m, read: true } : m)))
 
-      // Persistir no backend de forma assíncrona protegida
-      api.markWhatsAppThreadRead(Array.from(unreadIds)).catch((err) => {
-        console.warn('Falha ao persistir status de lida no backend:', err)
+      // Persistir no backend de forma assíncrona protegida e tolerante a falhas
+      api.markWhatsAppThreadRead(Array.from(unreadIds)).catch(() => {
+        // Silencioso: falhas de persistência não afetam a UI nem a experiência do usuário
       })
     } catch (err) {
       console.warn('Erro ao processar mensagens lidas:', err)

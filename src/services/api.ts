@@ -151,18 +151,56 @@ export const api = {
 
   markWhatsAppThreadRead: async (messageIds: string[]) => {
     if (!messageIds || !Array.isArray(messageIds) || messageIds.length === 0) return
-    const validIds = messageIds.filter((id) => typeof id === 'string' && id.trim().length > 0)
-    if (validIds.length === 0) return
-    const promises = validIds.map((id) =>
-      pb
-        .collection('whatsapp_messages')
-        .update(id, { read: true })
-        .catch((err) => {
-          console.warn('[markWhatsAppThreadRead] falha ao marcar lida:', id, err)
-          return null
-        }),
+    const validIds = Array.from(
+      new Set(messageIds.filter((id) => typeof id === 'string' && id.trim().length > 0)),
     )
-    await Promise.allSettled(promises)
+    if (validIds.length === 0) return
+
+    // Tentativa 1: PocketBase Web API /api/batch (SDK pb.createBatch())
+    // Agrupa até 50 atualizações por requisição transacional única
+    const BATCH_SIZE = 50
+    let usedBatchSuccess = true
+
+    for (let i = 0; i < validIds.length; i += BATCH_SIZE) {
+      const slice = validIds.slice(i, i + BATCH_SIZE)
+      try {
+        if (typeof (pb as any).createBatch === 'function') {
+          const batch = (pb as any).createBatch()
+          for (const id of slice) {
+            batch.collection('whatsapp_messages').update(id, { read: true })
+          }
+          await batch.send({ requestKey: null })
+          continue
+        }
+      } catch (batchErr) {
+        // Se a API de lote falhar ou não estiver habilitada no servidor, faz fallback para chunks controlados
+        usedBatchSuccess = false
+        break
+      }
+      usedBatchSuccess = false
+      break
+    }
+
+    if (usedBatchSuccess) return
+
+    // Fallback: Atualização em chunks sequenciais pequenos (10 por vez)
+    // com concorrência estrita e tolerância total a falha individual
+    const CHUNK_SIZE = 10
+    for (let i = 0; i < validIds.length; i += CHUNK_SIZE) {
+      const chunk = validIds.slice(i, i + CHUNK_SIZE)
+      const tasks = chunk.map(async (id) => {
+        try {
+          await pb.collection('whatsapp_messages').update(id, { read: true }, { requestKey: null })
+        } catch {
+          // Silencioso por design: não polui console nem quebra a experiência do usuário
+        }
+      })
+      await Promise.allSettled(tasks)
+      // Pequeno alívio de event loop entre chunks para não saturar rede/servidor com mensagens volumosas
+      if (i + CHUNK_SIZE < validIds.length) {
+        await new Promise((resolve) => setTimeout(resolve, 60))
+      }
+    }
   },
 
   sendWhatsAppMessage: (clientId: string, content: string) =>
