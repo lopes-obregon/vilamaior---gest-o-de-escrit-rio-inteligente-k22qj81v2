@@ -7,6 +7,14 @@
 routerAdd('GET', '/backend/v1/whatsapp/webhook', (e) => {
   const reqInfo = e.requestInfo()
   const query = reqInfo.query || {}
+  const headers = reqInfo.headers || {}
+
+  console.log(
+    '[whatsapp_webhook] GET /backend/v1/whatsapp/webhook recebido! Headers:',
+    JSON.stringify(headers).slice(0, 300),
+    'Query:',
+    JSON.stringify(query),
+  )
 
   const mode = query['hub.mode'] || query['mode'] || ''
   const token =
@@ -27,6 +35,12 @@ routerAdd('GET', '/backend/v1/whatsapp/webhook', (e) => {
 
   // Se houver um token esperado, validar. Se nenhum token configurado, permitir validação de setup ou checar igualdade.
   if (expectedToken && token && token !== expectedToken) {
+    console.warn(
+      '[whatsapp_webhook] GET token mismatch! Esperado:',
+      expectedToken ? '***' : '(vazio)',
+      'Recebido:',
+      token ? '***' : '(vazio)',
+    )
     return e.json(403, { error: 'Verification token mismatch' })
   }
 

@@ -359,14 +359,14 @@ routerAdd(
       }
 
       // 4. Carregar mensagens já existentes no banco para checar duplicatas em memória
-      // Chave composta de unicidade: phone + content + direction + dateKey OU external_id
+      // Chave composta de unicidade: message_id (primário) OU phone + direction + content + dateKey (minuto)
       const existingKeys = {}
       try {
         const existingRecords = $app.findRecordsByFilter(
           'whatsapp_messages',
           '',
           '-created',
-          1500,
+          2000,
           0,
         )
         for (let i = 0; i < existingRecords.length; i++) {
@@ -377,7 +377,6 @@ routerAdd(
           const cr = (r.getString('created') || '').slice(0, 16)
           if (p && c) {
             existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
-            existingKeys[`${p}__${c.slice(0, 80)}`] = true
           }
           try {
             const meta = r.get('meta') || {}
@@ -396,6 +395,7 @@ routerAdd(
       let totalDuplicates = 0
       let totalErrors = 0
       let syncedConversations = 0
+      const newlyImportedInboundList = []
 
       // Endpoints oficiais da Evolution API v2:
       // 1. Busca e filtro de mensagens: POST /chat/findMessages/{instanceName}
@@ -515,32 +515,24 @@ routerAdd(
             }
           }
 
-          // Detectar se a ordenação da API veio crescente (mensagens antigas na página 1)
-          // Se for crescente, as mensagens mais recentes estarão nas últimas páginas!
-          let isAscending = false
-          if (list.length >= 2) {
-            const tsFirst = Number(list[0]?.messageTimestamp || list[0]?.timestamp || 0)
-            const tsLast = Number(
-              list[list.length - 1]?.messageTimestamp || list[list.length - 1]?.timestamp || 0,
-            )
-            if (tsFirst > 0 && tsLast > 0 && tsLast >= tsFirst) {
-              isAscending = true
-            }
-          }
-
-          // Buscar páginas mais recentes (se crescente: últimas 6 páginas = ~600 mensagens mais recentes;
-          // se decrescente: páginas 2 a 6)
+          // Detectar ordenação e carregar as páginas mais relevantes.
+          // Na Evolution API, page=1 traz os registros mais recentes por padrão OU mais antigos dependendo da versão.
+          // Para garantir que cobrimos as mensagens recentes sem depender de hipótese de ordenação:
+          // Se totalPages > 1:
+          // 1. Buscamos as páginas 2, 3, 4, 5 (próximas de 1)
+          // 2. Buscamos também as últimas páginas (totalPages, totalPages-1, totalPages-2) caso venha em ordem crescente
           if (totalPages > 1) {
-            const pagesToFetch = []
-            if (isAscending) {
-              for (let p = totalPages; p >= Math.max(1, totalPages - 5); p--) {
-                if (p !== 1) pagesToFetch.push(p)
-              }
-            } else {
-              for (let p = 2; p <= Math.min(totalPages, 6); p++) {
-                pagesToFetch.push(p)
-              }
+            const pagesSet = {}
+            // Primeiras páginas
+            for (let p = 2; p <= Math.min(totalPages, 6); p++) {
+              pagesSet[p] = true
             }
+            // Últimas páginas (caso ordenação seja crescente)
+            for (let p = totalPages; p >= Math.max(1, totalPages - 4); p--) {
+              if (p !== 1) pagesSet[p] = true
+            }
+
+            const pagesToFetch = Object.keys(pagesSet).map((n) => Number(n))
 
             for (let pi = 0; pi < pagesToFetch.length; pi++) {
               const pageNum = pagesToFetch[pi]
@@ -588,6 +580,13 @@ routerAdd(
         if (!gDigits || gDigits.length < 10) continue
         if (!messagesByJid[gDigits]) messagesByJid[gDigits] = []
         messagesByJid[gDigits].push(gm)
+
+        // Indexar também pela forma canônica BR
+        const gCanon = normalizeBrPhoneCanonical(gDigits)
+        if (gCanon && gCanon !== gDigits) {
+          if (!messagesByJid[gCanon]) messagesByJid[gCanon] = []
+          messagesByJid[gCanon].push(gm)
+        }
       }
 
       for (let i = 0; i < targets.length; i++) {
@@ -602,7 +601,9 @@ routerAdd(
           (matchedClient && matchedClient.name) || target.name || cleanDigits
 
         // Verificar se temos mensagens para este contato no cache indexado da instância
-        let remoteMsgs = messagesByJid[cleanDigits] || []
+        const normTarget = normalizeBrPhoneCanonical(cleanDigits)
+        let remoteMsgs =
+          messagesByJid[cleanDigits] || (normTarget ? messagesByJid[normTarget] : []) || []
         // Também verificar variações de 10 vs 11 dígitos no índice local
         if (remoteMsgs.length === 0 && cleanDigits.length >= 10) {
           const last10 = cleanDigits.slice(-10)
@@ -614,7 +615,6 @@ routerAdd(
             }
           }
         }
-
         let lastAttemptStatus =
           remoteMsgs.length > 0 ? `Cache global (${remoteMsgs.length} msgs)` : ''
         // JID oficial e variações
@@ -686,6 +686,7 @@ routerAdd(
                 if (list.length > 0) {
                   // FILTRAR RIGOROSAMENTE apenas mensagens que pertençam de fato a este remoteJid
                   const filtered = []
+                  const normClean = normalizeBrPhoneCanonical(cleanDigits)
                   for (let l = 0; l < list.length; l++) {
                     const itemMsg = list[l]
                     const itemKey = (itemMsg && itemMsg.key) || {}
@@ -694,8 +695,10 @@ routerAdd(
                       .trim()
                     if (itemJid && itemJid.includes('@s.whatsapp.net')) {
                       const itemDigits = itemJid.replace(/@.*$/, '').replace(/\D/g, '')
+                      const normItem = normalizeBrPhoneCanonical(itemDigits)
                       if (
                         itemDigits === cleanDigits ||
+                        (normClean && normItem && normClean === normItem) ||
                         (cleanDigits.length >= 10 && itemDigits.endsWith(cleanDigits.slice(-10)))
                       ) {
                         filtered.push(itemMsg)
@@ -736,7 +739,9 @@ routerAdd(
 
         // Se nenhuma mensagem foi encontrada para este alvo e todas as tentativas falharam
         if (remoteMsgs.length === 0) {
-          totalErrors++
+          if (lastAttemptStatus && !lastAttemptStatus.includes('HTTP 200')) {
+            totalErrors++
+          }
           continue
         }
 
@@ -861,18 +866,15 @@ routerAdd(
             }
           }
 
-          // Checar duplicatas
+          // Checar duplicatas de forma precisa (idempotente)
           const direction = fromMe ? 'outbound' : 'inbound'
           const dateKey = createdIso.slice(0, 16)
           const dupKey1 = `${msgDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
-          const dupKey2 = `${msgDigits}__${text.slice(0, 80)}`
           const dupKeyId = msgId ? `id_${msgId}` : ''
 
-          if (
-            (dupKeyId && existingKeys[dupKeyId]) ||
-            existingKeys[dupKey1] ||
-            existingKeys[dupKey2]
-          ) {
+          const isDuplicate = Boolean((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey1])
+
+          if (isDuplicate) {
             totalDuplicates++
             continue
           }
@@ -933,11 +935,25 @@ routerAdd(
             // Marcar chave como conhecida para evitar duplicar na mesma rodada
             if (dupKeyId) existingKeys[dupKeyId] = true
             existingKeys[dupKey1] = true
-            existingKeys[dupKey2] = true
+
+            if (!fromMe) {
+              newlyImportedInboundList.push({
+                record: rec,
+                phone: msgDigits,
+                contactName: resolvedContactName,
+                clientId: msgClientId,
+                content: text,
+                isRecent: isRecentInbound,
+                createdIso: createdIso,
+              })
+            }
 
             totalImported++
           } catch (saveErr) {
-            console.warn('[whatsapp_sync] Erro ao gravar mensagem:', saveErr)
+            const errDetail = (saveErr && saveErr.message) || String(saveErr)
+            console.warn(
+              `[whatsapp_sync] Erro ao gravar mensagem de ${msgDigits} (msgId=${msgId}): ${errDetail}`,
+            )
             totalErrors++
           }
         }
@@ -946,6 +962,325 @@ routerAdd(
       console.log(
         `[whatsapp_sync] Concluído: conversas=${syncedConversations}, importadas=${totalImported}, duplicadas=${totalDuplicates}, erros=${totalErrors}`,
       )
+
+      // 6. Resposta automática por IA para mensagens inbound recém-importadas
+      let autoRepliesSent = 0
+      if (newlyImportedInboundList.length > 0) {
+        let autoReplyEnabled = false
+        let autoReplyRecurrentContacts = true
+        try {
+          autoReplyEnabled = Boolean(config.getBool('auto_reply_enabled'))
+        } catch (_) {
+          try {
+            autoReplyEnabled = Boolean(config.get('auto_reply_enabled'))
+          } catch (_) {}
+        }
+        try {
+          const rawRec = config.get('auto_reply_recurrent_contacts')
+          if (rawRec !== null && rawRec !== undefined && rawRec !== '') {
+            autoReplyRecurrentContacts = Boolean(config.getBool('auto_reply_recurrent_contacts'))
+          }
+        } catch (_) {
+          try {
+            const rawVal = config.get('auto_reply_recurrent_contacts')
+            if (rawVal !== null && rawVal !== undefined && rawVal !== '') {
+              autoReplyRecurrentContacts = Boolean(rawVal)
+            }
+          } catch (_) {}
+        }
+
+        console.log(
+          `[whatsapp_sync] Verificando auto_reply para ${newlyImportedInboundList.length} mensagens inbound importadas. auto_reply_enabled=${autoReplyEnabled}, auto_reply_recurrent=${autoReplyRecurrentContacts}`,
+        )
+
+        if (autoReplyEnabled) {
+          // Buscar admin padrão para contexto de IA
+          let defaultAdminId = ''
+          try {
+            const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)
+            if (admins && admins.length > 0) {
+              defaultAdminId = admins[0].id
+            } else {
+              const fallbackStaff = $app.findRecordsByFilter(
+                'users',
+                "role = 'contador' || role = 'assistente' || role = 'staff'",
+                'created',
+                1,
+                0,
+              )
+              if (fallbackStaff && fallbackStaff.length > 0) {
+                defaultAdminId = fallbackStaff[0].id
+              }
+            }
+          } catch (admErr) {
+            console.warn('[whatsapp_sync] Erro ao buscar admin para auto-reply:', admErr)
+          }
+
+          // Agrupar mensagens inbound por telefone para responder apenas à MAIS RECENTE de cada conversa
+          const inboundsByPhone = {}
+          for (let ib = 0; ib < newlyImportedInboundList.length; ib++) {
+            const item = newlyImportedInboundList[ib]
+            if (!item.isRecent) continue // Não responder mensagens antigas (> 48h)
+            const p = item.phone
+            if (!inboundsByPhone[p]) inboundsByPhone[p] = []
+            inboundsByPhone[p].push(item)
+          }
+
+          const targetPhones = Object.keys(inboundsByPhone)
+          for (let tpIdx = 0; tpIdx < targetPhones.length; tpIdx++) {
+            const pPhone = targetPhones[tpIdx]
+            const pMsgs = inboundsByPhone[pPhone]
+            if (!pMsgs || pMsgs.length === 0) continue
+
+            // Ordenar por data para pegar a mais recente
+            pMsgs.sort(
+              (a, b) => new Date(a.createdIso).getTime() - new Date(b.createdIso).getTime(),
+            )
+            const latestItem = pMsgs[pMsgs.length - 1]
+            const latestRec = latestItem.record
+
+            // Checar se já houve resposta automática nossa APÓS ou JUNTO a esta mensagem recente
+            let alreadyReplied = false
+            try {
+              const recentOutbounds = $app.findRecordsByFilter(
+                'whatsapp_messages',
+                `phone = '${pPhone}' && direction = 'outbound' && created >= '${latestRec.getString('created')}'`,
+                '-created',
+                1,
+                0,
+              )
+              if (recentOutbounds && recentOutbounds.length > 0) {
+                alreadyReplied = true
+              }
+            } catch (_) {}
+
+            if (alreadyReplied) {
+              console.log(
+                `[whatsapp_sync] Já existe resposta enviada para ${pPhone} após esta mensagem. Pulando auto-reply.`,
+              )
+              continue
+            }
+
+            // Checar regra de contatos recorrentes
+            let isRecurrent = false
+            try {
+              let prevFilter = `id != '${latestRec.id}' && (phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}')`
+              if (latestItem.clientId) {
+                prevFilter = `id != '${latestRec.id}' && (client_id = '${latestItem.clientId}' || phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}')`
+              }
+              const prevMsgs = $app.findRecordsByFilter(
+                'whatsapp_messages',
+                prevFilter,
+                '-created',
+                1,
+                0,
+              )
+              if (prevMsgs && prevMsgs.length > 0) {
+                isRecurrent = true
+              }
+            } catch (prevErr) {
+              console.warn(
+                '[whatsapp_sync] Erro ao checar mensagens anteriores do contato:',
+                prevErr,
+              )
+            }
+
+            if (isRecurrent && !autoReplyRecurrentContacts) {
+              console.log(
+                `[whatsapp_sync] Contato recorrente detectado (${pPhone}) e auto_reply_recurrent_contacts está DESLIGADO. Pulando auto-reply.`,
+              )
+              continue
+            }
+
+            // LGPD: se contiver termos fiscais sensíveis e não for cliente autenticado
+            const lowerContent = (latestItem.content || '').toLowerCase()
+            const isClientAuthenticated = Boolean(latestItem.clientId)
+            const asksFiscalSensitiveData =
+              lowerContent.includes('cpf') ||
+              lowerContent.includes('cnpj') ||
+              lowerContent.includes('faturamento') ||
+              lowerContent.includes('extrato') ||
+              lowerContent.includes('imposto de renda') ||
+              lowerContent.includes('declaracao') ||
+              lowerContent.includes('declaração') ||
+              lowerContent.includes('recibo') ||
+              lowerContent.includes('folha de pagamento') ||
+              lowerContent.includes('saldo') ||
+              lowerContent.includes('lucro') ||
+              lowerContent.includes('pro-labore') ||
+              lowerContent.includes('pró-labore')
+
+            const isLgpdBlocked = !isClientAuthenticated && asksFiscalSensitiveData
+            if (isLgpdBlocked) {
+              const LGPD_REFUSAL_MESSAGE =
+                'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir.'
+              latestRec.set('status', 'triada')
+              $app.save(latestRec)
+              enviarRespostaSync(
+                pPhone,
+                LGPD_REFUSAL_MESSAGE,
+                latestItem.clientId,
+                latestItem.contactName,
+                config,
+                msgCol,
+                'media',
+                'desconhecido',
+                'lgpd_refusal',
+              )
+              autoRepliesSent++
+              continue
+            }
+
+            // Ato Crítico: IA sugere, humano aprova
+            const criticalActionRegex =
+              /(lan[çc]amento\s+cont[áa]bil|lan[çc]ar\s+nota|emitir\s+guia|guia\s+das|darf|imposto\s+de\s+renda|declarar|dctf|sped|fechamento\s+fiscal|al[íi]quota|enquadramento|abrir\s+empresa|altera[çc][ãa]o\s+contratual|rescis[ãa]o|recis[ãa]o|folha\s+de\s+pagamento|cobran[çc]a|pagar\s+imposto)/i
+            const isCriticalAction = criticalActionRegex.test(latestItem.content || '')
+
+            if (isCriticalAction) {
+              console.log(
+                `[whatsapp_sync] Ato crítico detectado para ${pPhone}! Criando ai_action_queue...`,
+              )
+              try {
+                const actionQueueCol = $app.findCollectionByNameOrId('ai_action_queue')
+                const actionEntry = new Record(actionQueueCol)
+                actionEntry.set('action_type', 'orientacao_tributaria')
+                actionEntry.set('title', `Demanda crítica: "${latestItem.content.slice(0, 60)}"`)
+                actionEntry.set('whatsapp_message_id', latestRec.id)
+                if (latestItem.clientId) actionEntry.set('client_id', latestItem.clientId)
+                actionEntry.set(
+                  'context_summary',
+                  `Interlocutor: ${latestItem.contactName || 'Contato'} (${pPhone}). Solicitação recebida via sync: "${latestItem.content}"`,
+                )
+                actionEntry.set('proposed_payload', {
+                  sender_phone: pPhone,
+                  contact_name: latestItem.contactName,
+                  raw_message: latestItem.content,
+                  received_at: new Date().toISOString(),
+                  via: 'evolution_sync',
+                })
+                actionEntry.set('status', 'pending_review')
+                $app.save(actionEntry)
+              } catch (qErr) {
+                console.warn('[whatsapp_sync] Erro ao gravar ai_action_queue no sync:', qErr)
+              }
+
+              const criticalReply = `Olá, ${latestItem.contactName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de segurança e validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
+              latestRec.set('status', 'encaminhada')
+              $app.save(latestRec)
+
+              enviarRespostaSync(
+                pPhone,
+                criticalReply,
+                latestItem.clientId,
+                latestItem.contactName,
+                config,
+                msgCol,
+                'alta',
+                isClientAuthenticated ? 'cliente_atual' : 'desconhecido',
+                'critical_action_guard',
+              )
+              autoRepliesSent++
+              continue
+            }
+
+            // Chamar agente nativo Skip Cloud ("agente-atendimento", fallback "o-vila")
+            let agentReply = ''
+            let chosenAgentSlug = 'agente-atendimento'
+            if (defaultAdminId && latestItem.content) {
+              const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
+Remetente: ${latestItem.contactName || 'Desconhecido'} (${pPhone})
+Classificação da Base: ${isClientAuthenticated ? 'CLIENTE_ATUAL' : 'DESCONHECIDO'}
+Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
+Prioridade: MEDIA
+Mensagem do Interlocutor: "${latestItem.content}"
+
+INSTRUÇÕES DO ASSISTENTE Ô VILA!:
+- Responda dúvidas de clientes sobre honorários, prazos e serviços pelo WhatsApp.
+- Seja cordial, objetivo e use formatação limpa para leitura rápida no celular.
+- NUNCA prometa prazos nem valores que não estejam expressamente cadastrados no sistema.
+- Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
+- Se a solicitação exigir parecer definitivo do sócio administrador, informe que o caso foi direcionado a ele com prioridade.`
+
+              try {
+                console.log(
+                  `[whatsapp_sync] Invocando agente '${chosenAgentSlug}' para ${pPhone}...`,
+                )
+                const agentResult = $ai.agent(chosenAgentSlug).chat({
+                  user_id: defaultAdminId,
+                  message: triagePrompt,
+                })
+                agentReply = (agentResult && agentResult.content ? agentResult.content : '').trim()
+              } catch (firstAgentErr) {
+                console.warn(
+                  `[whatsapp_sync] Falha ao invocar '${chosenAgentSlug}', tentando fallback 'o-vila':`,
+                  firstAgentErr ? firstAgentErr.message : firstAgentErr,
+                )
+                chosenAgentSlug = 'o-vila'
+                try {
+                  const agentResult = $ai.agent(chosenAgentSlug).chat({
+                    user_id: defaultAdminId,
+                    message: triagePrompt,
+                  })
+                  agentReply = (
+                    agentResult && agentResult.content ? agentResult.content : ''
+                  ).trim()
+                } catch (fallbackErr) {
+                  console.warn('[whatsapp_sync] Fallback o-vila também falhou:', fallbackErr)
+                }
+              }
+
+              // Registrar uso da IA no ai_usage_logs
+              if (agentReply) {
+                try {
+                  const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+                  const usageRec = new Record(aiUsageCol)
+                  usageRec.set('agent_slug', chosenAgentSlug || 'agente-atendimento')
+                  if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
+                  if (latestItem.clientId) usageRec.set('client_id', latestItem.clientId)
+                  usageRec.set('action_type', 'whatsapp_auto_reply')
+                  usageRec.set('accessed_data', {
+                    phone: pPhone,
+                    name: latestItem.contactName,
+                    is_auth: isClientAuthenticated,
+                    via: 'evolution_sync',
+                  })
+                  usageRec.set('input_summary', latestItem.content.slice(0, 500))
+                  usageRec.set('output_summary', agentReply.slice(0, 500))
+                  usageRec.set('status', 'success')
+                  $app.save(usageRec)
+                } catch (_) {}
+              }
+            }
+
+            const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
+            const defaultGreeting =
+              config.getString('default_greeting') ||
+              'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
+            const finalReply = cleanedReply || defaultGreeting
+            const isEscalated = agentReply.includes('[ESCALONAR: SIM]')
+
+            latestRec.set('status', isEscalated ? 'encaminhada' : 'triada')
+            $app.save(latestRec)
+
+            enviarRespostaSync(
+              pPhone,
+              finalReply,
+              latestItem.clientId,
+              latestItem.contactName,
+              config,
+              msgCol,
+              isEscalated ? 'alta' : 'media',
+              isClientAuthenticated ? 'cliente_atual' : 'desconhecido',
+              chosenAgentSlug || 'agente-atendimento',
+            )
+            autoRepliesSent++
+          }
+        }
+      }
+
+      if (autoRepliesSent > 0) {
+        console.log(`[whatsapp_sync] Respostas automáticas enviadas via sync: ${autoRepliesSent}`)
+      }
 
       // Se nenhuma mensagem foi importada e houve erros, retornar resposta clara e honesta
       if (totalImported === 0 && totalDuplicates === 0) {
@@ -971,10 +1306,12 @@ routerAdd(
         imported_messages: totalImported,
         duplicates_skipped: totalDuplicates,
         errors_count: totalErrors,
+        auto_replies_sent: autoRepliesSent,
         last_error: lastMsgHttpError || null,
         message:
           totalImported > 0
-            ? `Sincronização concluída! ${totalImported} nova(s) mensagem(ns) importada(s) de ${syncedConversations} conversa(s).`
+            ? `Sincronização concluída! ${totalImported} nova(s) mensagem(ns) importada(s) de ${syncedConversations} conversa(s).` +
+              (autoRepliesSent > 0 ? ` Respostas automáticas enviadas: ${autoRepliesSent}.` : '')
             : `Sincronização finalizada. Todas as conversas já estavam atualizadas (${totalDuplicates} mensagens já existentes no histórico).`,
       })
     } catch (unhandledErr) {
@@ -990,6 +1327,76 @@ routerAdd(
         success: false,
         error: `Erro ao sincronizar WhatsApp (${errName}): ${safeSnippet}`,
       })
+    }
+
+    // Função auxiliar para enviar resposta via Evolution API no sync
+    function enviarRespostaSync(
+      toPhone,
+      text,
+      cId,
+      cName,
+      cfg,
+      messagesCollection,
+      prio,
+      classif,
+      agentSlugUsed,
+    ) {
+      if (!toPhone || !text) return
+
+      const outRecord = new Record(messagesCollection)
+      outRecord.set('phone', toPhone)
+      outRecord.set('contact_name', cName || 'Interlocutor WhatsApp')
+      if (cId) outRecord.set('client_id', cId)
+      outRecord.set('direction', 'outbound')
+      outRecord.set('content', text)
+      outRecord.set('classification', classif || 'desconhecido')
+      outRecord.set('priority', prio || 'baixa')
+      outRecord.set('status', 'pending')
+      outRecord.set('read', true)
+      outRecord.set('meta', {
+        origin: 'ai_agent',
+        auto_reply: true,
+        via: 'evolution_sync',
+        agent: agentSlugUsed || 'agente-atendimento',
+        sent_at: new Date().toISOString(),
+      })
+      $app.save(outRecord)
+
+      const prov = (cfg && cfg.getString('provider')) || 'none'
+      let sentSuccess = false
+
+      if (prov === 'gateway') {
+        const aUrl = cfg.getString('api_url')
+        const inst = cfg.getString('instance_name')
+        const tok = cfg.getString('api_token')
+        if (aUrl && tok && inst) {
+          try {
+            const bUrl = aUrl.replace(/\/+$/, '')
+            const sendUrl = bUrl + '/message/sendText/' + encodeURIComponent(inst)
+            console.log(
+              `[whatsapp_sync] Disparando resposta automática via gateway para ${toPhone}...`,
+            )
+            const gRes = $http.send({
+              url: sendUrl,
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', apikey: tok },
+              body: JSON.stringify({
+                number: toPhone,
+                text: text,
+                textMessage: { text: text },
+              }),
+              timeout: 20,
+            })
+            console.log('[whatsapp_sync] Resposta gateway envio HTTP:', gRes.statusCode)
+            if (gRes.statusCode >= 200 && gRes.statusCode < 300) sentSuccess = true
+          } catch (gErr) {
+            console.warn('[whatsapp_sync] Erro ao enviar resposta via gateway:', gErr)
+          }
+        }
+      }
+
+      outRecord.set('status', sentSuccess ? 'sent' : 'failed')
+      $app.save(outRecord)
     }
   },
   $apis.requireAuth(),
