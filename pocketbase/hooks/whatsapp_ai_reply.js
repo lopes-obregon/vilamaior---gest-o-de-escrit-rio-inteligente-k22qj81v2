@@ -300,6 +300,15 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       // Gravar mensagem outbound no PocketBase com meta origin = 'ai_agent'
       const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
       const outRec = new Record(msgCol)
+      const initialMeta = {
+        origin: 'ai_agent',
+        auto_reply: true,
+        manual_trigger: true,
+        triggered_by: authUser.id,
+        via: 'manual_ai_reply',
+        agent: usedAgentSlug,
+        sent_at: nowIso,
+      }
       outRec.set('phone', resolvedPhone)
       outRec.set('contact_name', contactDisplayName)
       if (clientId) outRec.set('client_id', clientId)
@@ -310,15 +319,7 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       outRec.set('status', 'pending')
       outRec.set('read', true)
       outRec.set('message_time', nowIso)
-      outRec.set('meta', {
-        origin: 'ai_agent',
-        auto_reply: true,
-        manual_trigger: true,
-        triggered_by: authUser.id,
-        via: 'manual_ai_reply',
-        agent: usedAgentSlug,
-        sent_at: nowIso,
-      })
+      outRec.set('meta', initialMeta)
       $app.save(outRec)
 
       // Enviar via Gateway Evolution API ou Meta Cloud API
@@ -385,9 +386,22 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
 
       // Atualizar status final da mensagem
       outRec.set('status', sendSuccess ? 'sent' : 'failed')
-      const currentMeta = outRec.get('meta') || {}
+      let currentMeta = initialMeta
+      try {
+        const rawMetaStr = outRec.getString('meta')
+        if (rawMetaStr) {
+          const parsed = JSON.parse(rawMetaStr)
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            currentMeta = parsed
+          }
+        }
+      } catch (_) {}
+
       if (!sendSuccess && sendErrorDetail) {
-        currentMeta.gateway_error = sendErrorDetail
+        currentMeta = Object.assign({}, currentMeta, {
+          gateway_error: sendErrorDetail,
+          failed_at: new Date().toISOString(),
+        })
         outRec.set('meta', currentMeta)
       }
       $app.save(outRec)
