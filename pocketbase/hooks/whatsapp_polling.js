@@ -144,8 +144,12 @@ routerAdd(
           const c = (r.getString('content') || '').trim()
           const d = r.getString('direction') || ''
           const cr = (r.getString('created') || '').slice(0, 16)
+          const mt = (r.getString('message_time') || '').slice(0, 16)
           if (p && c) {
             existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
+            if (mt) {
+              existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mt}`] = true
+            }
           }
           try {
             const meta = r.get('meta') || {}
@@ -441,10 +445,12 @@ routerAdd(
 
           let alreadyReplied = false
           try {
+            const latestRefTime =
+              latestRec.getString('message_time') || latestRec.getString('created')
             const outbounds = $app.findRecordsByFilter(
               'whatsapp_messages',
-              `phone = '${pPhone}' && direction = 'outbound' && created > '${latestRec.getString('created')}'`,
-              '-created',
+              `phone = '${pPhone}' && direction = 'outbound' && message_time > '${latestRefTime}'`,
+              '-message_time',
               1,
               0,
             )
@@ -478,6 +484,7 @@ routerAdd(
               outRec.set('priority', 'baixa')
               outRec.set('status', 'pending')
               outRec.set('read', true)
+              outRec.set('message_time', new Date().toISOString())
               outRec.set('meta', {
                 origin: 'ai_agent',
                 auto_reply: true,
@@ -801,7 +808,13 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         const c = (r.getString('content') || '').trim()
         const d = r.getString('direction') || ''
         const cr = (r.getString('created') || '').slice(0, 16)
-        if (p && c) existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
+        const mt = (r.getString('message_time') || '').slice(0, 16)
+        if (p && c) {
+          existingKeys[`${p}__${d}__${c.slice(0, 80)}__${cr}`] = true
+          if (mt) {
+            existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mt}`] = true
+          }
+        }
         try {
           const meta = r.get('meta') || {}
           if (meta && meta.message_id) existingKeys[`id_${meta.message_id}`] = true
@@ -1021,10 +1034,12 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
 
         let alreadyReplied = false
         try {
+          const latestRefTime =
+            latestRec.getString('message_time') || latestRec.getString('created')
           const outbounds = $app.findRecordsByFilter(
             'whatsapp_messages',
-            `phone = '${pPhone}' && direction = 'outbound' && created > '${latestRec.getString('created')}'`,
-            '-created',
+            `phone = '${pPhone}' && direction = 'outbound' && message_time > '${latestRefTime}'`,
+            '-message_time',
             1,
             0,
           )
@@ -1057,6 +1072,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
             outRec.set('priority', 'baixa')
             outRec.set('status', 'pending')
             outRec.set('read', true)
+            outRec.set('message_time', new Date().toISOString())
             outRec.set('meta', {
               origin: 'ai_agent',
               auto_reply: true,
