@@ -796,6 +796,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
         msgCol,
         priority,
         classification,
+        'lgpd_refusal',
       )
       results.push({
         id: msgRecord.id,
@@ -872,6 +873,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
         msgCol,
         'alta',
         classification,
+        'critical_action_guard',
       )
 
       results.push({
@@ -1093,11 +1095,26 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
 - Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
 - Se a solicitação exigir parecer definitivo do sócio administrador, informe que o caso foi direcionado a ele com prioridade.`
 
-        console.log('[whatsapp_webhook] Invocando agente o-vila para:', cleanDigits)
-        const agentResult = $ai.agent('o-vila').chat({
-          user_id: defaultAdminId,
-          message: triagePrompt,
-        })
+        // Resolver slug do agente com fallback: preferir 'agente-atendimento', senão usar 'o-vila'
+        let chosenAgentSlug = 'agente-atendimento'
+        let agentResult = null
+        try {
+          console.log('[whatsapp_webhook] Invocando agente', chosenAgentSlug, 'para:', cleanDigits)
+          agentResult = $ai.agent(chosenAgentSlug).chat({
+            user_id: defaultAdminId,
+            message: triagePrompt,
+          })
+        } catch (firstAgentErr) {
+          console.warn(
+            `[whatsapp_webhook] Falha ao invocar '${chosenAgentSlug}', tentando fallback 'o-vila':`,
+            firstAgentErr ? firstAgentErr.message : firstAgentErr,
+          )
+          chosenAgentSlug = 'o-vila'
+          agentResult = $ai.agent(chosenAgentSlug).chat({
+            user_id: defaultAdminId,
+            message: triagePrompt,
+          })
+        }
 
         agentReply = (agentResult && agentResult.content ? agentResult.content : '').trim()
         console.log(
@@ -1115,7 +1132,7 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
         try {
           const aiUsageCol = $app.findCollectionByNameOrId('ai_usage_logs')
           const usageRec = new Record(aiUsageCol)
-          usageRec.set('agent_slug', 'o-vila')
+          usageRec.set('agent_slug', chosenAgentSlug || 'agente-atendimento')
           if (defaultAdminId) usageRec.set('user_id', defaultAdminId)
           if (clientId) usageRec.set('client_id', clientId)
           usageRec.set('action_type', 'whatsapp_auto_reply')
@@ -1160,6 +1177,7 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
       msgCol,
       priority,
       classification,
+      chosenAgentSlug || 'agente-atendimento',
     )
 
     results.push({
@@ -1189,6 +1207,7 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
     messagesCollection,
     prio,
     classif,
+    agentSlugUsed,
   ) {
     if (!toPhone || !text) return
 
@@ -1202,7 +1221,12 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
     outRecord.set('priority', prio || 'baixa')
     outRecord.set('status', 'pending')
     outRecord.set('read', true)
-    outRecord.set('meta', { auto_reply: true, sent_at: new Date().toISOString() })
+    outRecord.set('meta', {
+      origin: 'ai_agent',
+      auto_reply: true,
+      agent: agentSlugUsed || 'agente-atendimento',
+      sent_at: new Date().toISOString(),
+    })
     $app.save(outRecord)
 
     const provider = (config && config.getString('provider')) || 'none'

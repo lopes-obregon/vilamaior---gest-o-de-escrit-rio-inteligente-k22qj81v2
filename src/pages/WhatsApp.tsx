@@ -357,7 +357,9 @@ function WhatsAppView() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
-  const [filterType, setFilterType] = useState<'all' | 'unread' | 'clients' | 'unregistered'>('all')
+  const [filterType, setFilterType] = useState<
+    'all' | 'unread' | 'ai_assistant' | 'clients' | 'unregistered'
+  >('all')
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
   const [mobileChatView, setMobileChatView] = useState(false)
 
@@ -413,6 +415,60 @@ function WhatsAppView() {
   // Configuração do Agente Ô Vila! (indicador de auto_reply_enabled)
   const [waConfig, setWaConfig] = useState<any | null>(null)
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false)
+  const [updatingAutoReply, setUpdatingAutoReply] = useState(false)
+
+  // Toggle do Atendimento Automático com persistência direta em whatsapp_config
+  const handleToggleAutoReply = async (checked: boolean) => {
+    try {
+      setUpdatingAutoReply(true)
+      let cfgId = waConfig?.id
+      if (!cfgId) {
+        const freshList = await api.getWhatsAppConfig()
+        if (Array.isArray(freshList) && freshList.length > 0) {
+          cfgId = freshList[0].id
+          setWaConfig(freshList[0])
+        }
+      }
+
+      if (checked) {
+        // Ao LIGAR: auto_reply_enabled=true E auto_reply_recurrent_contacts=true
+        if (cfgId) {
+          const updated = await api.updateWhatsAppConfig(cfgId, {
+            auto_reply_enabled: true,
+            auto_reply_recurrent_contacts: true,
+          })
+          setWaConfig(updated)
+        } else {
+          const created = await api.createWhatsAppConfig({
+            auto_reply_enabled: true,
+            auto_reply_recurrent_contacts: true,
+            is_active: true,
+            provider: 'gateway',
+          })
+          setWaConfig(created)
+        }
+        setAutoReplyEnabled(true)
+        toast.success(
+          'Atendimento Automático ativado! O assistente responderá tanto novos contatos quanto conversas em andamento.',
+        )
+      } else {
+        // Ao DESLIGAR: auto_reply_enabled=false (não mexer em recorrentes ao desligar)
+        if (cfgId) {
+          const updated = await api.updateWhatsAppConfig(cfgId, {
+            auto_reply_enabled: false,
+          })
+          setWaConfig(updated)
+        }
+        setAutoReplyEnabled(false)
+        toast.info('Atendimento Automático desativado. Mensagens aguardarão atendimento humano.')
+      }
+    } catch (err: any) {
+      console.error('Erro ao atualizar atendimento automático:', err)
+      toast.error(err?.message || 'Erro ao alterar configuração de atendimento automático.')
+    } finally {
+      setUpdatingAutoReply(false)
+    }
+  }
 
   // Modal rápido de cadastro como cliente
   const [quickClientModalOpen, setQuickClientModalOpen] = useState(false)
@@ -691,17 +747,41 @@ function WhatsAppView() {
     })
   }, [messages, registeredClients])
 
+  // Determina se uma mensagem ou conversa foi atendida por IA
+  const isAiAttendedThread = useCallback(
+    (thread: ConversationThread | null | undefined): boolean => {
+      if (!thread || !Array.isArray(thread.messages)) return false
+      return thread.messages.some((m) => {
+        if (!m || m.direction !== 'outbound') return false
+        const meta = m.meta as any
+        if (meta && typeof meta === 'object') {
+          if (meta.auto_reply === true) return true
+          if (meta.origin === 'ai_agent' || meta.origin === 'ai_auto_reply') return true
+        }
+        return false
+      })
+    },
+    [],
+  )
+
   // Total de conversas e total de mensagens não lidas
   const totalUnreadConversations = useMemo(() => {
     return threads.filter((t) => t && t.unread_count > 0).length
   }, [threads])
 
-  // Filtrar threads com suporte a filtro "Não lidas"
+  // Total de conversas atendidas por IA
+  const totalAiAttendedConversations = useMemo(() => {
+    return threads.filter((t) => isAiAttendedThread(t)).length
+  }, [threads, isAiAttendedThread])
+
+  // Filtrar threads com suporte a filtro "Não lidas", "Atendidas por IA", "Clientes" e "Não Cadastrados"
   const filteredThreads = useMemo(() => {
     return threads.filter((t) => {
       if (!t) return false
       if (filterType === 'unread') {
         if (t.unread_count === 0) return false
+      } else if (filterType === 'ai_assistant') {
+        if (!isAiAttendedThread(t)) return false
       } else if (filterType === 'clients') {
         if (t.classification !== 'cliente_atual' && !t.client_id) return false
       } else if (filterType === 'unregistered') {
@@ -1315,7 +1395,7 @@ Regras obrigatórias:
           </div>
         </div>
 
-        {/* Indicador de Estado do Atendimento Automático com Agente Ô Vila! (apenas leitura; alterar em /integracoes) */}
+        {/* Controle do Atendimento Automático com Agente Ô Vila! */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-slate-50 border border-slate-200/80 rounded-lg p-2 sm:p-2.5 shrink-0">
           <div className="flex items-center gap-2">
             <Bot
@@ -1326,19 +1406,26 @@ Regras obrigatórias:
                 Atendimento Automático (Ô Vila!)
               </span>
               <span className="text-[10px] text-slate-500">
-                {autoReplyEnabled ? 'Respostas ativas por IA' : 'Somente atendimento humano'}
+                {autoReplyEnabled
+                  ? 'Respostas ativas por IA (novos e recorrentes)'
+                  : 'Somente atendimento humano'}
               </span>
             </div>
           </div>
           <div
             className="flex items-center gap-1.5"
-            title="Estado do atendimento automático. Para alterar, acesse Integrações > WhatsApp."
+            title={
+              autoReplyEnabled
+                ? 'Atendimento automático ativado. Conversas em andamento também recebem resposta da IA. Clique para desligar.'
+                : 'Clique para ligar o atendimento automático por IA para novos contatos e conversas em andamento.'
+            }
           >
             <Switch
               checked={autoReplyEnabled}
-              disabled={true}
-              className="cursor-not-allowed opacity-90 data-[state=checked]:bg-emerald-600"
-              aria-label="Indicador de atendimento automático do Ô Vila"
+              disabled={updatingAutoReply}
+              onCheckedChange={handleToggleAutoReply}
+              className="cursor-pointer data-[state=checked]:bg-emerald-600"
+              aria-label="Ativar ou desativar atendimento automático do Ô Vila"
             />
             <Badge
               variant="outline"
@@ -1348,7 +1435,7 @@ Regras obrigatórias:
                   : 'bg-slate-100 text-slate-600 border-slate-200'
               }`}
             >
-              {autoReplyEnabled ? 'Ativado' : 'Desativado'}
+              {updatingAutoReply ? 'Salvando...' : autoReplyEnabled ? 'Ativado' : 'Desativado'}
             </Badge>
           </div>
           <div className="h-6 w-px bg-slate-200 hidden sm:block" />
@@ -1527,6 +1614,20 @@ Regras obrigatórias:
                   Não lidas ({totalUnreadConversations})
                 </Button>
                 <Button
+                  variant={filterType === 'ai_assistant' ? 'default' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilterType('ai_assistant')}
+                  className={`text-[11px] h-7 px-2.5 rounded-md gap-1 ${
+                    filterType === 'ai_assistant'
+                      ? 'bg-purple-700 text-white'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                  title="Conversas com respostas automáticas enviadas pelo assistente de IA"
+                >
+                  <Bot className="w-3 h-3 text-purple-400 shrink-0" />
+                  <span>Atendidas por IA ({totalAiAttendedConversations})</span>
+                </Button>
+                <Button
                   variant={filterType === 'clients' ? 'default' : 'ghost'}
                   size="sm"
                   onClick={() => setFilterType('clients')}
@@ -1622,6 +1723,15 @@ Regras obrigatórias:
                             {isUrgent && (
                               <Badge className="bg-rose-100 text-rose-800 border-rose-200 text-[9px] px-1 py-0 h-4 font-bold flex items-center gap-0.5">
                                 <Flame className="w-2.5 h-2.5 text-rose-600" /> Urgente
+                              </Badge>
+                            )}
+                            {isAiAttendedThread(thread) && (
+                              <Badge
+                                variant="outline"
+                                className="bg-purple-50 text-purple-700 border-purple-200 text-[9px] px-1 py-0 h-4 font-semibold flex items-center gap-0.5"
+                                title="Conversa atendida pela IA Ô Vila!"
+                              >
+                                <Bot className="w-2.5 h-2.5 text-purple-600" /> IA
                               </Badge>
                             )}
                           </div>
@@ -1925,7 +2035,9 @@ Regras obrigatórias:
                       msg.direction === 'inbound' ||
                       (!msg.direction && msg.direction !== 'outbound')
                     const isAiReply =
-                      Boolean(msg.meta?.auto_reply) || msg.meta?.origin === 'ai_agent'
+                      Boolean(msg.meta?.auto_reply) ||
+                      msg.meta?.origin === 'ai_agent' ||
+                      msg.meta?.origin === 'ai_auto_reply'
                     const timeStr = formatSafeTime(msg.created)
                     const contentText = getSafeText(msg.content)
                     const attachInfo = detectAttachment(contentText)

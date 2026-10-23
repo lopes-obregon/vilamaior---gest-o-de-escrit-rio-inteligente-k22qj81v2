@@ -562,7 +562,13 @@ export function Integracoes() {
         default_greeting: waForm.default_greeting,
         escalation_keywords: waForm.escalation_keywords,
         auto_reply_enabled: waForm.auto_reply_enabled ?? true,
-        auto_reply_recurrent_contacts: waForm.auto_reply_recurrent_contacts ?? true,
+        // Ao ligar o auto_reply_enabled, garante auto_reply_recurrent_contacts = true
+        auto_reply_recurrent_contacts:
+          waForm.auto_reply_enabled !== false
+            ? true
+            : (waConfig?.auto_reply_recurrent_contacts ??
+              waForm.auto_reply_recurrent_contacts ??
+              true),
         is_active: waForm.is_active,
       }
 
