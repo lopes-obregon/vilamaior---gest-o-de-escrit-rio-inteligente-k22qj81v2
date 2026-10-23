@@ -120,14 +120,15 @@ routerAdd(
 
     const provider = (config && config.getString('provider')) || 'none'
 
-    // Gravar o registro outbound em whatsapp_messages
+    // Gravar o registro outbound em whatsapp_messages (truncado em 5000)
+    let safeContent = String(displayContent || '').slice(0, 5000)
     const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
     const msgRecord = new Record(msgCol)
     if (clientId) msgRecord.set('client_id', clientId)
     msgRecord.set('phone', cleanDigits || targetPhone)
     msgRecord.set('contact_name', contactName || 'Destinatário WhatsApp')
     msgRecord.set('direction', 'outbound')
-    msgRecord.set('content', displayContent)
+    msgRecord.set('content', safeContent)
     msgRecord.set('status', 'pending')
     msgRecord.set('sender_id', userId)
     msgRecord.set('priority', body.priority || 'media')

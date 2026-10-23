@@ -327,13 +327,13 @@ routerAdd(
           (matchedClient && matchedClient.name) || (isValidPush ? rawPushName : '') || phoneDigits
 
         try {
-          const safeContent = (text || '').slice(0, 5000)
+          let content = String(text || '').slice(0, 5000)
           const rec = new Record(msgCol)
           if (clientId) rec.set('client_id', clientId)
           rec.set('phone', phoneDigits)
           rec.set('contact_name', resolvedContactName)
           rec.set('direction', direction)
-          rec.set('content', safeContent)
+          rec.set('content', content)
           rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
           rec.set('priority', 'media')
           rec.set('status', fromMe ? 'sent' : 'recebida')
@@ -368,13 +368,13 @@ routerAdd(
               phone: phoneDigits,
               contactName: resolvedContactName,
               clientId: clientId,
-              content: safeContent,
+              content: content,
               createdIso: createdIso,
             })
           }
         } catch (saveErr) {
           console.warn(
-            `[whatsapp_poll] Erro ao gravar mensagem individual (msgId=${msgId || 'sem_id'}, telefone=${phoneDigits}):`,
+            `[whatsapp_poll] Erro ao gravar mensagem individual (msgId=${msgId || 'sem_id'}, telefone=${phoneDigits}, motivo=${(saveErr && saveErr.message) || String(saveErr)}):`,
             saveErr,
           )
           // Registrar chave para não travar os ciclos seguintes nem reprocessar infinitamente
@@ -460,50 +460,58 @@ routerAdd(
 
           const sendTextDirect = (replyText, targetStatus) => {
             if (!pPhone || !replyText) return
-            const outRec = new Record(msgCol)
-            outRec.set('phone', pPhone)
-            outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
-            if (latest.clientId) outRec.set('client_id', latest.clientId)
-            outRec.set('direction', 'outbound')
-            outRec.set('content', replyText)
-            outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
-            outRec.set('priority', 'baixa')
-            outRec.set('status', 'pending')
-            outRec.set('read', true)
-            outRec.set('meta', {
-              origin: 'ai_agent',
-              auto_reply: true,
-              via: 'evolution_polling',
-              agent: 'agente-atendimento',
-              sent_at: new Date().toISOString(),
-            })
-            $app.save(outRec)
-
-            let isSent = false
             try {
-              const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
-              const sRes = $http.send({
-                url: sendUrl,
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', apikey: apiToken },
-                body: JSON.stringify({
-                  number: pPhone,
-                  text: replyText,
-                  textMessage: { text: replyText },
-                }),
-                timeout: 20,
+              let outContent = String(replyText || '').slice(0, 5000)
+              const outRec = new Record(msgCol)
+              outRec.set('phone', pPhone)
+              outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
+              if (latest.clientId) outRec.set('client_id', latest.clientId)
+              outRec.set('direction', 'outbound')
+              outRec.set('content', outContent)
+              outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
+              outRec.set('priority', 'baixa')
+              outRec.set('status', 'pending')
+              outRec.set('read', true)
+              outRec.set('meta', {
+                origin: 'ai_agent',
+                auto_reply: true,
+                via: 'evolution_polling',
+                agent: 'agente-atendimento',
+                sent_at: new Date().toISOString(),
               })
-              if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
-            } catch (err) {
-              console.warn('[whatsapp_poll] Erro no envio externo:', err)
+              $app.save(outRec)
+
+              let isSent = false
+              try {
+                const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+                const sRes = $http.send({
+                  url: sendUrl,
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', apikey: apiToken },
+                  body: JSON.stringify({
+                    number: pPhone,
+                    text: outContent,
+                    textMessage: { text: outContent },
+                  }),
+                  timeout: 20,
+                })
+                if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
+              } catch (err) {
+                console.warn('[whatsapp_poll] Erro no envio externo:', err)
+              }
+
+              outRec.set('status', isSent ? 'sent' : 'failed')
+              $app.save(outRec)
+
+              latestRec.set('status', targetStatus || 'triada')
+              $app.save(latestRec)
+              result.auto_replies_sent++
+            } catch (autoErr) {
+              console.warn(
+                `[whatsapp_poll] Erro ao gravar auto-reply para ${pPhone} (motivo=${(autoErr && autoErr.message) || String(autoErr)}):`,
+                autoErr,
+              )
             }
-
-            outRec.set('status', isSent ? 'sent' : 'failed')
-            $app.save(outRec)
-
-            latestRec.set('status', targetStatus || 'triada')
-            $app.save(latestRec)
-            result.auto_replies_sent++
           }
 
           if (!isClientAuth && asksFiscal) {
@@ -596,15 +604,29 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       )
       if (activeConfigs && activeConfigs.length > 0) {
         config = activeConfigs[0]
+      } else {
+        const anyConfigs = $app.findRecordsByFilter('whatsapp_config', '', '-created', 1, 0)
+        if (anyConfigs && anyConfigs.length > 0) config = anyConfigs[0]
       }
     } catch (cfgErr) {
       console.warn('[whatsapp_cron] Erro ao buscar whatsapp_config:', cfgErr)
     }
 
-    if (!config) return
+    // Se config ausente no banco, logar warn detalhado e abortar pois não há como inferir URL ou credenciais
+    if (!config) {
+      console.warn(
+        '[whatsapp_cron] Não executado: nenhum registro de whatsapp_config encontrado no banco de dados.',
+      )
+      return
+    }
 
-    const provider = config.getString('provider') || 'none'
-    if (provider !== 'gateway') return
+    const provider = config.getString('provider') || 'gateway' // default resiliente para gateway
+    if (provider !== 'gateway') {
+      console.warn(
+        `[whatsapp_cron] Não executado: provider configurado é '${provider}' (requer gateway).`,
+      )
+      return
+    }
 
     let pollingEnabled = true
     try {
@@ -613,7 +635,12 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       }
     } catch (_) {}
 
-    if (!pollingEnabled) return
+    if (!pollingEnabled) {
+      console.warn(
+        '[whatsapp_cron] Não executado: polling_enabled está desativado em whatsapp_config.',
+      )
+      return
+    }
 
     const intervalSec = config.getInt('polling_interval_seconds') || 60
     const lastRunIso = config.getString('polling_last_run')
@@ -628,7 +655,18 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
     const instanceName = (config.getString('instance_name') || '').trim()
     const apiToken = (config.getString('api_token') || '').trim()
 
-    if (!apiUrl || !instanceName || !apiToken) return
+    // SÓ sair cedo se a instância da Evolution API realmente não estiver configurada, logando warn com o campo faltante
+    const missingFields = []
+    if (!apiUrl) missingFields.push('api_url')
+    if (!instanceName) missingFields.push('instance_name')
+    if (!apiToken) missingFields.push('api_token')
+
+    if (missingFields.length > 0) {
+      console.warn(
+        `[whatsapp_cron] Instância da Evolution API incompleta. Campo(s) ausente(s): ${missingFields.join(', ')}. Abortando ciclo.`,
+      )
+      return
+    }
 
     const baseUrl = apiUrl.replace(/\/+$/, '')
     const headers = {
@@ -715,6 +753,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
     const msgCol = $app.findCollectionByNameOrId('whatsapp_messages')
     let importedCount = 0
     let duplicatesCount = 0
+    let autoRepliesTriggered = 0
     const newlyImportedInbounds = []
 
     for (let mi = 0; mi < remoteMessages.length; mi++) {
@@ -804,13 +843,13 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         (matchedClient && matchedClient.name) || (isValidPush ? rawPushName : '') || phoneDigits
 
       try {
-        const safeContent = (text || '').slice(0, 5000)
+        let content = String(text || '').slice(0, 5000)
         const rec = new Record(msgCol)
         if (clientId) rec.set('client_id', clientId)
         rec.set('phone', phoneDigits)
         rec.set('contact_name', resolvedContactName)
         rec.set('direction', direction)
-        rec.set('content', safeContent)
+        rec.set('content', content)
         rec.set('classification', clientId ? 'cliente_atual' : 'desconhecido')
         rec.set('priority', 'media')
         rec.set('status', fromMe ? 'sent' : 'recebida')
@@ -845,13 +884,13 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
             phone: phoneDigits,
             contactName: resolvedContactName,
             clientId: clientId,
-            content: safeContent,
+            content: content,
             createdIso: createdIso,
           })
         }
       } catch (cronSaveErr) {
         console.warn(
-          `[whatsapp_cron] Erro ao gravar mensagem individual no cron (msgId=${msgId || 'sem_id'}, telefone=${phoneDigits}):`,
+          `[whatsapp_cron] Erro ao gravar mensagem individual no cron (msgId=${msgId || 'sem_id'}, telefone=${phoneDigits}, motivo=${(cronSaveErr && cronSaveErr.message) || String(cronSaveErr)}):`,
           cronSaveErr,
         )
         // Registrar chave para que mensagem com erro seja ignorada e não trave os ciclos seguintes
@@ -880,133 +919,143 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       } catch (_) {}
     }
 
-    if (!autoReplyEnabled || newlyImportedInbounds.length === 0) return
-
-    let defaultAdminId = ''
-    try {
-      const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)
-      if (admins && admins.length > 0) defaultAdminId = admins[0].id
-    } catch (_) {}
-
-    // Responder apenas a mais recente de cada contato
-    const byPhone = {}
-    for (let ni = 0; ni < newlyImportedInbounds.length; ni++) {
-      const item = newlyImportedInbounds[ni]
-      const p = item.phone
-      if (!byPhone[p]) byPhone[p] = []
-      byPhone[p].push(item)
-    }
-
-    const phones = Object.keys(byPhone)
-    for (let pi = 0; pi < phones.length; pi++) {
-      const pPhone = phones[pi]
-      const items = byPhone[pPhone]
-      items.sort((a, b) => new Date(a.createdIso).getTime() - new Date(b.createdIso).getTime())
-      const latest = items[items.length - 1]
-      const latestRec = latest.record
-
-      let alreadyReplied = false
+    if (autoReplyEnabled && newlyImportedInbounds.length > 0) {
+      let defaultAdminId = ''
       try {
-        const outbounds = $app.findRecordsByFilter(
-          'whatsapp_messages',
-          `phone = '${pPhone}' && direction = 'outbound' && created > '${latestRec.getString('created')}'`,
-          '-created',
-          1,
-          0,
-        )
-        if (outbounds && outbounds.length > 0) alreadyReplied = true
+        const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)
+        if (admins && admins.length > 0) defaultAdminId = admins[0].id
       } catch (_) {}
 
-      if (alreadyReplied) continue
+      // Responder apenas a mais recente de cada contato
+      const byPhone = {}
+      for (let ni = 0; ni < newlyImportedInbounds.length; ni++) {
+        const item = newlyImportedInbounds[ni]
+        const p = item.phone
+        if (!byPhone[p]) byPhone[p] = []
+        byPhone[p].push(item)
+      }
 
-      const lowerContent = (latest.content || '').toLowerCase()
-      const isClientAuth = Boolean(latest.clientId)
-      const asksFiscal =
-        lowerContent.includes('cpf') ||
-        lowerContent.includes('cnpj') ||
-        lowerContent.includes('faturamento') ||
-        lowerContent.includes('extrato') ||
-        lowerContent.includes('imposto de renda') ||
-        lowerContent.includes('darf') ||
-        lowerContent.includes('das')
+      const phones = Object.keys(byPhone)
+      for (let pi = 0; pi < phones.length; pi++) {
+        const pPhone = phones[pi]
+        const items = byPhone[pPhone]
+        items.sort((a, b) => new Date(a.createdIso).getTime() - new Date(b.createdIso).getTime())
+        const latest = items[items.length - 1]
+        const latestRec = latest.record
 
-      const sendCronReply = (text, targetStatus) => {
-        const outRec = new Record(msgCol)
-        outRec.set('phone', pPhone)
-        outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
-        if (latest.clientId) outRec.set('client_id', latest.clientId)
-        outRec.set('direction', 'outbound')
-        outRec.set('content', text)
-        outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
-        outRec.set('priority', 'baixa')
-        outRec.set('status', 'pending')
-        outRec.set('read', true)
-        outRec.set('meta', {
-          origin: 'ai_agent',
-          auto_reply: true,
-          via: 'evolution_polling_cron',
-          agent: 'agente-atendimento',
-          sent_at: new Date().toISOString(),
-        })
-        $app.save(outRec)
-
-        let isSent = false
+        let alreadyReplied = false
         try {
-          const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
-          const sRes = $http.send({
-            url: sendUrl,
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', apikey: apiToken },
-            body: JSON.stringify({
-              number: pPhone,
-              text: text,
-              textMessage: { text: text },
-            }),
-            timeout: 20,
-          })
-          if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
+          const outbounds = $app.findRecordsByFilter(
+            'whatsapp_messages',
+            `phone = '${pPhone}' && direction = 'outbound' && created > '${latestRec.getString('created')}'`,
+            '-created',
+            1,
+            0,
+          )
+          if (outbounds && outbounds.length > 0) alreadyReplied = true
         } catch (_) {}
 
-        outRec.set('status', isSent ? 'sent' : 'failed')
-        $app.save(outRec)
+        if (alreadyReplied) continue
 
-        latestRec.set('status', targetStatus || 'triada')
-        $app.save(latestRec)
-      }
+        const lowerContent = (latest.content || '').toLowerCase()
+        const isClientAuth = Boolean(latest.clientId)
+        const asksFiscal =
+          lowerContent.includes('cpf') ||
+          lowerContent.includes('cnpj') ||
+          lowerContent.includes('faturamento') ||
+          lowerContent.includes('extrato') ||
+          lowerContent.includes('imposto de renda') ||
+          lowerContent.includes('darf') ||
+          lowerContent.includes('das')
 
-      if (!isClientAuth && asksFiscal) {
-        const LGPD_MSG =
-          'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir.'
-        sendCronReply(LGPD_MSG, 'triada')
-        continue
-      }
+        const sendCronReply = (text, targetStatus) => {
+          try {
+            let outContent = String(text || '').slice(0, 5000)
+            const outRec = new Record(msgCol)
+            outRec.set('phone', pPhone)
+            outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
+            if (latest.clientId) outRec.set('client_id', latest.clientId)
+            outRec.set('direction', 'outbound')
+            outRec.set('content', outContent)
+            outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
+            outRec.set('priority', 'baixa')
+            outRec.set('status', 'pending')
+            outRec.set('read', true)
+            outRec.set('meta', {
+              origin: 'ai_agent',
+              auto_reply: true,
+              via: 'evolution_polling_cron',
+              agent: 'agente-atendimento',
+              sent_at: new Date().toISOString(),
+            })
+            $app.save(outRec)
 
-      const isCritical =
-        /(lan[çc]amento\s+cont[áa]bil|lan[çc]ar\s+nota|emitir\s+guia|guia\s+das|darf|imposto\s+de\s+renda|declarar|rescis[ãa]o|recis[ãa]o)/i.test(
-          latest.content || '',
-        )
+            let isSent = false
+            try {
+              const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+              const sRes = $http.send({
+                url: sendUrl,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: apiToken },
+                body: JSON.stringify({
+                  number: pPhone,
+                  text: outContent,
+                  textMessage: { text: outContent },
+                }),
+                timeout: 20,
+              })
+              if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
+            } catch (cronSendErr) {
+              console.warn('[whatsapp_cron] Erro ao enviar resposta via Evolution:', cronSendErr)
+            }
 
-      if (isCritical) {
-        try {
-          const queueCol = $app.findCollectionByNameOrId('ai_action_queue')
-          const actionEntry = new Record(queueCol)
-          actionEntry.set('action_type', 'orientacao_tributaria')
-          actionEntry.set('title', `Demanda crítica: "${latest.content.slice(0, 60)}"`)
-          actionEntry.set('whatsapp_message_id', latestRec.id)
-          if (latest.clientId) actionEntry.set('client_id', latest.clientId)
-          actionEntry.set('status', 'pending_review')
-          $app.save(actionEntry)
-        } catch (_) {}
+            outRec.set('status', isSent ? 'sent' : 'failed')
+            $app.save(outRec)
 
-        const critMsg = `Olá, ${latest.contactName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
-        sendCronReply(critMsg, 'encaminhada')
-        continue
-      }
+            latestRec.set('status', targetStatus || 'triada')
+            $app.save(latestRec)
+            autoRepliesTriggered++
+          } catch (cronReplyErr) {
+            console.warn(
+              `[whatsapp_cron] Erro ao gravar auto-reply para ${pPhone} (motivo=${(cronReplyErr && cronReplyErr.message) || String(cronReplyErr)}):`,
+              cronReplyErr,
+            )
+          }
+        }
 
-      let replyContent = ''
-      if (defaultAdminId && latest.content) {
-        try {
-          const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING CRON]
+        if (!isClientAuth && asksFiscal) {
+          const LGPD_MSG =
+            'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir.'
+          sendCronReply(LGPD_MSG, 'triada')
+          continue
+        }
+
+        const isCritical =
+          /(lan[çc]amento\s+cont[áa]bil|lan[çc]ar\s+nota|emitir\s+guia|guia\s+das|darf|imposto\s+de\s+renda|declarar|rescis[ãa]o|recis[ãa]o)/i.test(
+            latest.content || '',
+          )
+
+        if (isCritical) {
+          try {
+            const queueCol = $app.findCollectionByNameOrId('ai_action_queue')
+            const actionEntry = new Record(queueCol)
+            actionEntry.set('action_type', 'orientacao_tributaria')
+            actionEntry.set('title', `Demanda crítica: "${latest.content.slice(0, 60)}"`)
+            actionEntry.set('whatsapp_message_id', latestRec.id)
+            if (latest.clientId) actionEntry.set('client_id', latest.clientId)
+            actionEntry.set('status', 'pending_review')
+            $app.save(actionEntry)
+          } catch (_) {}
+
+          const critMsg = `Olá, ${latest.contactName || 'tudo bem'}! Recebemos sua solicitação sobre rotinas fiscais e contábeis. Por normas de validação humana obrigatória do nosso escritório ("Ô Vila!"), nossa equipe técnica já foi notificada para analisar e retornaremos em breve!`
+          sendCronReply(critMsg, 'encaminhada')
+          continue
+        }
+
+        let replyContent = ''
+        if (defaultAdminId && latest.content) {
+          try {
+            const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING CRON]
 Remetente: ${latest.contactName || 'Desconhecido'} (${pPhone})
 Cliente Autenticado: ${isClientAuth ? 'SIM' : 'NÃO'}
 Mensagem: "${latest.content}"
@@ -1014,19 +1063,27 @@ Mensagem: "${latest.content}"
 DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
 - Responda com cordialidade, simpatia e clareza.`
 
-          const agentRes = $ai.agent('agente-atendimento').chat({
-            user_id: defaultAdminId,
-            message: triagePrompt,
-          })
-          replyContent = (agentRes && agentRes.content ? agentRes.content : '').trim()
-        } catch (_) {}
-      }
+            const agentRes = $ai.agent('agente-atendimento').chat({
+              user_id: defaultAdminId,
+              message: triagePrompt,
+            })
+            replyContent = (agentRes && agentRes.content ? agentRes.content : '').trim()
+          } catch (agentErr) {
+            console.warn('[whatsapp_cron] Erro ao invocar agente-atendimento:', agentErr)
+          }
+        }
 
-      const defaultGreeting =
-        config.getString('default_greeting') ||
-        'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
-      sendCronReply(replyContent || defaultGreeting, 'triada')
+        const defaultGreeting =
+          config.getString('default_greeting') ||
+          'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
+        sendCronReply(replyContent || defaultGreeting, 'triada')
+      }
     }
+
+    // Ao fim de cada execução, logar info com resultado: mensagens novas buscadas, importadas, e quantas dispararam auto-reply
+    console.log(
+      `[whatsapp_cron] Ciclo finalizado com sucesso: ${remoteMessages.length} mensagens remotas buscadas, ${importedCount} importadas, ${duplicatesCount} duplicadas ignoradas, ${autoRepliesTriggered} auto-replies disparados.`,
+    )
   } catch (cronErr) {
     console.error('[whatsapp_cron] Erro no job de cron:', cronErr)
   }
