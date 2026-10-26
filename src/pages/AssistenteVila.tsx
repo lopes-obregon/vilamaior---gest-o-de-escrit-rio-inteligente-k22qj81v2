@@ -640,18 +640,19 @@ export default function AssistenteVila() {
                         ? isAtendimento
                           ? 'bg-blue-900 text-white rounded-tr-xs'
                           : 'bg-emerald-900 text-white rounded-tr-xs'
-                        : 'bg-white border border-slate-200 text-slate-800 rounded-tl-xs'
+                        : 'bg-white border border-slate-200 text-slate-800 rounded-tl-xs shadow-xs'
                     }`}
                   >
-                    {/* Conteúdo de Texto com Markdown estruturado */}
-                    {cleanText ? (
-                      <div className="text-xs md:text-sm leading-relaxed">
-                        <MarkdownRenderer
-                          content={cleanText}
-                          className={isUser ? 'text-white' : 'text-slate-800'}
-                        />
+                    {/* Conteúdo de Texto: Markdown rico para o assistente; texto puro e direto para o usuário */}
+                    {isUser ? (
+                      <div className="whitespace-pre-wrap break-words leading-relaxed text-white">
+                        {content}
                       </div>
-                    ) : loading && !isUser && idx === safeMessages.length - 1 ? (
+                    ) : cleanText ? (
+                      <div className="leading-relaxed">
+                        <MarkdownRenderer content={cleanText} className="text-slate-800" />
+                      </div>
+                    ) : loading && idx === safeMessages.length - 1 ? (
                       <div className="flex items-center gap-2 text-slate-500 py-1">
                         <div className="flex items-center gap-1">
                           <span className="w-2 h-2 rounded-full bg-emerald-600 animate-bounce" />
@@ -661,7 +662,7 @@ export default function AssistenteVila() {
                         <span className="text-[11px] text-slate-400">Processando resposta...</span>
                       </div>
                     ) : (
-                      <span className="text-slate-400 italic">Mensagem vazia</span>
+                      <span className="text-slate-400 italic text-xs">Mensagem vazia</span>
                     )}
 
                     {/* Bloco de Relatório Estruturado com Ações de Impressão/PDF */}
