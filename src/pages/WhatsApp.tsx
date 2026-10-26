@@ -2043,6 +2043,16 @@ Regras obrigatórias:
                   const isSelected = activeThread?.thread_id === thread.thread_id
                   const isClient =
                     thread.classification === 'cliente_atual' || Boolean(thread.client_id)
+                  const isIdentified =
+                    !isClient &&
+                    (thread.messages
+                      ? thread.messages.some(
+                          (m) =>
+                            m.status === 'identificado' ||
+                            (m.meta as any)?.client_identified === true ||
+                            (m.meta as any)?.validation_status === 'IDENTIFICADO',
+                        )
+                      : false)
                   const isUrgent = thread.priority === 'alta'
                   const hasUnread = thread.unread_count > 0
 
@@ -2093,6 +2103,10 @@ Regras obrigatórias:
                             {isClient ? (
                               <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
                                 Cliente
+                              </Badge>
+                            ) : isIdentified ? (
+                              <Badge className="bg-blue-100 text-blue-800 border-blue-200 hover:bg-blue-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
+                                IDENTIFICADO
                               </Badge>
                             ) : (
                               <Badge className="bg-amber-100 text-amber-800 border-amber-200 hover:bg-amber-100 text-[10px] px-1.5 py-0 h-4 font-semibold">
@@ -2231,10 +2245,20 @@ Regras obrigatórias:
                         {formatPhoneBR(activeThread.phone)}
                       </span>
 
-                      {/* Badge Cliente / Não Cadastrado */}
+                      {/* Badge Cliente / IDENTIFICADO / Não Cadastrado */}
                       {activeThread.classification === 'cliente_atual' ? (
                         <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold px-1.5 py-0 h-4.5">
                           Cliente
+                        </Badge>
+                      ) : activeThread.messages &&
+                        activeThread.messages.some(
+                          (m) =>
+                            m.status === 'identificado' ||
+                            (m.meta as any)?.client_identified === true ||
+                            (m.meta as any)?.validation_status === 'IDENTIFICADO',
+                        ) ? (
+                        <Badge className="bg-blue-100 text-blue-800 border-blue-200 text-[10px] font-semibold px-1.5 py-0 h-4.5">
+                          IDENTIFICADO
                         </Badge>
                       ) : (
                         <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[10px] font-semibold px-1.5 py-0 h-4.5">

@@ -1145,6 +1145,60 @@ routerAdd(
                 continue
               }
 
+              // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
+              // Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
+              // Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+              let isLastMsgFromBotSync = false
+              try {
+                const recentChatSync = $app.findRecordsByFilter(
+                  'whatsapp_messages',
+                  `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
+                  '-created',
+                  5,
+                  0,
+                )
+                if (recentChatSync && recentChatSync.length > 0) {
+                  recentChatSync.sort((a, b) => {
+                    const tA = new Date(
+                      a.getString('message_time') || a.getString('created') || 0,
+                    ).getTime()
+                    const tB = new Date(
+                      b.getString('message_time') || b.getString('created') || 0,
+                    ).getTime()
+                    return tB - tA
+                  })
+                  const absoluteLastSync = recentChatSync[0]
+                  if (absoluteLastSync && absoluteLastSync.id !== latestRec.id) {
+                    const dirSync = absoluteLastSync.getString('direction')
+                    const metaSync = absoluteLastSync.get('meta') || {}
+                    const isBotSync =
+                      dirSync === 'outbound' &&
+                      (metaSync.origin === 'ai_agent' ||
+                        metaSync.auto_reply === true ||
+                        metaSync.auto_replied === true ||
+                        metaSync.via === 'evolution_polling' ||
+                        metaSync.via === 'evolution_polling_cron' ||
+                        metaSync.via === 'evolution_sync' ||
+                        metaSync.via === 'manual_ai_reply')
+                    if (isBotSync) {
+                      isLastMsgFromBotSync = true
+                    }
+                  }
+                }
+              } catch (chkLastSyncErr) {
+                console.warn(
+                  '[whatsapp_sync] Erro ao checar última mensagem do chat:',
+                  chkLastSyncErr,
+                )
+              }
+
+              if (isLastMsgFromBotSync) {
+                console.log(
+                  `[whatsapp_sync] BLOQUEIO DE DISPARO: última mensagem do chat de ${pPhone} já é do bot. Disparo autônomo cancelado.`,
+                )
+                continue
+              }
+
               // Checar se é contato recorrente
               let isRecurrent = false
               try {
@@ -1176,28 +1230,110 @@ routerAdd(
                 continue
               }
 
-              // LGPD: se contiver termos fiscais sensíveis e não for cliente autenticado
+              // Identificação do cliente e regras idênticas ao webhook/polling
               const lowerContent = (latestItem.content || '').toLowerCase()
               const isClientAuthenticated = Boolean(latestItem.clientId)
-              const asksFiscalSensitiveData =
-                lowerContent.includes('cpf') ||
-                lowerContent.includes('cnpj') ||
-                lowerContent.includes('faturamento') ||
-                lowerContent.includes('extrato') ||
-                lowerContent.includes('imposto de renda') ||
-                lowerContent.includes('declaracao') ||
-                lowerContent.includes('declaração') ||
-                lowerContent.includes('recibo') ||
-                lowerContent.includes('folha de pagamento') ||
-                lowerContent.includes('saldo') ||
-                lowerContent.includes('lucro') ||
-                lowerContent.includes('pro-labore') ||
-                lowerContent.includes('pró-labore')
 
-              const isLgpdBlocked = !isClientAuthenticated && asksFiscalSensitiveData
+              const cpfCnpjRegexSync =
+                /\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})\b/
+              const phoneRegexSync = /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?(?:9\s?)?\d{4}[-\s]?\d{4}\b/
+              const hasProvidedIdentityDataSync =
+                cpfCnpjRegexSync.test(latestItem.content || '') ||
+                phoneRegexSync.test(latestItem.content || '') ||
+                lowerContent.includes('meu nome é') ||
+                lowerContent.includes('me chamo') ||
+                lowerContent.includes('sou o ') ||
+                lowerContent.includes('sou a ')
+
+              let hasPreviousIdentificationSync = false
+              try {
+                const recentPhoneMsgsSync = $app.findRecordsByFilter(
+                  'whatsapp_messages',
+                  `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
+                  '-created',
+                  10,
+                  0,
+                )
+                if (recentPhoneMsgsSync && recentPhoneMsgsSync.length > 0) {
+                  for (let rsi = 0; rsi < recentPhoneMsgsSync.length; rsi++) {
+                    const rm = recentPhoneMsgsSync[rsi]
+                    if (rm.getString('status') === 'identificado') {
+                      hasPreviousIdentificationSync = true
+                      break
+                    }
+                    const rmMeta = rm.get('meta') || {}
+                    if (
+                      rmMeta.client_identified === true ||
+                      rmMeta.validation_status === 'IDENTIFICADO'
+                    ) {
+                      hasPreviousIdentificationSync = true
+                      break
+                    }
+                  }
+                }
+              } catch (_) {}
+
+              const isIdentifiedNowSync =
+                isClientAuthenticated ||
+                hasPreviousIdentificationSync ||
+                hasProvidedIdentityDataSync
+
+              const isMeetingIntentSync =
+                lowerContent.includes('reuniao') ||
+                lowerContent.includes('reunião') ||
+                lowerContent.includes('agendar') ||
+                lowerContent.includes('horario') ||
+                lowerContent.includes('horário') ||
+                lowerContent.includes('marcar')
+
+              const asksFiscalSensitiveData =
+                !isMeetingIntentSync &&
+                (lowerContent.includes('faturamento') ||
+                  lowerContent.includes('extrato') ||
+                  lowerContent.includes('imposto de renda') ||
+                  lowerContent.includes('declaracao') ||
+                  lowerContent.includes('declaração') ||
+                  lowerContent.includes('recibo') ||
+                  lowerContent.includes('folha de pagamento') ||
+                  lowerContent.includes('saldo') ||
+                  lowerContent.includes('lucro') ||
+                  lowerContent.includes('pro-labore') ||
+                  lowerContent.includes('pró-labore'))
+
+              const isLgpdBlocked = !isIdentifiedNowSync && asksFiscalSensitiveData
               if (isLgpdBlocked) {
+                let isConsecutiveLgpdDupSync = false
+                try {
+                  const lastOutsSync = $app.findRecordsByFilter(
+                    'whatsapp_messages',
+                    `(phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}') && direction = 'outbound'`,
+                    '-message_time',
+                    5,
+                    0,
+                  )
+                  if (lastOutsSync && lastOutsSync.length > 0) {
+                    const prevTxt = (lastOutsSync[0].getString('content') || '').toLowerCase()
+                    const prevMeta = lastOutsSync[0].get('meta') || {}
+                    if (
+                      prevMeta.agent === 'lgpd_refusal' ||
+                      prevTxt.includes('por motivos de segurança e conformidade com a lgpd')
+                    ) {
+                      isConsecutiveLgpdDupSync = true
+                    }
+                  }
+                } catch (_) {}
+
+                if (isConsecutiveLgpdDupSync) {
+                  console.log(`[whatsapp_sync] Resposta LGPD consecutiva BLOQUEADA para ${pPhone}.`)
+                  try {
+                    latestRec.set('status', 'triada')
+                    $app.save(latestRec)
+                  } catch (_) {}
+                  continue
+                }
+
                 const LGPD_REFUSAL_MESSAGE =
-                  'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir.'
+                  'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir com dados fiscais sensíveis.'
                 try {
                   latestRec.set('status', 'triada')
                   $app.save(latestRec)
@@ -1290,21 +1426,45 @@ routerAdd(
               const chosenAgentSlug = 'agente-atendimento'
               let agentReply = ''
 
+              // Checar se já existe mensagem outbound anterior na conversa para travar re-saudação (Prompt 2)
+              let hasPriorOutboundsSync = false
+              try {
+                const pOutsSync = $app.findRecordsByFilter(
+                  'whatsapp_messages',
+                  `(phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}') && direction = 'outbound'`,
+                  '-created',
+                  1,
+                  0,
+                )
+                if (pOutsSync && pOutsSync.length > 0) hasPriorOutboundsSync = true
+              } catch (_) {}
+
               if (defaultAdminId && latestItem.content) {
+                const statusValidationStr = isIdentifiedNowSync
+                  ? 'IDENTIFICADO'
+                  : 'NÃO_IDENTIFICADO'
                 const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
 Remetente: ${latestItem.contactName || 'Desconhecido'} (${pPhone})
 Classificação da Base: ${isClientAuthenticated ? 'CLIENTE_ATUAL' : 'DESCONHECIDO'}
+Status de Validação Cadastral: ${statusValidationStr}
 Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
+Conversa em Andamento: ${hasPriorOutboundsSync ? 'SIM (PROIBIDO RE-SAUDAR / PROIBIDO DIZER OLÁ OU BOAS-VINDAS)' : 'NÃO (PRIMEIRA MENSAGEM DO CHAT)'}
 Prioridade: MEDIA
 Mensagem do Interlocutor: "${latestItem.content}"
 
 DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
-- Você é o Agente de Atendimento Inicial e Triagem do escritório Vilamaior Contabilidade ("Ô Vila!"). Responda com cordialidade, simpatia e clareza.
-- Acolha o interlocutor, tire dúvidas gerais ou institucionais e faça consultas de dados cadastrais quando pertinente.
-- Formatação limpa e objetiva para leitura rápida no WhatsApp.
-- NUNCA prometa prazos nem valores que não estejam expressamente cadastrados no sistema.
-- Se o usuário solicitar reunião, demonstrar urgência/risco fiscal ou solicitar parecer do sócio administrador, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
-- Se o usuário solicitar ações operacionais de criação/alteração de dados ou faturas, acolha e informe que a demanda será encaminhada ao especialista operacional com os dados validados.`
+1. REGRA ABSOLUTA DE NÃO RE-SAUDAÇÃO:
+   ${hasPriorOutboundsSync ? '- ATENÇÃO: CONVERSA EM ANDAMENTO! NUNCA repita a saudação inicial ("Olá", "Aqui é o Ô Vila", "Como posso ajudar hoje?"). Prossiga DIRETO ao assunto respondendo o que o cliente disse.' : '- Esta é a PRIMEIRA mensagem: acolha cordialmente e pergunte o objetivo.'}
+2. MEMÓRIA DE ESTADO E FLUXO DE CONCLUSÃO DE AGENDAMENTO (REUNIÃO):
+   - Passo 1 (Captura): O cliente informa que quer reunião / data / horário (ex: "amanhã às 8:30" ou "revisão de documentos").
+   - Passo 2 (Confirmação Direta): Se o cliente já informou data, horário ou objetivo, NÃO torne a perguntar o que ele já disse.
+   - Passo 3 (Fechamento e Escalamento): Assim que o cliente fornecer a preferência (ex: "Manhã"), CONSOLIDE IMEDIATAMENTE, dispare [ESCALONAR: REUNIAO] e envie a mensagem de confirmação final exata:
+     "Perfeito, [Nome]! Sua reunião para [Data/Horário e Assunto] está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes."
+3. STATUS IDENTIFICADO E LGPD:
+   - Status atual: ${statusValidationStr}. Se o cliente forneceu Nome, CPF/CNPJ ou Telefone, considere-o IDENTIFICADO e avance direto sem pedir cadastro.
+   - Proibido loop de LGPD ou re-perguntas desnecessárias se o dado já foi entregue. Validação rígida LGPD apenas para dados fiscais confidenciais pedidos sem identificação.
+4. REGRAS RÍGIDAS:
+   - Responda de forma cordial, humana, direta e objetiva para WhatsApp.`
 
                 console.log(
                   `[whatsapp_sync] Invocando agente '${chosenAgentSlug}' para ${pPhone}...`,
@@ -1384,9 +1544,17 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
                 config.getString('default_greeting') ||
                 'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
               const finalReply = cleanedReply || defaultGreeting
-              const isEscalated = agentReply.includes('[ESCALONAR: SIM]')
+              const isEscalated =
+                agentReply.includes('[ESCALONAR: SIM]') ||
+                agentReply.includes('[ESCALONAR: REUNIAO]')
 
-              latestRec.set('status', isEscalated ? 'encaminhada' : 'triada')
+              const targetStatusSync = isEscalated
+                ? 'encaminhada'
+                : isIdentifiedNowSync
+                  ? 'identificado'
+                  : 'triada'
+
+              latestRec.set('status', targetStatusSync)
               $app.save(latestRec)
 
               enviarRespostaSync(

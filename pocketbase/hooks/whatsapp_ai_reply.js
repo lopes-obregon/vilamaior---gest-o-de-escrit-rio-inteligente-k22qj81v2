@@ -227,28 +227,121 @@ routerAdd(
         } catch (_) {}
       }
 
+      // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
+      // Antes de disparar qualquer resposta, o sistema deve verificar se a última mensagem do chat foi enviada pelo cliente.
+      // Se a última mensagem já foi do próprio bot, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+      let isLastMsgFromBotManual = false
+      try {
+        if (historyRecords && historyRecords.length > 0) {
+          const sortedHistory = historyRecords.slice().sort((a, b) => {
+            const tA = new Date(
+              a.getString('message_time') || a.getString('created') || 0,
+            ).getTime()
+            const tB = new Date(
+              b.getString('message_time') || b.getString('created') || 0,
+            ).getTime()
+            return tB - tA
+          })
+          const lastRecInHistory = sortedHistory[0]
+          if (lastRecInHistory) {
+            const dirH = lastRecInHistory.getString('direction')
+            const metaH = lastRecInHistory.get('meta') || {}
+            const isBotH =
+              dirH === 'outbound' &&
+              (metaH.origin === 'ai_agent' ||
+                metaH.auto_reply === true ||
+                metaH.auto_replied === true ||
+                metaH.via === 'evolution_polling' ||
+                metaH.via === 'evolution_polling_cron' ||
+                metaH.via === 'manual_ai_reply')
+            if (isBotH) {
+              isLastMsgFromBotManual = true
+            }
+          }
+        }
+      } catch (chkHBotErr) {
+        console.warn('[whatsapp_ai_reply] Erro ao checar última mensagem no histórico:', chkHBotErr)
+      }
+
+      if (isLastMsgFromBotManual) {
+        console.log(
+          `[whatsapp_ai_reply] BLOQUEIO DE DISPARO: última mensagem da conversa de ${resolvedPhone} já foi do bot. Bloqueando resposta automática repetida.`,
+        )
+        return e.json(400, {
+          success: false,
+          error:
+            'A última mensagem desta conversa já foi enviada pelo assistente/IA. Aguarde uma nova mensagem do cliente antes de disparar.',
+          blocked_reason: 'última mensagem é do bot',
+        })
+      }
+
       const isClientAuthenticated = Boolean(resolvedClient)
       const clientId = resolvedClient ? resolvedClient.id : ''
       const classification = isClientAuthenticated ? 'cliente_atual' : 'desconhecido'
 
+      // Deduplicação e identificação de cliente
+      const lowerLastQuery = (latestUserQuery || '').toLowerCase()
+      const cpfCnpjRegexReply =
+        /\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})\b/
+      const phoneRegexReply = /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?(?:9\s?)?\d{4}[-\s]?\d{4}\b/
+      const hasProvidedIdentityDataReply =
+        cpfCnpjRegexReply.test(latestUserQuery || '') ||
+        phoneRegexReply.test(latestUserQuery || '') ||
+        lowerLastQuery.includes('meu nome é') ||
+        lowerLastQuery.includes('me chamo') ||
+        lowerLastQuery.includes('sou o ') ||
+        lowerLastQuery.includes('sou a ')
+
+      let hasPreviousIdentificationReply = false
+      try {
+        if (historyRecords && historyRecords.length > 0) {
+          for (let hi = 0; hi < historyRecords.length; hi++) {
+            const hr = historyRecords[hi]
+            if (hr.getString('status') === 'identificado') {
+              hasPreviousIdentificationReply = true
+              break
+            }
+            const hrMeta = hr.get('meta') || {}
+            if (hrMeta.client_identified === true || hrMeta.validation_status === 'IDENTIFICADO') {
+              hasPreviousIdentificationReply = true
+              break
+            }
+          }
+        }
+      } catch (_) {}
+
+      const isIdentifiedNowReply =
+        isClientAuthenticated || hasPreviousIdentificationReply || hasProvidedIdentityDataReply
+
+      // Checar se já existem mensagens na conversa (para guard de re-saudação)
+      const isConversationInProgressReply = historyRecords && historyRecords.length > 1
+      const statusValidationStrReply = isIdentifiedNowReply ? 'IDENTIFICADO' : 'NÃO_IDENTIFICADO'
+
       // Prompt para o agente nativo de atendimento
-      const triagePrompt = `[DISPARO MANUAL DE RESPOSTA VIA WHATSAPP - SOLICITADO PELO OPERADOR DO SISTEMA]
+      const triagePrompt = `[DISPARO DE RESPOSTA VIA WHATSAPP - SOLICITADO PELO OPERADOR DO SISTEMA]
 Remetente: ${contactDisplayName} (${resolvedPhone})
 Classificação da Base: ${classification.toUpperCase()}
+Status de Validação Cadastral: ${statusValidationStrReply}
 Cliente Cadastrado no Sistema: ${isClientAuthenticated ? 'SIM (' + contactDisplayName + ')' : 'NÃO'}
+Conversa em Andamento: ${isConversationInProgressReply ? 'SIM (PROIBIDO RE-SAUDAR / PROIBIDO DIZER OLÁ OU BOAS-VINDAS)' : 'NÃO (PRIMEIRA MENSAGEM DO CHAT)'}
 Última mensagem do interlocutor: "${latestUserQuery}"
 
 HISTÓRICO RECENTE DA CONVERSA:
 ${historyFormatted}
 
 DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA!):
-- Você é o assistente virtual inteligente Ô Vila! do escritório Vilamaior Contabilidade.
-- O operador do escritório clicou expressamente em "Responder com o agente" para você gerar a resposta oficial agora.
-- Responda com cordialidade, simpatia, precisão técnica e clareza para leitura rápida no WhatsApp.
-- Analise o contexto da conversa e dê o andamento correto ao assunto em aberto.
-- Se houver pendência de envio de guia/imposto/documento ou se o cliente fez uma pergunta, responda de forma prestativa e orientadora.
-- NUNCA prometa prazos nem valores que não constem expressamente da conversa.
-- Responda apenas com o texto da mensagem que será enviada diretamente no WhatsApp do cliente (sem aspas, sem meta-explicações).`
+1. REGRA ABSOLUTA DE NÃO RE-SAUDAÇÃO:
+   ${isConversationInProgressReply ? '- ATENÇÃO: CONVERSA EM ANDAMENTO! NUNCA repita a saudação inicial ("Olá", "Aqui é o Ô Vila", "Como posso ajudar hoje?"). Prossiga DIRETO ao assunto respondendo o que o cliente disse.' : '- Esta é a PRIMEIRA mensagem: acolha cordialmente e pergunte o objetivo.'}
+2. MEMÓRIA DE ESTADO E FLUXO DE CONCLUSÃO DE AGENDAMENTO (REUNIÃO):
+   - Passo 1 (Captura): O cliente informa que quer reunião / data / horário (ex: "amanhã às 8:30" ou "revisão de documentos").
+   - Passo 2 (Confirmação Direta): Se o cliente já informou data, horário ou objetivo, NÃO torne a perguntar o que ele já disse.
+   - Passo 3 (Fechamento e Escalamento): Assim que o cliente fornecer a preferência (ex: "Manhã"), CONSOLIDE IMEDIATAMENTE, dispare a tag [ESCALONAR: REUNIAO] e envie a mensagem de confirmação final exata:
+     "Perfeito, [Nome]! Sua reunião para [Data/Horário e Assunto] está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes."
+3. STATUS IDENTIFICADO E LGPD:
+   - Status atual: ${statusValidationStrReply}. Se o cliente forneceu Nome, CPF/CNPJ ou Telefone, considere-o IDENTIFICADO e avance direto sem pedir cadastro.
+   - Proibido loop de LGPD ou re-perguntas desnecessárias se o dado já foi entregue. Validação rígida LGPD apenas para dados fiscais confidenciais pedidos sem identificação.
+4. REGRAS RÍGIDAS:
+   - Responda apenas com o texto da mensagem que será enviada diretamente no WhatsApp do cliente (sem aspas, sem meta-explicações).`
 
       let agentReply = ''
       let usedAgentSlug = 'agente-atendimento'
@@ -429,10 +522,11 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       outRec.set('meta', currentMeta)
       $app.save(outRec)
 
-      // Atualizar status da mensagem recebida mais recente para 'respondida'
+      // Atualizar status da mensagem recebida mais recente para 'respondida' (ou 'identificado')
       if (lastInboundMsg) {
         try {
-          lastInboundMsg.set('status', 'respondida')
+          const finalInboundStatus = isIdentifiedNowReply ? 'identificado' : 'respondida'
+          lastInboundMsg.set('status', finalInboundStatus)
           $app.save(lastInboundMsg)
         } catch (_) {}
       }

@@ -544,16 +544,123 @@ routerAdd(
             continue
           }
 
+          // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
+          // Verificar se a última mensagem geral do chat foi enviada pelo cliente.
+          // Se a última mensagem já foi do próprio bot/IA, BLOQUEAR qualquer novo envio automático.
+          let isLastMsgFromBotPoll = false
+          try {
+            const recentChatMsgs = $app.findRecordsByFilter(
+              'whatsapp_messages',
+              `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
+              '-created',
+              5,
+              0,
+            )
+            if (recentChatMsgs && recentChatMsgs.length > 0) {
+              recentChatMsgs.sort((a, b) => {
+                const tA = new Date(
+                  a.getString('message_time') || a.getString('created') || 0,
+                ).getTime()
+                const tB = new Date(
+                  b.getString('message_time') || b.getString('created') || 0,
+                ).getTime()
+                return tB - tA
+              })
+              const absoluteLast = recentChatMsgs[0]
+              if (absoluteLast && absoluteLast.id !== latestRec.id) {
+                const dir = absoluteLast.getString('direction')
+                const meta = absoluteLast.get('meta') || {}
+                const isBot =
+                  dir === 'outbound' &&
+                  (meta.origin === 'ai_agent' ||
+                    meta.auto_reply === true ||
+                    meta.auto_replied === true ||
+                    meta.via === 'evolution_polling' ||
+                    meta.via === 'evolution_polling_cron' ||
+                    meta.via === 'manual_ai_reply')
+                if (isBot) {
+                  isLastMsgFromBotPoll = true
+                }
+              }
+            }
+          } catch (chkLastErr) {
+            console.warn('[whatsapp_poll] Erro ao verificar última mensagem do chat:', chkLastErr)
+          }
+
+          if (isLastMsgFromBotPoll) {
+            console.log(
+              `[whatsapp_poll] BLOQUEIO DE DISPARO: última mensagem do chat de ${pPhone} já é do bot. Disparo autônomo cancelado.`,
+            )
+            continue
+          }
+
+          // Deduplicação / identificação idêntica ao webhook
           const lowerContent = (latest.content || '').toLowerCase()
           const isClientAuth = Boolean(latest.clientId)
+
+          // Verificar se o cliente forneceu nome, CPF/CNPJ ou telefone
+          const cpfCnpjRegexPoll =
+            /\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})\b/
+          const phoneRegexPoll = /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?(?:9\s?)?\d{4}[-\s]?\d{4}\b/
+          const hasProvidedIdentityDataPoll =
+            cpfCnpjRegexPoll.test(latest.content || '') ||
+            phoneRegexPoll.test(latest.content || '') ||
+            lowerContent.includes('meu nome é') ||
+            lowerContent.includes('me chamo') ||
+            lowerContent.includes('sou o ') ||
+            lowerContent.includes('sou a ')
+
+          let hasPreviousIdentificationPoll = false
+          try {
+            const recentPhoneMsgsPoll = $app.findRecordsByFilter(
+              'whatsapp_messages',
+              `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
+              '-created',
+              10,
+              0,
+            )
+            if (recentPhoneMsgsPoll && recentPhoneMsgsPoll.length > 0) {
+              for (let rpi = 0; rpi < recentPhoneMsgsPoll.length; rpi++) {
+                const rm = recentPhoneMsgsPoll[rpi]
+                if (rm.getString('status') === 'identificado') {
+                  hasPreviousIdentificationPoll = true
+                  break
+                }
+                const rmMeta = rm.get('meta') || {}
+                if (
+                  rmMeta.client_identified === true ||
+                  rmMeta.validation_status === 'IDENTIFICADO'
+                ) {
+                  hasPreviousIdentificationPoll = true
+                  break
+                }
+              }
+            }
+          } catch (_) {}
+
+          const isIdentifiedNowPoll =
+            isClientAuth || hasPreviousIdentificationPoll || hasProvidedIdentityDataPoll
+
+          const isMeetingIntentPoll =
+            lowerContent.includes('reuniao') ||
+            lowerContent.includes('reunião') ||
+            lowerContent.includes('agendar') ||
+            lowerContent.includes('horario') ||
+            lowerContent.includes('horário') ||
+            lowerContent.includes('marcar')
+
           const asksFiscal =
-            lowerContent.includes('cpf') ||
-            lowerContent.includes('cnpj') ||
-            lowerContent.includes('faturamento') ||
-            lowerContent.includes('extrato') ||
-            lowerContent.includes('imposto de renda') ||
-            lowerContent.includes('darf') ||
-            lowerContent.includes('das')
+            !isMeetingIntentPoll &&
+            (lowerContent.includes('faturamento') ||
+              lowerContent.includes('extrato') ||
+              lowerContent.includes('imposto de renda') ||
+              lowerContent.includes('declaracao') ||
+              lowerContent.includes('declaração') ||
+              lowerContent.includes('folha de pagamento') ||
+              lowerContent.includes('saldo') ||
+              lowerContent.includes('lucro') ||
+              lowerContent.includes('pro-labore') ||
+              lowerContent.includes('pró-labore'))
 
           const sendTextDirect = (replyText, targetStatus) => {
             if (!pPhone || !replyText) return
@@ -657,7 +764,37 @@ routerAdd(
             }
           }
 
-          if (!isClientAuth && asksFiscal) {
+          if (!isIdentifiedNowPoll && asksFiscal) {
+            let isConsecutiveLgpdDup = false
+            try {
+              const lastOuts = $app.findRecordsByFilter(
+                'whatsapp_messages',
+                `(phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}') && direction = 'outbound'`,
+                '-message_time',
+                5,
+                0,
+              )
+              if (lastOuts && lastOuts.length > 0) {
+                const prevTxt = (lastOuts[0].getString('content') || '').toLowerCase()
+                const prevMeta = lastOuts[0].get('meta') || {}
+                if (
+                  prevMeta.agent === 'lgpd_refusal' ||
+                  prevTxt.includes('por motivos de segurança e conformidade com a lgpd')
+                ) {
+                  isConsecutiveLgpdDup = true
+                }
+              }
+            } catch (_) {}
+
+            if (isConsecutiveLgpdDup) {
+              console.log(`[whatsapp_poll] Resposta LGPD consecutiva BLOQUEADA para ${pPhone}.`)
+              try {
+                latestRec.set('status', 'triada')
+                $app.save(latestRec)
+              } catch (_) {}
+              continue
+            }
+
             const LGPD_MSG =
               'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir com dados fiscais sensíveis.'
             sendTextDirect(LGPD_MSG, 'triada')
@@ -686,18 +823,44 @@ routerAdd(
             continue
           }
 
+          // Checar se já existe mensagem anterior enviada na conversa para travar re-saudação (Prompt 2)
+          let hasPriorOutboundsPoll = false
+          try {
+            const pOuts = $app.findRecordsByFilter(
+              'whatsapp_messages',
+              `(phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}') && direction = 'outbound'`,
+              '-created',
+              1,
+              0,
+            )
+            if (pOuts && pOuts.length > 0) hasPriorOutboundsPoll = true
+          } catch (_) {}
+
           let replyContent = ''
           let usedPollAgent = 'agente-atendimento'
           if (defaultAdminId && latest.content) {
+            const statusValidationStr = isIdentifiedNowPoll ? 'IDENTIFICADO' : 'NÃO_IDENTIFICADO'
             const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING]
 Remetente: ${latest.contactName || 'Desconhecido'} (${pPhone})
+Classificação da Base: ${isClientAuth ? 'CLIENTE_ATUAL' : 'DESCONHECIDO'}
+Status de Validação Cadastral: ${statusValidationStr}
 Cliente Autenticado: ${isClientAuth ? 'SIM' : 'NÃO'}
+Conversa em Andamento: ${hasPriorOutboundsPoll ? 'SIM (PROIBIDO RE-SAUDAR / PROIBIDO DIZER OLÁ OU BOAS-VINDAS)' : 'NÃO (PRIMEIRA MENSAGEM DO CHAT)'}
 Mensagem: "${latest.content}"
 
 DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA!):
-- Você é o assistente virtual inteligente Ô Vila! do escritório Vilamaior Contabilidade.
-- Responda com cordialidade, simpatia, precisão e clareza para leitura rápida no WhatsApp.
-- Formatação limpa e objetiva para leitura rápida no WhatsApp.`
+1. REGRA ABSOLUTA DE NÃO RE-SAUDAÇÃO:
+   ${hasPriorOutboundsPoll ? '- ATENÇÃO: CONVERSA EM ANDAMENTO! NUNCA repita a saudação inicial ("Olá", "Aqui é o Ô Vila", "Como posso ajudar hoje?"). Prossiga DIRETO ao assunto respondendo o que o cliente disse.' : '- Esta é a PRIMEIRA mensagem: acolha cordialmente e pergunte o objetivo.'}
+2. MEMÓRIA DE ESTADO E FLUXO DE CONCLUSÃO DE AGENDAMENTO (REUNIÃO):
+   - Passo 1 (Captura): O cliente informa que quer reunião / data / horário (ex: "amanhã às 8:30" ou "revisão de documentos").
+   - Passo 2 (Confirmação Direta): Se o cliente já informou data, horário ou objetivo, NÃO torne a perguntar o que ele já disse.
+   - Passo 3 (Fechamento e Escalamento): Assim que o cliente fornecer a preferência (ex: "Manhã"), CONSOLIDE IMEDIATAMENTE, dispare [ESCALONAR: REUNIAO] e envie a mensagem de confirmação final exata:
+     "Perfeito, [Nome]! Sua reunião para [Data/Horário e Assunto] está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes."
+3. STATUS IDENTIFICADO E LGPD:
+   - Status atual: ${statusValidationStr}. Se o cliente forneceu Nome, CPF/CNPJ ou Telefone, considere-o IDENTIFICADO e avance direto sem pedir cadastro.
+   - Proibido loop de LGPD ou re-perguntas desnecessárias se o dado já foi entregue. Validação rígida LGPD apenas para dados fiscais confidenciais pedidos sem identificação.
+4. REGRAS RÍGIDAS:
+   - Responda com cordialidade, simpatia, precisão e clareza para leitura rápida no WhatsApp.`
 
             try {
               console.log(
@@ -765,7 +928,8 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
           const defaultGreeting =
             config.getString('default_greeting') ||
             'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
-          sendTextDirect(replyContent || defaultGreeting, 'triada')
+          const targetStatusPoll = isIdentifiedNowPoll ? 'identificado' : 'triada'
+          sendTextDirect(replyContent || defaultGreeting, targetStatusPoll)
         }
       }
 
@@ -1273,16 +1437,122 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
           continue
         }
 
+        // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
+        // Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
+        // Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+        let isLastMsgFromBotCron = false
+        try {
+          const recentChatCron = $app.findRecordsByFilter(
+            'whatsapp_messages',
+            `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
+            '-created',
+            5,
+            0,
+          )
+          if (recentChatCron && recentChatCron.length > 0) {
+            recentChatCron.sort((a, b) => {
+              const tA = new Date(
+                a.getString('message_time') || a.getString('created') || 0,
+              ).getTime()
+              const tB = new Date(
+                b.getString('message_time') || b.getString('created') || 0,
+              ).getTime()
+              return tB - tA
+            })
+            const absoluteLastCron = recentChatCron[0]
+            if (absoluteLastCron && absoluteLastCron.id !== latestRec.id) {
+              const dirCron = absoluteLastCron.getString('direction')
+              const metaCron = absoluteLastCron.get('meta') || {}
+              const isBotCron =
+                dirCron === 'outbound' &&
+                (metaCron.origin === 'ai_agent' ||
+                  metaCron.auto_reply === true ||
+                  metaCron.auto_replied === true ||
+                  metaCron.via === 'evolution_polling' ||
+                  metaCron.via === 'evolution_polling_cron' ||
+                  metaCron.via === 'manual_ai_reply')
+              if (isBotCron) {
+                isLastMsgFromBotCron = true
+              }
+            }
+          }
+        } catch (chkLastCronErr) {
+          console.warn('[whatsapp_cron] Erro ao checar última mensagem do chat:', chkLastCronErr)
+        }
+
+        if (isLastMsgFromBotCron) {
+          console.log(
+            `[whatsapp_cron] BLOQUEIO DE DISPARO: última mensagem do chat de ${pPhone} já é do bot. Disparo autônomo cancelado.`,
+          )
+          continue
+        }
+
         const lowerContent = (latest.content || '').toLowerCase()
         const isClientAuth = Boolean(latest.clientId)
+
+        // Deduplicação / identificação idêntica ao webhook
+        const cpfCnpjRegexCron =
+          /\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})\b/
+        const phoneRegexCron = /\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?(?:9\s?)?\d{4}[-\s]?\d{4}\b/
+        const hasProvidedIdentityDataCron =
+          cpfCnpjRegexCron.test(latest.content || '') ||
+          phoneRegexCron.test(latest.content || '') ||
+          lowerContent.includes('meu nome é') ||
+          lowerContent.includes('me chamo') ||
+          lowerContent.includes('sou o ') ||
+          lowerContent.includes('sou a ')
+
+        let hasPreviousIdentificationCron = false
+        try {
+          const recentPhoneMsgsCron = $app.findRecordsByFilter(
+            'whatsapp_messages',
+            `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
+            '-created',
+            10,
+            0,
+          )
+          if (recentPhoneMsgsCron && recentPhoneMsgsCron.length > 0) {
+            for (let rci = 0; rci < recentPhoneMsgsCron.length; rci++) {
+              const rm = recentPhoneMsgsCron[rci]
+              if (rm.getString('status') === 'identificado') {
+                hasPreviousIdentificationCron = true
+                break
+              }
+              const rmMeta = rm.get('meta') || {}
+              if (
+                rmMeta.client_identified === true ||
+                rmMeta.validation_status === 'IDENTIFICADO'
+              ) {
+                hasPreviousIdentificationCron = true
+                break
+              }
+            }
+          }
+        } catch (_) {}
+
+        const isIdentifiedNowCron =
+          isClientAuth || hasPreviousIdentificationCron || hasProvidedIdentityDataCron
+
+        const isMeetingIntentCron =
+          lowerContent.includes('reuniao') ||
+          lowerContent.includes('reunião') ||
+          lowerContent.includes('agendar') ||
+          lowerContent.includes('horario') ||
+          lowerContent.includes('horário') ||
+          lowerContent.includes('marcar')
+
         const asksFiscal =
-          lowerContent.includes('cpf') ||
-          lowerContent.includes('cnpj') ||
-          lowerContent.includes('faturamento') ||
-          lowerContent.includes('extrato') ||
-          lowerContent.includes('imposto de renda') ||
-          lowerContent.includes('darf') ||
-          lowerContent.includes('das')
+          !isMeetingIntentCron &&
+          (lowerContent.includes('faturamento') ||
+            lowerContent.includes('extrato') ||
+            lowerContent.includes('imposto de renda') ||
+            lowerContent.includes('declaracao') ||
+            lowerContent.includes('declaração') ||
+            lowerContent.includes('folha de pagamento') ||
+            lowerContent.includes('saldo') ||
+            lowerContent.includes('lucro') ||
+            lowerContent.includes('pro-labore') ||
+            lowerContent.includes('pró-labore'))
 
         const sendCronReply = (text, targetStatus) => {
           try {
@@ -1385,9 +1655,39 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
           }
         }
 
-        if (!isClientAuth && asksFiscal) {
+        if (!isIdentifiedNowCron && asksFiscal) {
+          let isConsecutiveLgpdDupCron = false
+          try {
+            const lastOutsCron = $app.findRecordsByFilter(
+              'whatsapp_messages',
+              `(phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}') && direction = 'outbound'`,
+              '-message_time',
+              5,
+              0,
+            )
+            if (lastOutsCron && lastOutsCron.length > 0) {
+              const prevTxtCron = (lastOutsCron[0].getString('content') || '').toLowerCase()
+              const prevMetaCron = lastOutsCron[0].get('meta') || {}
+              if (
+                prevMetaCron.agent === 'lgpd_refusal' ||
+                prevTxtCron.includes('por motivos de segurança e conformidade com a lgpd')
+              ) {
+                isConsecutiveLgpdDupCron = true
+              }
+            }
+          } catch (_) {}
+
+          if (isConsecutiveLgpdDupCron) {
+            console.log(`[whatsapp_cron] Resposta LGPD consecutiva BLOQUEADA para ${pPhone}.`)
+            try {
+              latestRec.set('status', 'triada')
+              $app.save(latestRec)
+            } catch (_) {}
+            continue
+          }
+
           const LGPD_MSG =
-            'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir.'
+            'Por motivos de segurança e conformidade com a LGPD, preciso que você confirme sua identidade no nosso canal seguro antes de prosseguir com dados fiscais sensíveis.'
           sendCronReply(LGPD_MSG, 'triada')
           continue
         }
@@ -1416,19 +1716,45 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
           continue
         }
 
+        // Checar se já existe mensagem outbound anterior na conversa para travar re-saudação (Prompt 2)
+        let hasPriorOutboundsCron = false
+        try {
+          const pOutsCron = $app.findRecordsByFilter(
+            'whatsapp_messages',
+            `(phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}') && direction = 'outbound'`,
+            '-created',
+            1,
+            0,
+          )
+          if (pOutsCron && pOutsCron.length > 0) hasPriorOutboundsCron = true
+        } catch (_) {}
+
         let replyContent = ''
         let usedAgentSlug = 'agente-atendimento'
 
         if (defaultAdminId && latest.content) {
+          const statusValidationStr = isIdentifiedNowCron ? 'IDENTIFICADO' : 'NÃO_IDENTIFICADO'
           const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP - POLLING CRON]
 Remetente: ${latest.contactName || 'Desconhecido'} (${pPhone})
+Classificação da Base: ${isClientAuth ? 'CLIENTE_ATUAL' : 'DESCONHECIDO'}
+Status de Validação Cadastral: ${statusValidationStr}
 Cliente Autenticado: ${isClientAuth ? 'SIM' : 'NÃO'}
+Conversa em Andamento: ${hasPriorOutboundsCron ? 'SIM (PROIBIDO RE-SAUDAR / PROIBIDO DIZER OLÁ OU BOAS-VINDAS)' : 'NÃO (PRIMEIRA MENSAGEM DO CHAT)'}
 Mensagem: "${latest.content}"
 
 DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA!):
-- Você é o assistente virtual inteligente Ô Vila! do escritório Vilamaior Contabilidade.
-- Responda com cordialidade, simpatia, precisão e clareza para leitura rápida no WhatsApp.
-- Apresente-se amigavelmente e forneça a orientação necessária.`
+1. REGRA ABSOLUTA DE NÃO RE-SAUDAÇÃO:
+   ${hasPriorOutboundsCron ? '- ATENÇÃO: CONVERSA EM ANDAMENTO! NUNCA repita a saudação inicial ("Olá", "Aqui é o Ô Vila", "Como posso ajudar hoje?"). Prossiga DIRETO ao assunto respondendo o que o cliente disse.' : '- Esta é a PRIMEIRA mensagem: acolha cordialmente e pergunte o objetivo.'}
+2. MEMÓRIA DE ESTADO E FLUXO DE CONCLUSÃO DE AGENDAMENTO (REUNIÃO):
+   - Passo 1 (Captura): O cliente informa que quer reunião / data / horário (ex: "amanhã às 8:30" ou "revisão de documentos").
+   - Passo 2 (Confirmação Direta): Se o cliente já informou data, horário ou objetivo, NÃO torne a perguntar o que ele já disse.
+   - Passo 3 (Fechamento e Escalamento): Assim que o cliente fornecer a preferência (ex: "Manhã"), CONSOLIDE IMEDIATAMENTE, dispare [ESCALONAR: REUNIAO] e envie a mensagem de confirmação final exata:
+     "Perfeito, [Nome]! Sua reunião para [Data/Horário e Assunto] está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes."
+3. STATUS IDENTIFICADO E LGPD:
+   - Status atual: ${statusValidationStr}. Se o cliente forneceu Nome, CPF/CNPJ ou Telefone, considere-o IDENTIFICADO e avance direto sem pedir cadastro.
+   - Proibido loop de LGPD ou re-perguntas desnecessárias se o dado já foi entregue. Validação rígida LGPD apenas para dados fiscais confidenciais pedidos sem identificação.
+4. REGRAS RÍGIDAS:
+   - Responda com cordialidade, simpatia, precisão e clareza para leitura rápida no WhatsApp.`
 
           try {
             console.log(
@@ -1503,7 +1829,8 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
         const defaultGreeting =
           config.getString('default_greeting') ||
           'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
-        sendCronReply(replyContent || defaultGreeting, 'triada')
+        const targetStatusCron = isIdentifiedNowCron ? 'identificado' : 'triada'
+        sendCronReply(replyContent || defaultGreeting, targetStatusCron)
       }
     }
 

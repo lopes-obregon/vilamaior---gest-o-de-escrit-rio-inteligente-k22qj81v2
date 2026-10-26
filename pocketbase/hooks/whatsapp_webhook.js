@@ -865,6 +865,62 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       continue
     }
 
+    // 7.0.0 TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
+    // Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
+    // Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+    let isLastMsgFromBot = false
+    try {
+      const recentChatRecords = $app.findRecordsByFilter(
+        'whatsapp_messages',
+        `phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}'`,
+        '-created',
+        5,
+        0,
+      )
+      if (recentChatRecords && recentChatRecords.length > 0) {
+        // Ordenar rigorosamente pela data mais recente (message_time ou created)
+        recentChatRecords.sort((a, b) => {
+          const tA = new Date(a.getString('message_time') || a.getString('created') || 0).getTime()
+          const tB = new Date(b.getString('message_time') || b.getString('created') || 0).getTime()
+          return tB - tA
+        })
+        const absoluteLastMsg = recentChatRecords[0]
+        if (absoluteLastMsg && absoluteLastMsg.id !== msgRecord.id) {
+          const lastDir = absoluteLastMsg.getString('direction')
+          const lastMeta = absoluteLastMsg.get('meta') || {}
+          const isBot =
+            lastDir === 'outbound' &&
+            (lastMeta.origin === 'ai_agent' ||
+              lastMeta.auto_reply === true ||
+              lastMeta.auto_replied === true ||
+              lastMeta.via === 'evolution_polling' ||
+              lastMeta.via === 'evolution_polling_cron' ||
+              lastMeta.via === 'manual_ai_reply')
+          if (isBot) {
+            isLastMsgFromBot = true
+          }
+        }
+      }
+    } catch (lastMsgCheckErr) {
+      console.warn('[whatsapp_webhook] Erro ao checar última mensagem do chat:', lastMsgCheckErr)
+    }
+
+    if (isLastMsgFromBot) {
+      console.log(
+        `[whatsapp_webhook] BLOQUEIO DE DISPARO: última mensagem da conversa de ${cleanDigits} já é do bot/IA. Disparo autônomo cancelado.`,
+      )
+      results.push({
+        id: msgRecord.id,
+        phone: cleanDigits,
+        status: isIdentifiedNow ? 'identificado' : 'recebida',
+        classification: classification,
+        priority: priority,
+        auto_reply: null,
+        blocked_reason: 'última mensagem é do bot',
+      })
+      continue
+    }
+
     // 7.0. Verificar se o remetente já enviou mensagens anteriores (contato recorrente)
     // REQUISITO DO USUÁRIO: O atendimento automático deve responder em conversas antigas e novas.
     // Apenas silencia contatos recorrentes se explicitamente configurado com false no whatsapp_config.
@@ -1261,30 +1317,42 @@ ${visionAnalysisText}
           visionContextNotice = `\n\n[AVISO DE MÍDIA]: O cliente enviou uma imagem, mas o módulo de leitura visual automática não pôde processá-la agora. Informe com simpatia que recebeu a imagem, mas que não conseguiu visualizá-la claramente e peça gentilmente que ele descreva brevemente do que se trata ou reenvie o arquivo.`
         }
 
+        // Guard de conversa em andamento / histórico para impedir re-saudação (Prompt 2)
+        let isConversationInProgress = false
+        try {
+          const priorOutbounds = $app.findRecordsByFilter(
+            'whatsapp_messages',
+            `(phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}') && direction = 'outbound'`,
+            '-created',
+            1,
+            0,
+          )
+          if (priorOutbounds && priorOutbounds.length > 0) {
+            isConversationInProgress = true
+          }
+        } catch (_) {}
+
         const statusValidationStr = isIdentifiedNow ? 'IDENTIFICADO' : 'NÃO_IDENTIFICADO'
         const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
 Remetente: ${contactDisplayName || 'Desconhecido'} (${cleanDigits || rawPhone})
 Classificação da Base: ${classification.toUpperCase()}
 Status de Validação Cadastral: ${statusValidationStr}
 Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
+Conversa em Andamento: ${isConversationInProgress ? 'SIM (PROIBIDO RE-SAUDAR / PROIBIDO DIZER OLÁ OU BOAS-VINDAS)' : 'NÃO (PRIMEIRA MENSAGEM DO CHAT)'}
 Prioridade: ${priority.toUpperCase()}
 Mensagem do Interlocutor: "${content || '[Imagem enviada]'}"${visionContextNotice}
 
-DIRETRIZES DO AGENTE DE ATENDIMENTO INICIAL (Ô VILA! - VILAMAIOR CONTABILIDADE):
-1. CORREÇÃO DE LOOP E LGPD:
-   - NUNCA repita a mesma confirmação ou mensagem LGPD consecutiva.
-   - Status de validação atual: ${statusValidationStr}. Se o cliente forneceu Nome, CPF/CNPJ ou Telefone, considere-o IDENTIFICADO e avance imediatamente.
-   - Não exija validação rígida/LGPD para dúvidas gerais ou agendamentos. APROVE O ATENDIMENTO DIRETAMENTE.
-2. FLUXO DE AGENDAMENTO RÁPIDO DE REUNIÃO:
-   - Se o cliente solicitar reunião ou horário ("quero marcar uma reunião", "falar com alguém", "agendar horário"):
-     1. Capture o nome e objetivo principal.
-     2. Forneça horários/datas disponíveis ou informe que a equipe confirmará.
-     3. Confirme a solicitação e acolha sem solicitar cadastros longos ou validações extras.
-     Sinalize [ESCALONAR: REUNIAO] no final.
-3. DIRETRIZES DE ROTEAMENTO:
-   - Diretriz 1 (Operacional/Alterações): Transferir para o [Agente Operacional do Sistema] (Ô Vila!) se pedir alterações em faturas/dados cadastrais.
-   - Diretriz 2 (Agendamentos/Atendimento Humano): Confirmar data/horário preferido e encaminhar a pauta para a equipe responsável.
-   - Diretriz 3 (Consultas Cadastrais): Permitir consulta rápida aos dados de clientes já cadastrados.
+DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (Ô VILA! - VILAMAIOR CONTABILIDADE):
+1. REGRA ABSOLUTA DE NÃO RE-SAUDAÇÃO:
+   ${isConversationInProgress ? '- ATENÇÃO: CONVERSA EM ANDAMENTO! NUNCA repita a saudação inicial ("Olá", "Aqui é o Ô Vila", "Como posso ajudar hoje?"). Prossiga DIRETO ao assunto respondendo o que o cliente disse.' : '- Esta é a PRIMEIRA mensagem: acolha cordialmente e pergunte o objetivo.'}
+2. MEMÓRIA DE ESTADO E FLUXO DE CONCLUSÃO DE AGENDAMENTO (REUNIÃO):
+   - Passo 1 (Captura): O cliente informa que quer reunião / data / horário (ex: "amanhã às 8:30" ou "revisão de documentos").
+   - Passo 2 (Confirmação Direta): Se o cliente já informou data, horário ou objetivo, NÃO torne a perguntar o que ele já disse.
+   - Passo 3 (Fechamento e Escalamento): Assim que o cliente fornecer a preferência (ex: "Manhã"), CONSOLIDE IMEDIATAMENTE, dispare a tag [ESCALONAR: REUNIAO] e envie a mensagem de confirmação final exata:
+     "Perfeito, [Nome]! Sua reunião para [Data/Horário e Assunto] está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes."
+3. STATUS IDENTIFICADO E LGPD:
+   - Status atual: ${statusValidationStr}. Se o cliente forneceu Nome, CPF/CNPJ ou Telefone, considere-o IDENTIFICADO e avance direto sem pedir cadastro.
+   - Proibido loop de LGPD ou re-perguntas desnecessárias se o dado já foi entregue. Validação rígida LGPD apenas para dados fiscais confidenciais pedidos sem identificação.
 4. REGRAS RÍGIDAS:
    - Responda de forma cordial, humana, direta e objetiva para WhatsApp.`
 
