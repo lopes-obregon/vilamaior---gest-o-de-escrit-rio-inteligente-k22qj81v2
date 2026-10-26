@@ -63,21 +63,28 @@ routerAdd(
       return e.badRequestError('Telefone de destino ou client_id com telefone é obrigatório')
     }
 
-    // Normalizar telefone para formato padrão E.164 sem + (ex: 5567998552127)
-    let rawDigits = targetPhone.replace(/\D/g, '')
-    while (rawDigits.startsWith('0')) {
-      rawDigits = rawDigits.slice(1)
-    }
-    let normalizedPhone = rawDigits
-    if (rawDigits.length === 10 || rawDigits.length === 11) {
-      normalizedPhone = '55' + rawDigits
-    } else if (rawDigits.startsWith('55') && (rawDigits.length === 12 || rawDigits.length === 13)) {
-      normalizedPhone = rawDigits
-    } else if (rawDigits.startsWith('5555') && rawDigits.length >= 14) {
-      normalizedPhone = rawDigits.slice(2)
+    // Função canônica para sanitizar telefone: remover caracteres especiais (), -, +, espaços
+    // e garantir código do país 55 e DDD presentes (E.164 sem +)
+    const sanitizePhoneDigits = (raw) => {
+      if (!raw) return ''
+      let digits = String(raw).replace(/\D/g, '')
+      while (digits.startsWith('0')) {
+        digits = digits.slice(1)
+      }
+      if (!digits) return ''
+      if (digits.startsWith('55')) {
+        if (digits.length === 12 || digits.length === 13) return digits
+        if (digits.startsWith('5555') && (digits.length === 14 || digits.length === 15)) {
+          return digits.slice(2)
+        }
+      }
+      if (digits.length === 10 || digits.length === 11) {
+        return '55' + digits
+      }
+      return digits
     }
 
-    const cleanDigits = normalizedPhone
+    const cleanDigits = sanitizePhoneDigits(targetPhone)
 
     // Se temos phone mas não temos client_id, tentar identificar
     if (!clientId) {
@@ -313,12 +320,14 @@ routerAdd(
         let payload = null
 
         if (!isMediaSend) {
-          // Disparo de texto simples
+          // Disparo de texto simples conforme especificação Evolution API:
+          // Rota: POST /message/sendText/{instancia}
+          // Header: apikey
+          // Payload: { "number": "55XX9XXXXXXXX", "text": "Conteúdo da mensagem..." }
           sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
           payload = {
             number: cleanDigits,
             text: displayContent,
-            textMessage: { text: displayContent },
           }
         } else if (mediaType === 'voice') {
           // Envio como Voice Note (PTT / mensagem de voz gravada do WhatsApp)
@@ -494,19 +503,36 @@ routerAdd(
 
         // Tratar erro do Gateway extraindo a mensagem real
         let detailedError = `HTTP ${res.statusCode}`
+        let parsedEvoResponse = null
         try {
-          const parsed = res.json || JSON.parse(rawBody || '{}')
-          if (parsed.response && parsed.response.message) {
-            const m = parsed.response.message
-            detailedError = Array.isArray(m) ? m.join('; ') : String(m)
-          } else if (parsed.message) {
-            const m = parsed.message
-            detailedError = Array.isArray(m) ? m.join('; ') : String(m)
-          } else if (parsed.error) {
-            detailedError = String(parsed.error)
+          parsedEvoResponse = res.json || JSON.parse(rawBody || '{}')
+          if (
+            parsedEvoResponse &&
+            parsedEvoResponse.response &&
+            parsedEvoResponse.response.message
+          ) {
+            const m = parsedEvoResponse.response.message
+            if (Array.isArray(m)) {
+              detailedError = m
+                .map((it) => (typeof it === 'object' ? JSON.stringify(it) : String(it)))
+                .join('; ')
+            } else if (typeof m === 'object') {
+              detailedError = JSON.stringify(m)
+            } else {
+              detailedError = String(m)
+            }
+          } else if (parsedEvoResponse && parsedEvoResponse.message) {
+            const m = parsedEvoResponse.message
+            detailedError = Array.isArray(m)
+              ? m.join('; ')
+              : typeof m === 'object'
+                ? JSON.stringify(m)
+                : String(m)
+          } else if (parsedEvoResponse && parsedEvoResponse.error) {
+            detailedError = String(parsedEvoResponse.error)
           }
         } catch (_) {
-          if (rawBody && rawBody.length < 300) {
+          if (rawBody && rawBody.length < 500) {
             detailedError = rawBody
           }
         }
@@ -539,10 +565,11 @@ routerAdd(
             'Chave de API (apikey) do Gateway inválida ou não autorizada. Verifique suas credenciais em Configurações > WhatsApp.'
         } else if (
           lowerErr.includes('exists: false') ||
+          lowerErr.includes('exists":false') ||
           lowerErr.includes('number not exists') ||
           lowerErr.includes('invalid number')
         ) {
-          userMessage = `O número de telefone informado (${cleanDigits}) é inválido ou não possui conta de WhatsApp ativa.`
+          userMessage = `O número de telefone informado (${cleanDigits}) não possui conta de WhatsApp ativa ou foi rejeitado pela Evolution API (${detailedError}).`
         }
 
         msgRecord.set('status', 'failed')

@@ -1242,18 +1242,116 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
       msgRecord.set('status', isEscalated ? 'encaminhada' : 'triada')
       $app.save(msgRecord)
 
-      // Disparar resposta automática
-      enviarRespostaWhatsApp(
-        cleanDigits,
-        finalReply,
-        clientId,
-        contactDisplayName,
-        waConfig,
-        msgCol,
-        priority,
-        classification,
-        chosenAgentSlug || 'agente-atendimento',
-      )
+      // Disparar resposta automática inline
+      if (cleanDigits && finalReply) {
+        let content = String(finalReply || '').slice(0, 5000)
+        const provider = (waConfig && waConfig.getString('provider')) || 'none'
+        let sentSuccess = false
+        let gStatusCode = 0
+        let gRawBody = ''
+
+        if (provider === 'gateway') {
+          const apiUrl = waConfig.getString('api_url')
+          const instanceName = waConfig.getString('instance_name')
+          const token = waConfig.getString('api_token')
+          if (apiUrl && token && instanceName) {
+            try {
+              const baseUrl = apiUrl.replace(/\/+$/, '')
+              // Rota oficial Evolution API: POST /message/sendText/{instancia}
+              const sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
+              console.log(
+                '[whatsapp_webhook] Disparando resposta automática via gateway:',
+                sendUrl,
+                'para:',
+                cleanDigits,
+              )
+              const gRes = $http.send({
+                url: sendUrl,
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', apikey: token },
+                body: JSON.stringify({
+                  number: cleanDigits,
+                  text: content,
+                }),
+                timeout: 25,
+              })
+              gStatusCode = gRes.statusCode || 0
+              gRawBody = (gRes.raw || '').toString()
+              console.log(
+                `[whatsapp_webhook] Resposta gateway HTTP ${gStatusCode}. Body: ${gRawBody.slice(0, 500)}`,
+              )
+              if (gStatusCode >= 200 && gStatusCode < 300) {
+                sentSuccess = true
+              } else {
+                console.error(
+                  `[whatsapp_webhook] FALHA Gateway ao enviar para ${cleanDigits}: HTTP ${gStatusCode}. Detalhe JSON: ${gRawBody.slice(0, 500)}`,
+                )
+              }
+            } catch (gErr) {
+              console.error('[whatsapp_webhook] Erro ao enviar resposta via gateway:', gErr)
+              gRawBody = (gErr && gErr.message) || String(gErr)
+            }
+          }
+        } else if (provider === 'meta_cloud') {
+          const phoneId = waConfig.getString('phone_number_id')
+          const token = waConfig.getString('api_token')
+          if (phoneId && token) {
+            try {
+              const metaRes = $http.send({
+                url: `https://graph.facebook.com/v19.0/${phoneId}/messages`,
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  messaging_product: 'whatsapp',
+                  recipient_type: 'individual',
+                  to: cleanDigits,
+                  type: 'text',
+                  text: { preview_url: false, body: content },
+                }),
+                timeout: 20,
+              })
+              if (metaRes.statusCode >= 200 && metaRes.statusCode < 300) sentSuccess = true
+            } catch (mErr) {
+              console.warn('[whatsapp_webhook] Erro ao enviar resposta via meta_cloud:', mErr)
+            }
+          }
+        }
+
+        const outRecord = new Record(msgCol)
+        outRecord.set('phone', cleanDigits)
+        outRecord.set('contact_name', contactDisplayName || 'Interlocutor WhatsApp')
+        if (clientId) outRecord.set('client_id', clientId)
+        outRecord.set('direction', 'outbound')
+        outRecord.set('content', content)
+        outRecord.set('classification', classification || 'desconhecido')
+        outRecord.set('priority', priority || 'baixa')
+        outRecord.set('read', true)
+        outRecord.set('message_time', new Date().toISOString())
+
+        if (provider === 'none') {
+          outRecord.set('status', 'triada')
+          outRecord.set('meta', {
+            origin: 'ai_agent',
+            auto_reply: true,
+            agent: chosenAgentSlug || 'agente-atendimento',
+            sent_at: new Date().toISOString(),
+          })
+        } else {
+          outRecord.set('status', sentSuccess ? 'sent' : 'failed')
+          const outMeta = {
+            origin: 'ai_agent',
+            auto_reply: true,
+            agent: chosenAgentSlug || 'agente-atendimento',
+            sent_at: new Date().toISOString(),
+            status_code: gStatusCode,
+          }
+          if (!sentSuccess && gRawBody) {
+            outMeta.gateway_error = gRawBody.slice(0, 500)
+          }
+          outRecord.set('meta', outMeta)
+        }
+        $app.save(outRecord)
+      }
     } catch (saveReplyErr) {
       console.warn(
         `[whatsapp_webhook] Erro ao gravar status/resposta automática para ${cleanDigits}:`,
@@ -1272,139 +1370,10 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
     })
   }
 
+  // Envio de resposta automática inline no loop
   return e.json(200, {
     success: true,
     processed_count: results.length,
     results: results,
   })
-
-  // Função auxiliar de envio dentro do mesmo escopo
-  function enviarRespostaWhatsApp(
-    toPhone,
-    text,
-    cId,
-    cName,
-    config,
-    messagesCollection,
-    prio,
-    classif,
-    agentSlugUsed,
-  ) {
-    if (!toPhone || !text) return
-
-    try {
-      let content = String(text || '').slice(0, 5000)
-      const outRecord = new Record(messagesCollection)
-      outRecord.set('phone', toPhone)
-      outRecord.set('contact_name', cName || 'Interlocutor WhatsApp')
-      if (cId) outRecord.set('client_id', cId)
-      outRecord.set('direction', 'outbound')
-      outRecord.set('content', content)
-      outRecord.set('classification', classif || 'desconhecido')
-      outRecord.set('priority', prio || 'baixa')
-      outRecord.set('status', 'pending')
-      outRecord.set('read', true)
-      outRecord.set('meta', {
-        origin: 'ai_agent',
-        auto_reply: true,
-        agent: agentSlugUsed || 'agente-atendimento',
-        sent_at: new Date().toISOString(),
-      })
-      $app.save(outRecord)
-
-      const provider = (config && config.getString('provider')) || 'none'
-      let sentSuccess = false
-      let gStatusCode = 0
-      let gRawBody = ''
-
-      if (provider === 'gateway') {
-        const apiUrl = config.getString('api_url')
-        const instanceName = config.getString('instance_name')
-        const token = config.getString('api_token')
-        if (apiUrl && token && instanceName) {
-          try {
-            const baseUrl = apiUrl.replace(/\/+$/, '')
-            const sendUrl = baseUrl + '/message/sendText/' + encodeURIComponent(instanceName)
-            console.log(
-              '[whatsapp_webhook] Disparando resposta automática via gateway:',
-              sendUrl,
-              'para:',
-              toPhone,
-            )
-            const gRes = $http.send({
-              url: sendUrl,
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', apikey: token },
-              body: JSON.stringify({
-                number: toPhone,
-                text: content,
-                textMessage: { text: content },
-              }),
-              timeout: 25,
-            })
-            gStatusCode = gRes.statusCode || 0
-            gRawBody = (gRes.raw || '').toString()
-            console.log(
-              `[whatsapp_webhook] Resposta gateway HTTP ${gStatusCode}. Body: ${gRawBody.slice(0, 500)}`,
-            )
-            if (gStatusCode >= 200 && gStatusCode < 300) {
-              sentSuccess = true
-            } else {
-              console.error(
-                `[whatsapp_webhook] FALHA Gateway ao enviar para ${toPhone}: HTTP ${gStatusCode}. Body: ${gRawBody.slice(0, 500)}`,
-              )
-            }
-          } catch (gErr) {
-            console.error('[whatsapp_webhook] Erro ao enviar resposta via gateway:', gErr)
-            gRawBody = (gErr && gErr.message) || String(gErr)
-          }
-        }
-      } else if (provider === 'meta_cloud') {
-        const phoneId = config.getString('phone_number_id')
-        const token = config.getString('api_token')
-        if (phoneId && token) {
-          try {
-            const metaRes = $http.send({
-              url: `https://graph.facebook.com/v19.0/${phoneId}/messages`,
-              method: 'POST',
-              headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                messaging_product: 'whatsapp',
-                recipient_type: 'individual',
-                to: toPhone,
-                type: 'text',
-                text: { preview_url: false, body: content },
-              }),
-              timeout: 20,
-            })
-            if (metaRes.statusCode >= 200 && metaRes.statusCode < 300) sentSuccess = true
-          } catch (mErr) {
-            console.warn('[whatsapp_webhook] Erro ao enviar resposta via meta_cloud:', mErr)
-          }
-        }
-      }
-
-      if (provider === 'none') {
-        outRecord.set('status', 'triada')
-      } else {
-        outRecord.set('status', sentSuccess ? 'sent' : 'failed')
-        if (!sentSuccess && gRawBody) {
-          outRecord.set('meta', {
-            origin: 'ai_agent',
-            auto_reply: true,
-            agent: agentSlugUsed || 'agente-atendimento',
-            sent_at: new Date().toISOString(),
-            status_code: gStatusCode,
-            gateway_error: gRawBody.slice(0, 500),
-          })
-        }
-      }
-      $app.save(outRecord)
-    } catch (sendWrapErr) {
-      console.warn(
-        `[whatsapp_webhook] Erro ao gravar outbound/auto-reply para ${toPhone} (motivo=${(sendWrapErr && sendWrapErr.message) || String(sendWrapErr)}):`,
-        sendWrapErr,
-      )
-    }
-  }
 })

@@ -262,21 +262,47 @@ routerAdd(
           continue
         }
 
-        let rawJidNum = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
-        // Se o remoteJid for @lid ou não for número E.164 tradicional, verificar se o payload traz o número real
-        // na chave participant, sender, remoteJid ou key.participant
-        let realPhoneDigits = rawJidNum
+        // Se remoteJid for @lid, não é um número de telefone roteável para envio via WhatsApp!
+        const isLidRemote = remoteJid.includes('@lid')
+        let realPhoneDigits = ''
+
         const participantJid = (key.participant || m.participant || '').toString()
         if (participantJid && !participantJid.includes('@lid')) {
-          const partDigits = participantJid.replace(/@.*$/, '').replace(/\D/g, '')
-          if (
-            partDigits &&
-            (partDigits.startsWith('55') || partDigits.length === 10 || partDigits.length === 11)
-          ) {
-            realPhoneDigits = partDigits
+          realPhoneDigits = participantJid.replace(/@.*$/, '').replace(/\D/g, '')
+        }
+        if (!realPhoneDigits && !isLidRemote) {
+          realPhoneDigits = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+        }
+
+        // Se ainda não temos número roteável ou for LID puro, verificar se o payload traz jid com s.whatsapp.net
+        if (!realPhoneDigits || realPhoneDigits.length > 13) {
+          const rawJsonStr = JSON.stringify(m)
+          const netMatches = rawJsonStr.match(/(\d{10,13})@s\.whatsapp\.net/g)
+          if (netMatches && netMatches.length > 0) {
+            for (let nmi = 0; nmi < netMatches.length; nmi++) {
+              const cand = netMatches[nmi].replace(/@.*$/, '').replace(/\D/g, '')
+              if (cand && (cand.startsWith('55') || cand.length === 10 || cand.length === 11)) {
+                realPhoneDigits = cand
+                break
+              }
+            }
           }
         }
-        const phoneDigits = realPhoneDigits
+
+        if (isLidRemote && (!realPhoneDigits || realPhoneDigits.length > 13)) {
+          // Ignorar LID interno pois a Evolution API recusa com 400 exists:false
+          continue
+        }
+
+        let cleanDigits = String(realPhoneDigits || '').replace(/\D/g, '')
+        while (cleanDigits.startsWith('0')) cleanDigits = cleanDigits.slice(1)
+        if (cleanDigits.startsWith('55')) {
+          if (cleanDigits.startsWith('5555') && cleanDigits.length >= 14)
+            cleanDigits = cleanDigits.slice(2)
+        } else if (cleanDigits.length === 10 || cleanDigits.length === 11) {
+          cleanDigits = '55' + cleanDigits
+        }
+        const phoneDigits = cleanDigits
         if (!phoneDigits || phoneDigits.length < 10) continue
 
         let text = ''
@@ -545,15 +571,19 @@ routerAdd(
               )
 
               try {
+                // Rota técnica da Evolution API:
+                // POST /message/sendText/{instancia}
+                // Header: apikey
+                // Payload: { "number": "55XX9XXXXXXXX", "text": "..." }
+                const evoSendPayload = {
+                  number: pPhone,
+                  text: outContent,
+                }
                 const sRes = $http.send({
                   url: sendUrl,
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', apikey: apiToken },
-                  body: JSON.stringify({
-                    number: pPhone,
-                    text: outContent,
-                    textMessage: { text: outContent },
-                  }),
+                  body: JSON.stringify(evoSendPayload),
                   timeout: 25,
                 })
                 evoStatusCode = sRes.statusCode || 0
@@ -566,7 +596,7 @@ routerAdd(
                   )
                 } else {
                   console.error(
-                    `[whatsapp_poll] FALHA Evolution API ao enviar para ${pPhone}: HTTP ${evoStatusCode}. Resposta: ${evoRawBody.slice(0, 500)}`,
+                    `[whatsapp_poll] FALHA Evolution API ao enviar para ${pPhone}: HTTP ${evoStatusCode}. Resposta JSON retornado pela Evolution API: ${evoRawBody.slice(0, 500)}`,
                   )
                 }
               } catch (httpErr) {
@@ -840,6 +870,26 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       return
     }
 
+    // Função de sanitização canônica de telefone E.164 com 55 e DDD (rejeita LIDs internos)
+    const sanitizePhoneDigits = (raw) => {
+      if (!raw) return ''
+      let digits = String(raw).replace(/\D/g, '')
+      while (digits.startsWith('0')) {
+        digits = digits.slice(1)
+      }
+      if (!digits) return ''
+      if (digits.startsWith('55')) {
+        if (digits.length === 12 || digits.length === 13) return digits
+        if (digits.startsWith('5555') && (digits.length === 14 || digits.length === 15)) {
+          return digits.slice(2)
+        }
+      }
+      if (digits.length === 10 || digits.length === 11) {
+        return '55' + digits
+      }
+      return digits
+    }
+
     const baseUrl = apiUrl.replace(/\/+$/, '')
     const headers = {
       'Content-Type': 'application/json',
@@ -958,20 +1008,42 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
 
       if (!remoteJid || remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) continue
 
-      let rawJidNum = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
-      let realPhoneDigits = rawJidNum
+      // Se remoteJid for @lid, não é um número de telefone roteável para envio via WhatsApp!
+      const isLidRemote = remoteJid.includes('@lid')
+      let realPhoneDigits = ''
+
       const participantJid = (key.participant || m.participant || '').toString()
       if (participantJid && !participantJid.includes('@lid')) {
-        const partDigits = participantJid.replace(/@.*$/, '').replace(/\D/g, '')
-        if (
-          partDigits &&
-          (partDigits.startsWith('55') || partDigits.length === 10 || partDigits.length === 11)
-        ) {
-          realPhoneDigits = partDigits
+        realPhoneDigits = participantJid.replace(/@.*$/, '').replace(/\D/g, '')
+      }
+      if (!realPhoneDigits && !isLidRemote) {
+        realPhoneDigits = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+      }
+
+      // Se ainda não temos número roteável ou for LID puro, verificar se o payload traz jid com s.whatsapp.net
+      if (!realPhoneDigits || realPhoneDigits.length > 13) {
+        const rawJsonStr = JSON.stringify(m)
+        const netMatches = rawJsonStr.match(/(\d{10,13})@s\.whatsapp\.net/g)
+        if (netMatches && netMatches.length > 0) {
+          for (let nmi = 0; nmi < netMatches.length; nmi++) {
+            const cand = netMatches[nmi].replace(/@.*$/, '').replace(/\D/g, '')
+            if (cand && (cand.startsWith('55') || cand.length === 10 || cand.length === 11)) {
+              realPhoneDigits = cand
+              break
+            }
+          }
         }
       }
-      const phoneDigits = realPhoneDigits
-      if (!phoneDigits || phoneDigits.length < 10) continue
+
+      // Se mesmo assim não achou número válido ou ainda parece um LID interno (ex: 14 dígitos ou mais sem 55)
+      if (isLidRemote && (!realPhoneDigits || realPhoneDigits.length > 13)) {
+        // Ignorar LID interno pois a Evolution API recusa com 400 exists:false
+        continue
+      }
+
+      const cleanPhone = sanitizePhoneDigits(realPhoneDigits)
+      if (!cleanPhone || cleanPhone.length < 10) continue
+      const phoneDigits = cleanPhone
 
       let text = ''
       let mediaType = ''
@@ -1227,15 +1299,19 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
             )
 
             try {
+              // Rota técnica da Evolution API:
+              // POST /message/sendText/{instancia}
+              // Header: apikey
+              // Payload: { "number": "55XX9XXXXXXXX", "text": "..." }
+              const evoSendPayload = {
+                number: pPhone,
+                text: outContent,
+              }
               const sRes = $http.send({
                 url: sendUrl,
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', apikey: apiToken },
-                body: JSON.stringify({
-                  number: pPhone,
-                  text: outContent,
-                  textMessage: { text: outContent },
-                }),
+                body: JSON.stringify(evoSendPayload),
                 timeout: 25,
               })
               evoStatusCode = sRes.statusCode || 0
@@ -1248,7 +1324,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
                 )
               } else {
                 console.error(
-                  `[whatsapp_cron] FALHA Evolution API ao enviar para ${pPhone}: HTTP ${evoStatusCode}. Resposta: ${evoRawBody.slice(0, 500)}`,
+                  `[whatsapp_cron] FALHA Evolution API ao enviar para ${pPhone}: HTTP ${evoStatusCode}. Resposta JSON retornado pela Evolution API: ${evoRawBody.slice(0, 500)}`,
                 )
               }
             } catch (cronSendErr) {

@@ -1147,9 +1147,16 @@ function WhatsAppView() {
       setMessages(sanitized)
     } catch (err: any) {
       console.error('Erro no disparo WhatsApp:', err)
-      const msg = err?.data?.message || err?.message || 'Falha ao enviar resposta via WhatsApp.'
-      setSendInlineError(msg)
-      toast.error(msg)
+      const rawMsg = err?.data?.message || err?.message || ''
+      let userFacingMsg = rawMsg
+      if (!userFacingMsg || userFacingMsg.includes('Falha na requisição')) {
+        userFacingMsg =
+          'Erro ao enviar via WhatsApp: Instância desconectada ou chave de API inválida'
+      } else if (!userFacingMsg.toLowerCase().startsWith('erro ao enviar via whatsapp')) {
+        userFacingMsg = `Erro ao enviar via WhatsApp: ${userFacingMsg}`
+      }
+      setSendInlineError(userFacingMsg)
+      toast.error(userFacingMsg)
     } finally {
       setSending(false)
     }

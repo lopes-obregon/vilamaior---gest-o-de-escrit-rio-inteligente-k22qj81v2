@@ -85,8 +85,28 @@ routerAdd(
         })
       }
 
+      // Função canônica para sanitizar telefone (E.164 com 55 e DDD)
+      const sanitizePhoneDigits = (raw) => {
+        if (!raw) return ''
+        let digits = String(raw).replace(/\D/g, '')
+        while (digits.startsWith('0')) {
+          digits = digits.slice(1)
+        }
+        if (!digits) return ''
+        if (digits.startsWith('55')) {
+          if (digits.length === 12 || digits.length === 13) return digits
+          if (digits.startsWith('5555') && (digits.length === 14 || digits.length === 15)) {
+            return digits.slice(2)
+          }
+        }
+        if (digits.length === 10 || digits.length === 11) {
+          return '55' + digits
+        }
+        return digits
+      }
+
       // Resolver cliente e telefone
-      let resolvedPhone = rawPhone.replace(/\D/g, '')
+      let resolvedPhone = sanitizePhoneDigits(rawPhone)
       let resolvedClient = null
       let contactDisplayName = ''
 
@@ -330,10 +350,18 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       if (provider === 'gateway') {
         try {
           const baseUrl = apiUrl.replace(/\/+$/, '')
+          // Especificação técnica Evolution API:
+          // Rota: POST /message/sendText/{instancia}
+          // Header: apikey
+          // Payload: { "number": "55XX9XXXXXXXX", "text": "Conteúdo..." }
           const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
           console.log(
             `[whatsapp_ai_reply] Enviando texto via Evolution API para ${sendUrl} (número: ${resolvedPhone}, tamanho: ${cleanReply.length} chars)...`,
           )
+          const evoPayload = {
+            number: resolvedPhone,
+            text: cleanReply,
+          }
           const gRes = $http.send({
             url: sendUrl,
             method: 'POST',
@@ -341,11 +369,7 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
               'Content-Type': 'application/json',
               apikey: apiToken,
             },
-            body: JSON.stringify({
-              number: resolvedPhone,
-              text: cleanReply,
-              textMessage: { text: cleanReply },
-            }),
+            body: JSON.stringify(evoPayload),
             timeout: 25,
           })
 
@@ -358,6 +382,9 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
           if (evoStatus >= 200 && evoStatus < 300) {
             sendSuccess = true
           } else {
+            console.error(
+              `[whatsapp_ai_reply] FALHA Evolution API ao enviar para ${resolvedPhone}: HTTP ${evoStatus}. Resposta JSON detalhada: ${rawBody.slice(0, 500)}`,
+            )
             sendErrorDetail = `HTTP ${evoStatus}: ${rawBody.slice(0, 500)}`
           }
         } catch (httpErr) {
