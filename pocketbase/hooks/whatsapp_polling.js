@@ -262,7 +262,21 @@ routerAdd(
           continue
         }
 
-        const phoneDigits = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+        let rawJidNum = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+        // Se o remoteJid for @lid ou não for número E.164 tradicional, verificar se o payload traz o número real
+        // na chave participant, sender, remoteJid ou key.participant
+        let realPhoneDigits = rawJidNum
+        const participantJid = (key.participant || m.participant || '').toString()
+        if (participantJid && !participantJid.includes('@lid')) {
+          const partDigits = participantJid.replace(/@.*$/, '').replace(/\D/g, '')
+          if (
+            partDigits &&
+            (partDigits.startsWith('55') || partDigits.length === 10 || partDigits.length === 11)
+          ) {
+            realPhoneDigits = partDigits
+          }
+        }
+        const phoneDigits = realPhoneDigits
         if (!phoneDigits || phoneDigits.length < 10) continue
 
         let text = ''
@@ -519,29 +533,18 @@ routerAdd(
             if (!pPhone || !replyText) return
             try {
               let outContent = String(replyText || '').slice(0, 5000)
-              const outRec = new Record(msgCol)
-              outRec.set('phone', pPhone)
-              outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
-              if (latest.clientId) outRec.set('client_id', latest.clientId)
-              outRec.set('direction', 'outbound')
-              outRec.set('content', outContent)
-              outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
-              outRec.set('priority', 'baixa')
-              outRec.set('status', 'pending')
-              outRec.set('read', true)
-              outRec.set('message_time', new Date().toISOString())
-              outRec.set('meta', {
-                origin: 'ai_agent',
-                auto_reply: true,
-                via: 'evolution_polling',
-                agent: 'agente-atendimento',
-                sent_at: new Date().toISOString(),
-              })
-              $app.save(outRec)
 
+              // 1. DISPARAR CHAMADA HTTP À EVOLUTION API ANTES DE QUALQUER GRAVAÇÃO NO BANCO
               let isSent = false
+              let evoStatusCode = 0
+              let evoRawBody = ''
+              const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+
+              console.log(
+                `[whatsapp_poll] Disparando auto-reply para Evolution API: ${sendUrl} (número: ${pPhone}, tamanho: ${outContent.length} chars)`,
+              )
+
               try {
-                const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
                 const sRes = $http.send({
                   url: sendUrl,
                   method: 'POST',
@@ -551,22 +554,74 @@ routerAdd(
                     text: outContent,
                     textMessage: { text: outContent },
                   }),
-                  timeout: 20,
+                  timeout: 25,
                 })
-                if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
-              } catch (err) {
-                console.warn('[whatsapp_poll] Erro no envio externo:', err)
+                evoStatusCode = sRes.statusCode || 0
+                evoRawBody = (sRes.raw || '').toString()
+
+                if (evoStatusCode >= 200 && evoStatusCode < 300) {
+                  isSent = true
+                  console.log(
+                    `[whatsapp_poll] Evolution API respondeu HTTP ${evoStatusCode} (sucesso) para ${pPhone}.`,
+                  )
+                } else {
+                  console.error(
+                    `[whatsapp_poll] FALHA Evolution API ao enviar para ${pPhone}: HTTP ${evoStatusCode}. Resposta: ${evoRawBody.slice(0, 500)}`,
+                  )
+                }
+              } catch (httpErr) {
+                console.error(
+                  `[whatsapp_poll] Exceção de rede ao chamar Evolution API para ${pPhone}:`,
+                  httpErr,
+                )
+                evoRawBody = (httpErr && httpErr.message) || String(httpErr)
               }
 
+              // 2. GRAVAÇÃO INDIVIDUAL DO REGISTRO OUTBOUND (NUNCA USA BATCH)
+              const nowIso = new Date().toISOString()
+              const outRec = new Record(msgCol)
+              outRec.set('phone', pPhone)
+              outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
+              if (latest.clientId) outRec.set('client_id', latest.clientId)
+              outRec.set('direction', 'outbound')
+              outRec.set('content', outContent)
+              outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
+              outRec.set('priority', 'baixa')
               outRec.set('status', isSent ? 'sent' : 'failed')
+              outRec.set('read', true)
+              outRec.set('message_time', nowIso)
+
+              const metaObj = {
+                origin: 'ai_agent',
+                auto_reply: true,
+                via: 'evolution_polling',
+                agent: usedPollAgent || 'agente-atendimento',
+                sent_at: nowIso,
+                status_code: evoStatusCode,
+              }
+              if (!isSent && evoRawBody) {
+                metaObj.gateway_error = evoRawBody.slice(0, 500)
+              }
+              outRec.set('meta', metaObj)
               $app.save(outRec)
 
-              latestRec.set('status', targetStatus || 'triada')
-              $app.save(latestRec)
-              result.auto_replies_sent++
+              // 3. Atualizar mensagem de entrada correspondente de forma individual
+              try {
+                latestRec.set('status', targetStatus || 'triada')
+                $app.save(latestRec)
+              } catch (updLatestErr) {
+                console.warn(
+                  '[whatsapp_poll] Erro ao atualizar status da mensagem inbound:',
+                  updLatestErr,
+                )
+              }
+
+              if (isSent) {
+                result.auto_replies_sent++
+              }
             } catch (autoErr) {
               console.warn(
-                `[whatsapp_poll] Erro ao gravar auto-reply para ${pPhone} (motivo=${(autoErr && autoErr.message) || String(autoErr)}):`,
+                `[whatsapp_poll] Erro ao processar auto-reply para ${pPhone} (motivo=${(autoErr && autoErr.message) || String(autoErr)}):`,
                 autoErr,
               )
             }
@@ -903,7 +958,19 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
 
       if (!remoteJid || remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) continue
 
-      const phoneDigits = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+      let rawJidNum = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
+      let realPhoneDigits = rawJidNum
+      const participantJid = (key.participant || m.participant || '').toString()
+      if (participantJid && !participantJid.includes('@lid')) {
+        const partDigits = participantJid.replace(/@.*$/, '').replace(/\D/g, '')
+        if (
+          partDigits &&
+          (partDigits.startsWith('55') || partDigits.length === 10 || partDigits.length === 11)
+        ) {
+          realPhoneDigits = partDigits
+        }
+      }
+      const phoneDigits = realPhoneDigits
       if (!phoneDigits || phoneDigits.length < 10) continue
 
       let text = ''
@@ -1148,29 +1215,18 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
         const sendCronReply = (text, targetStatus) => {
           try {
             let outContent = String(text || '').slice(0, 5000)
-            const outRec = new Record(msgCol)
-            outRec.set('phone', pPhone)
-            outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
-            if (latest.clientId) outRec.set('client_id', latest.clientId)
-            outRec.set('direction', 'outbound')
-            outRec.set('content', outContent)
-            outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
-            outRec.set('priority', 'baixa')
-            outRec.set('status', 'pending')
-            outRec.set('read', true)
-            outRec.set('message_time', new Date().toISOString())
-            outRec.set('meta', {
-              origin: 'ai_agent',
-              auto_reply: true,
-              via: 'evolution_polling_cron',
-              agent: 'agente-atendimento',
-              sent_at: new Date().toISOString(),
-            })
-            $app.save(outRec)
 
+            // 1. DISPARAR CHAMADA HTTP REAL À EVOLUTION API ANTES DE QUALQUER GRAVAÇÃO NO BANCO
             let isSent = false
+            let evoStatusCode = 0
+            let evoRawBody = ''
+            const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+
+            console.log(
+              `[whatsapp_cron] Disparando auto-reply para Evolution API: ${sendUrl} (número: ${pPhone}, tamanho: ${outContent.length} chars)`,
+            )
+
             try {
-              const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
               const sRes = $http.send({
                 url: sendUrl,
                 method: 'POST',
@@ -1180,22 +1236,74 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
                   text: outContent,
                   textMessage: { text: outContent },
                 }),
-                timeout: 20,
+                timeout: 25,
               })
-              if (sRes.statusCode >= 200 && sRes.statusCode < 300) isSent = true
+              evoStatusCode = sRes.statusCode || 0
+              evoRawBody = (sRes.raw || '').toString()
+
+              if (evoStatusCode >= 200 && evoStatusCode < 300) {
+                isSent = true
+                console.log(
+                  `[whatsapp_cron] Evolution API respondeu HTTP ${evoStatusCode} (sucesso) para ${pPhone}.`,
+                )
+              } else {
+                console.error(
+                  `[whatsapp_cron] FALHA Evolution API ao enviar para ${pPhone}: HTTP ${evoStatusCode}. Resposta: ${evoRawBody.slice(0, 500)}`,
+                )
+              }
             } catch (cronSendErr) {
-              console.warn('[whatsapp_cron] Erro ao enviar resposta via Evolution:', cronSendErr)
+              console.error(
+                `[whatsapp_cron] Exceção de rede ao chamar Evolution API para ${pPhone}:`,
+                cronSendErr,
+              )
+              evoRawBody = (cronSendErr && cronSendErr.message) || String(cronSendErr)
             }
 
+            // 2. GRAVAÇÃO INDIVIDUAL DO REGISTRO OUTBOUND (NUNCA USA BATCH)
+            const nowIso = new Date().toISOString()
+            const outRec = new Record(msgCol)
+            outRec.set('phone', pPhone)
+            outRec.set('contact_name', latest.contactName || 'Contato WhatsApp')
+            if (latest.clientId) outRec.set('client_id', latest.clientId)
+            outRec.set('direction', 'outbound')
+            outRec.set('content', outContent)
+            outRec.set('classification', latest.clientId ? 'cliente_atual' : 'desconhecido')
+            outRec.set('priority', 'baixa')
             outRec.set('status', isSent ? 'sent' : 'failed')
+            outRec.set('read', true)
+            outRec.set('message_time', nowIso)
+
+            const metaObj = {
+              origin: 'ai_agent',
+              auto_reply: true,
+              via: 'evolution_polling_cron',
+              agent: usedAgentSlug || 'agente-atendimento',
+              sent_at: nowIso,
+              status_code: evoStatusCode,
+            }
+            if (!isSent && evoRawBody) {
+              metaObj.gateway_error = evoRawBody.slice(0, 500)
+            }
+            outRec.set('meta', metaObj)
             $app.save(outRec)
 
-            latestRec.set('status', targetStatus || 'triada')
-            $app.save(latestRec)
-            autoRepliesTriggered++
+            // 3. Atualizar mensagem de entrada correspondente de forma individual
+            try {
+              latestRec.set('status', targetStatus || 'triada')
+              $app.save(latestRec)
+            } catch (updLatestErr) {
+              console.warn(
+                '[whatsapp_cron] Erro ao atualizar status da mensagem inbound:',
+                updLatestErr,
+              )
+            }
+
+            if (isSent) {
+              autoRepliesTriggered++
+            }
           } catch (cronReplyErr) {
             console.warn(
-              `[whatsapp_cron] Erro ao gravar auto-reply para ${pPhone} (motivo=${(cronReplyErr && cronReplyErr.message) || String(cronReplyErr)}):`,
+              `[whatsapp_cron] Erro ao processar auto-reply para ${pPhone} (motivo=${(cronReplyErr && cronReplyErr.message) || String(cronReplyErr)}):`,
               cronReplyErr,
             )
           }

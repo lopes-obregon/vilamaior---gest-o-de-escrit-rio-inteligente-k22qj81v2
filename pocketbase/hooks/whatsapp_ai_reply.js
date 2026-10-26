@@ -325,13 +325,14 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       // Enviar via Gateway Evolution API ou Meta Cloud API
       let sendSuccess = false
       let sendErrorDetail = ''
+      let evoStatus = 0
 
       if (provider === 'gateway') {
         try {
           const baseUrl = apiUrl.replace(/\/+$/, '')
           const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
           console.log(
-            `[whatsapp_ai_reply] Enviando texto via Evolution API para ${sendUrl} (número: ${resolvedPhone})...`,
+            `[whatsapp_ai_reply] Enviando texto via Evolution API para ${sendUrl} (número: ${resolvedPhone}, tamanho: ${cleanReply.length} chars)...`,
           )
           const gRes = $http.send({
             url: sendUrl,
@@ -348,12 +349,16 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
             timeout: 25,
           })
 
-          console.log(`[whatsapp_ai_reply] Resposta HTTP Evolution API: ${gRes.statusCode}`)
-          if (gRes.statusCode >= 200 && gRes.statusCode < 300) {
+          evoStatus = gRes.statusCode || 0
+          const rawBody = (gRes.raw || '').toString()
+          console.log(
+            `[whatsapp_ai_reply] Resposta HTTP Evolution API: ${evoStatus}. Body: ${rawBody.slice(0, 500)}`,
+          )
+
+          if (evoStatus >= 200 && evoStatus < 300) {
             sendSuccess = true
           } else {
-            const rawBody = (gRes.raw || '').toString()
-            sendErrorDetail = `HTTP ${gRes.statusCode}: ${rawBody.slice(0, 250)}`
+            sendErrorDetail = `HTTP ${evoStatus}: ${rawBody.slice(0, 500)}`
           }
         } catch (httpErr) {
           console.error(`[whatsapp_ai_reply] Erro de rede ao conectar à Evolution API:`, httpErr)
@@ -386,24 +391,15 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
 
       // Atualizar status final da mensagem
       outRec.set('status', sendSuccess ? 'sent' : 'failed')
-      let currentMeta = initialMeta
-      try {
-        const rawMetaStr = outRec.getString('meta')
-        if (rawMetaStr) {
-          const parsed = JSON.parse(rawMetaStr)
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            currentMeta = parsed
-          }
-        }
-      } catch (_) {}
+      let currentMeta = Object.assign({}, initialMeta, {
+        status_code: evoStatus,
+      })
 
       if (!sendSuccess && sendErrorDetail) {
-        currentMeta = Object.assign({}, currentMeta, {
-          gateway_error: sendErrorDetail,
-          failed_at: new Date().toISOString(),
-        })
-        outRec.set('meta', currentMeta)
+        currentMeta.gateway_error = sendErrorDetail.slice(0, 500)
+        currentMeta.failed_at = new Date().toISOString()
       }
+      outRec.set('meta', currentMeta)
       $app.save(outRec)
 
       // Atualizar status da mensagem recebida mais recente para 'respondida'

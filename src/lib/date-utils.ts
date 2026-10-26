@@ -143,8 +143,11 @@ const MONTH_NAMES = [
 ]
 
 /** Short month label "Mmm/AA" for a YYYY-MM string, timezone-safe. */
-export function shortMonthLabel(yearMonth: string): string {
-  const [year, month] = yearMonth.split('-')
+export function shortMonthLabel(yearMonth?: string | null): string {
+  if (!yearMonth || typeof yearMonth !== 'string') return ''
+  const parts = yearMonth.split('-')
+  if (parts.length < 2) return yearMonth
+  const [year, month] = parts
   const m = parseInt(month, 10) - 1
   if (isNaN(m) || m < 0 || m > 11) return yearMonth
   return `${MONTH_NAMES[m]}/${String(year).slice(2)}`

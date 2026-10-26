@@ -60,8 +60,15 @@ export default function Layout() {
   }
 
   const loadNotifs = () => {
-    if (user)
-      api.getNotifications(user.id).then((res) => setNotifs(res.filter((n: any) => !n.read).length))
+    if (user?.id) {
+      api
+        .getNotifications(user.id)
+        .then((res) => {
+          const list = Array.isArray(res) ? res : []
+          setNotifs(list.filter((n: any) => n && !n.read).length)
+        })
+        .catch(() => setNotifs(0))
+    }
   }
 
   const loadWaUnread = () => {
@@ -70,7 +77,7 @@ export default function Layout() {
         .getAllWhatsAppMessages(300)
         .then((res) => {
           try {
-            const items = (res?.items as any[]) || []
+            const items = Array.isArray(res?.items) ? (res.items as any[]) : []
             const unread = items.filter(
               (m) =>
                 m &&
@@ -82,10 +89,12 @@ export default function Layout() {
             ).length
             setWaUnreadCount(unread)
           } catch {
-            // ignore
+            setWaUnreadCount(0)
           }
         })
-        .catch(() => {})
+        .catch(() => {
+          setWaUnreadCount(0)
+        })
   }
 
   useEffect(() => {

@@ -1314,6 +1314,8 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
 
       const provider = (config && config.getString('provider')) || 'none'
       let sentSuccess = false
+      let gStatusCode = 0
+      let gRawBody = ''
 
       if (provider === 'gateway') {
         const apiUrl = config.getString('api_url')
@@ -1338,12 +1340,23 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
                 text: content,
                 textMessage: { text: content },
               }),
-              timeout: 20,
+              timeout: 25,
             })
-            console.log('[whatsapp_webhook] Resposta gateway HTTP:', gRes.statusCode)
-            if (gRes.statusCode >= 200 && gRes.statusCode < 300) sentSuccess = true
+            gStatusCode = gRes.statusCode || 0
+            gRawBody = (gRes.raw || '').toString()
+            console.log(
+              `[whatsapp_webhook] Resposta gateway HTTP ${gStatusCode}. Body: ${gRawBody.slice(0, 500)}`,
+            )
+            if (gStatusCode >= 200 && gStatusCode < 300) {
+              sentSuccess = true
+            } else {
+              console.error(
+                `[whatsapp_webhook] FALHA Gateway ao enviar para ${toPhone}: HTTP ${gStatusCode}. Body: ${gRawBody.slice(0, 500)}`,
+              )
+            }
           } catch (gErr) {
-            console.warn('[whatsapp_webhook] Erro ao enviar resposta via gateway:', gErr)
+            console.error('[whatsapp_webhook] Erro ao enviar resposta via gateway:', gErr)
+            gRawBody = (gErr && gErr.message) || String(gErr)
           }
         }
       } else if (provider === 'meta_cloud') {
@@ -1375,6 +1388,16 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
         outRecord.set('status', 'triada')
       } else {
         outRecord.set('status', sentSuccess ? 'sent' : 'failed')
+        if (!sentSuccess && gRawBody) {
+          outRecord.set('meta', {
+            origin: 'ai_agent',
+            auto_reply: true,
+            agent: agentSlugUsed || 'agente-atendimento',
+            sent_at: new Date().toISOString(),
+            status_code: gStatusCode,
+            gateway_error: gRawBody.slice(0, 500),
+          })
+        }
       }
       $app.save(outRecord)
     } catch (sendWrapErr) {

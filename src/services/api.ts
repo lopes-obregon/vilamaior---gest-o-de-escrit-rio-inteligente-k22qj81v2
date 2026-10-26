@@ -156,35 +156,8 @@ export const api = {
     )
     if (validIds.length === 0) return
 
-    // Tentativa 1: PocketBase Web API /api/batch (SDK pb.createBatch())
-    // Agrupa até 50 atualizações por requisição transacional única
-    const BATCH_SIZE = 50
-    let usedBatchSuccess = true
-
-    for (let i = 0; i < validIds.length; i += BATCH_SIZE) {
-      const slice = validIds.slice(i, i + BATCH_SIZE)
-      try {
-        if (typeof (pb as any).createBatch === 'function') {
-          const batch = (pb as any).createBatch()
-          for (const id of slice) {
-            batch.collection('whatsapp_messages').update(id, { read: true })
-          }
-          await batch.send({ requestKey: null })
-          continue
-        }
-      } catch (batchErr) {
-        // Se a API de lote falhar ou não estiver habilitada no servidor, faz fallback para chunks controlados
-        usedBatchSuccess = false
-        break
-      }
-      usedBatchSuccess = false
-      break
-    }
-
-    if (usedBatchSuccess) return
-
-    // Fallback: Atualização em chunks sequenciais pequenos (10 por vez)
-    // com concorrência estrita e tolerância total a falha individual
+    // Atualização individual sem uso de /api/batch (desabilitado com 403 no Skip Cloud).
+    // Executa em chunks sequenciais controlados com requestKey: null para evitar auto-cancelamento.
     const CHUNK_SIZE = 10
     for (let i = 0; i < validIds.length; i += CHUNK_SIZE) {
       const chunk = validIds.slice(i, i + CHUNK_SIZE)
@@ -192,13 +165,12 @@ export const api = {
         try {
           await pb.collection('whatsapp_messages').update(id, { read: true }, { requestKey: null })
         } catch {
-          // Silencioso por design: não polui console nem quebra a experiência do usuário
+          // Silencioso por design: tolerância total a falha individual
         }
       })
       await Promise.allSettled(tasks)
-      // Pequeno alívio de event loop entre chunks para não saturar rede/servidor com mensagens volumosas
       if (i + CHUNK_SIZE < validIds.length) {
-        await new Promise((resolve) => setTimeout(resolve, 60))
+        await new Promise((resolve) => setTimeout(resolve, 50))
       }
     }
   },

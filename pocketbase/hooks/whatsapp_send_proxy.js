@@ -433,6 +433,10 @@ routerAdd(
           })
         }
 
+        console.error(
+          `[whatsapp_send_proxy] FALHA Gateway ao enviar para ${cleanDigits}: HTTP ${res.statusCode}. Resposta: ${rawBody.slice(0, 500)}`,
+        )
+
         // Se deu erro ao tentar sendWhatsAppAudio (algumas instâncias não têm ffmpeg habilitado para encoding), tentar fallback via sendMedia com áudio
         if (mediaType === 'voice' && res.statusCode >= 400) {
           console.log(

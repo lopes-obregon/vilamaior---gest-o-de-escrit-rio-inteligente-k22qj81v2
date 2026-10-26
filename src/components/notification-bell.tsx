@@ -51,12 +51,16 @@ export function NotificationBell() {
         filter: `user_id = '${user.id}'`,
         sort: '-created',
       })
-      const items = records.items as unknown as NotificationItem[]
+      const items = (Array.isArray(records?.items)
+        ? records.items
+        : []) as unknown as NotificationItem[]
       setNotifications(items)
-      const unread = items.filter((n) => !n.read).length
+      const unread = items.filter((n) => n && !n.read).length
       setUnreadCount(unread)
     } catch (err) {
       console.error('Erro ao buscar notificações:', err)
+      setNotifications([])
+      setUnreadCount(0)
     }
   }, [user?.id])
 
@@ -189,7 +193,11 @@ export function NotificationBell() {
                           !item.read ? 'font-bold text-slate-900' : 'font-medium text-slate-700'
                         }`}
                       >
-                        {item.title || item.message?.split('-')[0] || 'Aviso do Sistema'}
+                        {item.title ||
+                          (typeof item.message === 'string'
+                            ? item.message.split('-')[0]?.trim()
+                            : '') ||
+                          'Aviso do Sistema'}
                       </p>
                       <span className="text-[10px] text-slate-400 shrink-0">
                         {(() => {
