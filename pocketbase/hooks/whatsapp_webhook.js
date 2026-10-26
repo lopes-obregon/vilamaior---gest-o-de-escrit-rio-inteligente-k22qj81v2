@@ -568,23 +568,79 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       }
     }
 
-    // 3. Salvaguarda LGPD: Detecção de dados fiscais sensíveis sem autenticação
-    const asksFiscalSensitiveData =
-      lowerContent.includes('cpf') ||
-      lowerContent.includes('cnpj') ||
-      lowerContent.includes('faturamento') ||
-      lowerContent.includes('extrato') ||
-      lowerContent.includes('imposto de renda') ||
-      lowerContent.includes('declaracao') ||
-      lowerContent.includes('declaração') ||
-      lowerContent.includes('recibo') ||
-      lowerContent.includes('folha de pagamento') ||
-      lowerContent.includes('saldo') ||
-      lowerContent.includes('lucro') ||
-      lowerContent.includes('pro-labore') ||
-      lowerContent.includes('pró-labore')
+    // 2.1 Identificação de Intenção de Agendamento / Reunião (Fluxo Rápido de Reunião)
+    const isMeetingIntent =
+      /(agendar\s+reuni[ãa]o|marcar\s+reuni[ãa]o|quero\s+uma\s+reuni[ãa]o|preciso\s+falar\s+com\s+algu[ée]m|falar\s+com\s+um\s+consultor|falar\s+com\s+consultor|marcar\s+um\s+hor[áa]rio|marcar\s+hor[áa]rio|agendar\s+hor[áa]rio|agendar\s+conversa|marcar\s+conversa)/i.test(
+        content,
+      )
 
-    const isLgpdBlocked = !isClientAuthenticated && asksFiscalSensitiveData
+    // 2.2 Memória de Validação: Detectar se a mensagem atual ou recente forneceu dados de identificação (Nome, CPF/CNPJ ou Telefone)
+    // Validação de dados fornecidos pelo usuário no texto da mensagem
+    const rawDigitsInMsg = content.replace(/\D/g, '')
+    const hasCpfCnpjInMsg =
+      /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/.test(content) ||
+      /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/.test(content) ||
+      (rawDigitsInMsg.length === 11 && !rawDigitsInMsg.startsWith('55')) ||
+      rawDigitsInMsg.length === 14
+    const hasNameIntroduction =
+      /(meu\s+nome\s+[ée]|me\s+chamo|sou\s+o|sou\s+a|aqui\s+[ée]\s+o|aqui\s+[ée]\s+a)/i.test(
+        content,
+      )
+    const hasProvidedIdentityData = Boolean(
+      hasCpfCnpjInMsg ||
+      (hasNameIntroduction && content.length < 80) ||
+      (rawDigitsInMsg.length >= 10 &&
+        rawDigitsInMsg.length <= 13 &&
+        rawDigitsInMsg !== cleanDigits),
+    )
+
+    // Verificar no histórico da conversa se o cliente já forneceu identificação prévia ou se já foi marcado como 'identificado'
+    let hasPreviousIdentification = false
+    try {
+      const recentPhoneMsgs = $app.findRecordsByFilter(
+        'whatsapp_messages',
+        `phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}'`,
+        '-created',
+        10,
+        0,
+      )
+      if (recentPhoneMsgs && recentPhoneMsgs.length > 0) {
+        for (let rpi = 0; rpi < recentPhoneMsgs.length; rpi++) {
+          const rm = recentPhoneMsgs[rpi]
+          if (rm.getString('status') === 'identificado') {
+            hasPreviousIdentification = true
+            break
+          }
+          const rmMeta = rm.get('meta') || {}
+          if (rmMeta.client_identified === true || rmMeta.validation_status === 'IDENTIFICADO') {
+            hasPreviousIdentification = true
+            break
+          }
+        }
+      }
+    } catch (_) {}
+
+    const isIdentifiedNow =
+      isClientAuthenticated || hasPreviousIdentification || hasProvidedIdentityData
+
+    // 3. Salvaguarda LGPD: Detecção de dados fiscais sensíveis SEM identificação prévia
+    // REQUISITO RIGOROSO: A verificação rígida de dados/LGPD SÓ deve ser solicitada se o cliente pedir informações fiscais/financeiras confidenciais.
+    // Para dúvidas gerais ou agendamentos, APROVAR O ATENDIMENTO DIRETAMENTE.
+    const asksFiscalSensitiveData =
+      !isMeetingIntent &&
+      (lowerContent.includes('faturamento') ||
+        lowerContent.includes('extrato') ||
+        lowerContent.includes('imposto de renda') ||
+        lowerContent.includes('declaracao') ||
+        lowerContent.includes('declaração') ||
+        lowerContent.includes('folha de pagamento') ||
+        lowerContent.includes('saldo') ||
+        lowerContent.includes('lucro') ||
+        lowerContent.includes('pro-labore') ||
+        lowerContent.includes('pró-labore'))
+
+    // Se já identificado ou se for agendamento/dúvida geral, NUNCA bloquear por LGPD
+    const isLgpdBlocked = !isIdentifiedNow && asksFiscalSensitiveData
 
     // 4. Detecção de Prioridade e Urgência
     const highKeywords = [
@@ -845,7 +901,54 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
     // Se o toggle estiver LIGADO:
     // Caso 7.1: Se bloqueado por LGPD
+    // BLOQUEIO DE RESPOSTAS DUPLICADAS: O agente NUNCA deve repetir a mesma mensagem de confirmação/LGPD de forma consecutiva!
     if (isLgpdBlocked) {
+      let isConsecutiveLgpdDuplicate = false
+      try {
+        const lastOutbounds = $app.findRecordsByFilter(
+          'whatsapp_messages',
+          `(phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}') && direction = 'outbound'`,
+          '-message_time',
+          5,
+          0,
+        )
+        if (lastOutbounds && lastOutbounds.length > 0) {
+          const prevOutText = (lastOutbounds[0].getString('content') || '').trim()
+          const prevOutMeta = lastOutbounds[0].get('meta') || {}
+          if (
+            prevOutMeta.agent === 'lgpd_refusal' ||
+            prevOutMeta.lgpd_refusal === true ||
+            prevOutText
+              .toLowerCase()
+              .includes('por motivos de segurança e conformidade com a lgpd') ||
+            prevOutText === LGPD_REFUSAL_MESSAGE
+          ) {
+            isConsecutiveLgpdDuplicate = true
+          }
+        }
+      } catch (checkLgpdErr) {
+        console.warn('[whatsapp_webhook] Erro ao checar deduplicação LGPD:', checkLgpdErr)
+      }
+
+      if (isConsecutiveLgpdDuplicate) {
+        console.log(
+          `[whatsapp_webhook] Resposta LGPD consecutiva BLOQUEADA para ${cleanDigits} (evita repetição em loop).`,
+        )
+        msgRecord.set('status', 'triada')
+        try {
+          $app.save(msgRecord)
+        } catch (_) {}
+        results.push({
+          id: msgRecord.id,
+          phone: cleanDigits,
+          status: 'triada',
+          classification: classification,
+          auto_reply: null,
+          lgpd_duplicate_blocked: true,
+        })
+        continue
+      }
+
       const finalReply = LGPD_REFUSAL_MESSAGE
       try {
         msgRecord.set('status', 'triada')
@@ -884,7 +987,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     // Demanda de: lançamento contábil, envio de obrigação fiscal, cálculo tributário, cobrança financeira, guia DAS
     const criticalActionRegex =
       /(lan[çc]amento\s+cont[áa]bil|lan[çc]ar\s+nota|emitir\s+guia|guia\s+das|darf|imposto\s+de\s+renda|declarar|dctf|sped|fechamento\s+fiscal|al[íi]quota|enquadramento|abrir\s+empresa|altera[çc][ãa]o\s+contratual|rescis[ãa]o|recis[ãa]o|folha\s+de\s+pagamento|cobran[çc]a|pagar\s+imposto)/i
-    const isCriticalAction = criticalActionRegex.test(content)
+    const isCriticalAction = !isMeetingIntent && criticalActionRegex.test(content)
 
     if (isCriticalAction) {
       console.log('[whatsapp_webhook] Ato crítico detectado! Propondo ação na ai_action_queue...')
@@ -1158,20 +1261,32 @@ ${visionAnalysisText}
           visionContextNotice = `\n\n[AVISO DE MÍDIA]: O cliente enviou uma imagem, mas o módulo de leitura visual automática não pôde processá-la agora. Informe com simpatia que recebeu a imagem, mas que não conseguiu visualizá-la claramente e peça gentilmente que ele descreva brevemente do que se trata ou reenvie o arquivo.`
         }
 
+        const statusValidationStr = isIdentifiedNow ? 'IDENTIFICADO' : 'NÃO_IDENTIFICADO'
         const triagePrompt = `[MENSAGEM RECEBIDA VIA WHATSAPP]
 Remetente: ${contactDisplayName || 'Desconhecido'} (${cleanDigits || rawPhone})
 Classificação da Base: ${classification.toUpperCase()}
+Status de Validação Cadastral: ${statusValidationStr}
 Cliente Autenticado: ${isClientAuthenticated ? 'SIM' : 'NÃO'}
 Prioridade: ${priority.toUpperCase()}
 Mensagem do Interlocutor: "${content || '[Imagem enviada]'}"${visionContextNotice}
 
-INSTRUÇÕES DO ASSISTENTE Ô VILA!:
-- Responda dúvidas de clientes sobre honorários, prazos e serviços pelo WhatsApp.
-- Se o cliente enviou uma imagem/documento/guia e os dados visuais foram extraídos, responda considerando o que há na imagem (ex: confirmando leitura do comprovante, guia DAS, nota ou DARF).
-- Seja cordial, objetivo e use formatação limpa para leitura rápida no celular.
-- NUNCA prometa prazos nem valores que não estejam expressamente cadastrados no sistema.
-- Se o cliente solicitar reunião ou demonstrar urgência/risco fiscal, sinalize [ESCALONAR: SIM] e acolha com tranquilidade.
-- Se a solicitação exigir parecer definitivo do sócio administrador, informe que o caso foi direcionado a ele com prioridade.`
+DIRETRIZES DO AGENTE DE ATENDIMENTO INICIAL (Ô VILA! - VILAMAIOR CONTABILIDADE):
+1. CORREÇÃO DE LOOP E LGPD:
+   - NUNCA repita a mesma confirmação ou mensagem LGPD consecutiva.
+   - Status de validação atual: ${statusValidationStr}. Se o cliente forneceu Nome, CPF/CNPJ ou Telefone, considere-o IDENTIFICADO e avance imediatamente.
+   - Não exija validação rígida/LGPD para dúvidas gerais ou agendamentos. APROVE O ATENDIMENTO DIRETAMENTE.
+2. FLUXO DE AGENDAMENTO RÁPIDO DE REUNIÃO:
+   - Se o cliente solicitar reunião ou horário ("quero marcar uma reunião", "falar com alguém", "agendar horário"):
+     1. Capture o nome e objetivo principal.
+     2. Forneça horários/datas disponíveis ou informe que a equipe confirmará.
+     3. Confirme a solicitação e acolha sem solicitar cadastros longos ou validações extras.
+     Sinalize [ESCALONAR: REUNIAO] no final.
+3. DIRETRIZES DE ROTEAMENTO:
+   - Diretriz 1 (Operacional/Alterações): Transferir para o [Agente Operacional do Sistema] (Ô Vila!) se pedir alterações em faturas/dados cadastrais.
+   - Diretriz 2 (Agendamentos/Atendimento Humano): Confirmar data/horário preferido e encaminhar a pauta para a equipe responsável.
+   - Diretriz 3 (Consultas Cadastrais): Permitir consulta rápida aos dados de clientes já cadastrados.
+4. REGRAS RÍGIDAS:
+   - Responda de forma cordial, humana, direta e objetiva para WhatsApp.`
 
         // Resolver slug do agente: estritamente 'agente-atendimento' (Agente de Atendimento e Triagem/Roteador)
         // O Operacional só entra via transferência decidida pelo Atendimento, nunca como respondente automático direto.
@@ -1238,8 +1353,11 @@ INSTRUÇÕES DO ASSISTENTE Ô VILA!:
       'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
     const finalReply = cleanedReply || defaultGreeting
 
+    // Se o cliente forneceu identificação na mensagem, marcar o status como "identificado"
+    const targetStatus = isIdentifiedNow ? 'identificado' : isEscalated ? 'encaminhada' : 'triada'
+
     try {
-      msgRecord.set('status', isEscalated ? 'encaminhada' : 'triada')
+      msgRecord.set('status', targetStatus)
       $app.save(msgRecord)
 
       // Disparar resposta automática inline

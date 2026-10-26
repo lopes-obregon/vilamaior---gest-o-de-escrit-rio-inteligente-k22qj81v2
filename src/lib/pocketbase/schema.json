@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-26T21:39:50.598Z",
+  "generatedAt": "2026-10-26T23:26:52.150Z",
   "collections": [
     {
       "name": "users",
@@ -880,7 +880,8 @@
             "triada",
             "encaminhada",
             "respondida",
-            "erro"
+            "erro",
+            "identificado"
           ]
         },
         {
