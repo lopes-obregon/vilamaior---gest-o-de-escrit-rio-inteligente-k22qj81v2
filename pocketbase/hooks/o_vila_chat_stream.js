@@ -16,6 +16,16 @@ routerAdd(
       const userRole = userRecord?.getString('role') || 'staff'
       const isManagerOrAdmin = ['admin', 'contador', 'employee', 'staff'].includes(userRole)
 
+      // Se o agente nativo "o-vila" não estiver definido por algum motivo, inicializa defensivamente
+      try {
+        $ai.agent('o-vila')
+      } catch (agentErr) {
+        $app.logger().error('Agente nativo o-vila indisponível no pb_hook:', agentErr.message)
+        return e.json(503, {
+          error: 'Agente Operacional do Sistema (Ô Vila) não inicializado no backend.',
+        })
+      }
+
       const gatewayUrl = $os.getenv('SKIP_AI_GATEWAY_URL') || ''
       const gatewayKey = $os.getenv('SKIP_AI_GATEWAY_API_KEY') || ''
 

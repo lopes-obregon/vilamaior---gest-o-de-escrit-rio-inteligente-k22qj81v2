@@ -24,6 +24,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { MarkdownRenderer } from '@/components/markdown-renderer'
 import { useAuth } from '@/hooks/use-auth'
 import { oVilaAgentService, type AgentConversation, type AgentTarget } from '@/services/agent'
 import { type DisplayMessage } from '@/lib/skipAi'
@@ -171,6 +172,7 @@ export default function AssistenteVila() {
     const cleanText = (rawText || '').trim()
     if (!cleanText || loading) return
 
+    const currentAgent = activeAgent
     setInput('')
     setErrorNotice(null)
     const nowIso = new Date().toISOString()
@@ -204,19 +206,33 @@ export default function AssistenteVila() {
       const result = await oVilaAgentService.sendMessage({
         message: cleanText,
         conversationId: activeConvId,
-        agentTarget: activeAgent,
+        agentTarget: currentAgent,
         signal: controller.signal,
         onChunk: (_, accumulated) => {
           setMessages((prev) => {
             const safe = Array.isArray(prev) ? prev : []
-            return safe.map((m) => (m.id === botMsgId ? { ...m, content: accumulated } : m))
+            return safe.map((m) =>
+              m.id === botMsgId ? { ...m, content: accumulated, role: 'assistant' as const } : m,
+            )
           })
         },
       })
 
+      // Se a resposta chegou completa mas o chunk não disparou
+      if (result?.content) {
+        setMessages((prev) => {
+          const safe = Array.isArray(prev) ? prev : []
+          return safe.map((m) =>
+            m.id === botMsgId
+              ? { ...m, content: m.content || result.content, role: 'assistant' as const }
+              : m,
+          )
+        })
+      }
+
       if (result?.conversationId && result.conversationId !== activeConvId) {
         setActiveConvId(result.conversationId)
-        loadConversations(activeAgent)
+        loadConversations(currentAgent)
       }
     } catch (err: any) {
       if (controller.signal.aborted) {
@@ -277,8 +293,17 @@ export default function AssistenteVila() {
     [conversations],
   )
 
-  // Lista segura de mensagens
-  const safeMessages = useMemo(() => (Array.isArray(messages) ? messages : []), [messages])
+  // Lista segura de mensagens (garante id único, role válida e content em string)
+  const safeMessages = useMemo(() => {
+    if (!Array.isArray(messages)) return []
+    return messages.map((m, idx) => ({
+      id: m?.id || `msg-${idx}-${Date.now()}`,
+      role: m?.role === 'user' ? ('user' as const) : ('assistant' as const),
+      content: typeof m?.content === 'string' ? m.content : String(m?.content ?? ''),
+      created: m?.created,
+      citations: Array.isArray(m?.citations) ? m.citations : undefined,
+    }))
+  }, [messages])
 
   const quickPrompts =
     activeAgent === 'atendimento' ? QUICK_PROMPTS_ATENDIMENTO : QUICK_PROMPTS_OPERACIONAL
@@ -618,14 +643,22 @@ export default function AssistenteVila() {
                         : 'bg-white border border-slate-200 text-slate-800 rounded-tl-xs'
                     }`}
                   >
-                    {/* Conteúdo de Texto */}
+                    {/* Conteúdo de Texto com Markdown estruturado */}
                     {cleanText ? (
-                      <div className="whitespace-pre-wrap">{cleanText}</div>
+                      <div className="text-xs md:text-sm leading-relaxed">
+                        <MarkdownRenderer
+                          content={cleanText}
+                          className={isUser ? 'text-white' : 'text-slate-800'}
+                        />
+                      </div>
                     ) : loading && !isUser && idx === safeMessages.length - 1 ? (
-                      <div className="flex items-center gap-1.5 text-slate-400 py-1">
-                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce" />
-                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.2s]" />
-                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.4s]" />
+                      <div className="flex items-center gap-2 text-slate-500 py-1">
+                        <div className="flex items-center gap-1">
+                          <span className="w-2 h-2 rounded-full bg-emerald-600 animate-bounce" />
+                          <span className="w-2 h-2 rounded-full bg-emerald-600 animate-bounce [animation-delay:0.2s]" />
+                          <span className="w-2 h-2 rounded-full bg-emerald-600 animate-bounce [animation-delay:0.4s]" />
+                        </div>
+                        <span className="text-[11px] text-slate-400">Processando resposta...</span>
                       </div>
                     ) : (
                       <span className="text-slate-400 italic">Mensagem vazia</span>

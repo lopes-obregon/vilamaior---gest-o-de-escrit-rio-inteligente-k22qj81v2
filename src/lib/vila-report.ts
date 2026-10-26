@@ -60,11 +60,13 @@ function normalizeReportObject(raw: any): VilaReportData | null {
  * Tenta extrair dados de relatório estruturado do texto gerado pelo Ô Vila!
  * Blindado contra payloads parciais/malformados comuns durante streaming.
  */
-export function extractVilaReport(content: string): VilaReportData | null {
-  if (!content || typeof content !== 'string') return null
+export function extractVilaReport(content: any): VilaReportData | null {
+  if (!content) return null
+  const str = typeof content === 'string' ? content : String(content)
+  if (!str.trim()) return null
 
   // 1. Tentar correspondência explícita por bloco de código marcado
-  const match = content.match(REPORT_BLOCK_REGEX)
+  const match = str.match(REPORT_BLOCK_REGEX)
   if (match && match[1]) {
     try {
       const parsed = JSON.parse(match[1].trim())
@@ -76,7 +78,7 @@ export function extractVilaReport(content: string): VilaReportData | null {
   }
 
   // 2. Tentar correspondência por bloco JSON genérico que contenha as propriedades esperadas
-  const jsonBlocks = content.match(/```json\s*([\s\S]*?)```/gi)
+  const jsonBlocks = str.match(/```json\s*([\s\S]*?)```/gi)
   if (jsonBlocks) {
     for (const block of jsonBlocks) {
       const clean = block
@@ -94,14 +96,11 @@ export function extractVilaReport(content: string): VilaReportData | null {
   }
 
   // 3. Fallback: procurar objeto JSON solto com "title", "columns" ou "rows"
-  if (
-    content.includes('"title"') &&
-    (content.includes('"columns"') || content.includes('"rows"'))
-  ) {
-    const startIndex = content.indexOf('{')
-    const lastIndex = content.lastIndexOf('}')
+  if (str.includes('"title"') && (str.includes('"columns"') || str.includes('"rows"'))) {
+    const startIndex = str.indexOf('{')
+    const lastIndex = str.lastIndexOf('}')
     if (startIndex !== -1 && lastIndex > startIndex) {
-      const potentialJson = content.substring(startIndex, lastIndex + 1)
+      const potentialJson = str.substring(startIndex, lastIndex + 1)
       try {
         const parsed = JSON.parse(potentialJson)
         const normalized = normalizeReportObject(parsed)
@@ -119,9 +118,10 @@ export function extractVilaReport(content: string): VilaReportData | null {
  * Remove o bloco raw de dados ```relatorio-vila ... ``` da exibição visual da mensagem
  * mantendo o texto legível para o usuário
  */
-export function cleanMessageContent(content: string): string {
+export function cleanMessageContent(content: any): string {
   if (!content) return ''
-  return content.replace(REPORT_BLOCK_REGEX, '').trim()
+  const str = typeof content === 'string' ? content : String(content)
+  return str.replace(REPORT_BLOCK_REGEX, '').trim()
 }
 
 /**

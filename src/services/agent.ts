@@ -135,7 +135,7 @@ export const oVilaAgentService = {
     })
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(err.error || 'Falha ao buscar conversas')
+      throw new Error(err.error || err.message || 'Falha ao buscar conversas')
     }
     const data = await res.json()
     return Array.isArray(data) ? data : data.items || []
@@ -160,10 +160,10 @@ export const oVilaAgentService = {
     })
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
-      throw new Error(err.error || 'Falha ao carregar histórico')
+      throw new Error(err.error || err.message || 'Falha ao carregar histórico')
     }
     const data = (await res.json()) as { messages?: AgentMessage[] } | AgentMessage[]
-    const rawList: AgentMessage[] = Array.isArray(data) ? data : data.messages || []
+    const rawList: AgentMessage[] = Array.isArray(data) ? data : (data as any)?.messages || []
     return displayableMessages(rawList)
   },
 
