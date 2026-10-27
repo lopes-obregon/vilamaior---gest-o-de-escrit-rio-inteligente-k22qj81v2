@@ -72,29 +72,32 @@ export default function Layout() {
   }
 
   const loadWaUnread = () => {
-    if (!isAuthenticated)
-      return api
-        .getAllWhatsAppMessages(300)
-        .then((res) => {
-          try {
-            const items = Array.isArray(res?.items) ? (res.items as any[]) : []
-            const unread = items.filter(
-              (m) =>
-                m &&
-                typeof m === 'object' &&
-                m.direction === 'inbound' &&
-                m.read !== true &&
-                m.status !== 'triada' &&
-                m.status !== 'respondida',
-            ).length
-            setWaUnreadCount(unread)
-          } catch {
-            setWaUnreadCount(0)
-          }
-        })
-        .catch(() => {
+    if (!isAuthenticated) {
+      setWaUnreadCount(0)
+      return
+    }
+    api
+      .getAllWhatsAppMessages(300)
+      .then((res) => {
+        try {
+          const items = Array.isArray(res?.items) ? (res.items as any[]) : []
+          const unread = items.filter(
+            (m) =>
+              m &&
+              typeof m === 'object' &&
+              m.direction === 'inbound' &&
+              m.read !== true &&
+              m.status !== 'triada' &&
+              m.status !== 'respondida',
+          ).length
+          setWaUnreadCount(unread)
+        } catch {
           setWaUnreadCount(0)
-        })
+        }
+      })
+      .catch(() => {
+        setWaUnreadCount(0)
+      })
   }
 
   useEffect(() => {
@@ -366,7 +369,9 @@ export default function Layout() {
             <Menu className="w-5 h-5 text-slate-700" />
           </Button>
           <div className="hidden md:flex items-center gap-4 flex-1 max-w-xl mx-4">
-            <GlobalSearch />
+            <ErrorBoundary inline fallbackTitle="Busca global indisponível">
+              <GlobalSearch />
+            </ErrorBoundary>
           </div>
           <div className="flex items-center gap-4 ml-auto">
             <div className="relative">
