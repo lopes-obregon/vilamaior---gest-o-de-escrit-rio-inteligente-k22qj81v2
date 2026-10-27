@@ -439,14 +439,17 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
 
-  // Se o cliente enviar só agradecimento ("obrigado", "valeu", "ok", "blz")
+  // Se o cliente enviar agradecimento ("obrigado", "valeu", "ok", "muito obrigado!", etc.)
   const isAgradecimentoPuro =
-    /^(obrigad[oa]|valeu|ok|blz|beleza|obg|agradecid[oa]|perfeito|combinado|show|ta bom|t[áa] bom|certo)[\s!.?]*$/i.test(
+    /^(obrigad[oa]|muito\s+obrigad[oa]|valeu|ok|blz|beleza|obg|agradecid[oa]|perfeito|combinado|show|ta bom|t[áa] bom|certo)[\s!.?]*$/i.test(
+      normInput,
+    ) ||
+    /^(muito\s+obrigad[oa]|obrigad[oa]\s+mesmo|agrade[çc]o|muit[íi]ssimo\s+obrigad[oa])[\s!.?]*$/i.test(
       normInput,
     )
 
   if (isAgradecimentoPuro) {
-    // Se já respondeu agradecimento antes ou a reunião já estiver confirmada e nada novo foi pedido
+    // Se já respondeu agradecimento antes
     if (etapaAtual === 'agradecimento_respondido') {
       console.log(
         `[whatsapp_webhook] evento="${rawEvent}" message_id="${messageId}" fromMe=false remoteJid="${remoteJid}" ação="ignorou: trava (agradecimento já respondido)"`,
