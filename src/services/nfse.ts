@@ -254,3 +254,232 @@ export function calculateMonthNfseStats(
     countCanceladas,
   }
 }
+
+/**
+ * Interface dos indicadores consolidados para relatórios NFS-e em um período
+ */
+export interface NfseReportSummary {
+  countEmitidas: number
+  countCanceladas: number
+  totalEmitidas: number
+  totalCanceladas: number
+  ticketMedio: number
+  totalNotas: number
+}
+
+/**
+ * Interface do agrupamento por cliente para relatórios NFS-e
+ */
+export interface NfseClientGroup {
+  clientId: string
+  clientName: string
+  countEmitidas: number
+  countCanceladas: number
+  totalEmitidas: number
+  totalCanceladas: number
+}
+
+/**
+ * Ponto de dados para a evolução mensal de NFS-e
+ */
+export interface NfseMonthlyTrend {
+  yearMonth: string
+  label: string
+  totalEmitidas: number
+  countEmitidas: number
+  totalCanceladas: number
+  countCanceladas: number
+}
+
+/**
+ * Obtém a data de referência segura da NFS-e para filtros e relatórios (YYYY-MM-DD)
+ */
+export function getNfseEffectiveDate(inv?: Invoice | null): string {
+  if (!inv) return ''
+  if (inv.nfse_data_emissao && typeof inv.nfse_data_emissao === 'string') {
+    const d = inv.nfse_data_emissao.trim().slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d
+  }
+  if (inv.nfse_registrado_em && typeof inv.nfse_registrado_em === 'string') {
+    const d = inv.nfse_registrado_em.trim().slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d
+  }
+  if (inv.due_date && typeof inv.due_date === 'string') {
+    const d = inv.due_date.trim().slice(0, 10)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d
+  }
+  return ''
+}
+
+/**
+ * Retorna o valor numérico seguro da NFS-e (com fallback para o valor da fatura)
+ */
+export function getNfseEffectiveValue(inv?: Invoice | null): number {
+  if (!inv) return 0
+  if (inv.nfse_valor !== undefined && inv.nfse_valor !== null) {
+    const n = Number(inv.nfse_valor)
+    if (!isNaN(n) && n > 0) return n
+  }
+  const amt = Number(inv.amount)
+  return !isNaN(amt) && amt > 0 ? amt : 0
+}
+
+/**
+ * Obtém o nome legível do cliente/beneficiário associado à fatura com tratamento defensivo
+ */
+export function getNfseClientName(inv?: Invoice | null): string {
+  if (!inv) return 'Cliente Geral'
+  return (
+    inv.expand?.client_id?.name ||
+    inv.expand?.group_id?.name ||
+    (inv.client_id ? `Cliente #${inv.client_id.slice(0, 6)}` : 'Cliente Geral')
+  )
+}
+
+/**
+ * Calcula os indicadores-resumo do período para notas com NFS-e registrada
+ */
+export function calculateNfseReportSummary(invoices: Invoice[]): NfseReportSummary {
+  let countEmitidas = 0
+  let countCanceladas = 0
+  let totalEmitidas = 0
+  let totalCanceladas = 0
+
+  for (const inv of invoices || []) {
+    if (!inv || !inv.nfse_numero) continue
+    const val = getNfseEffectiveValue(inv)
+    const status = inv.nfse_status === 'cancelada' ? 'cancelada' : 'emitida'
+
+    if (status === 'emitida') {
+      countEmitidas++
+      totalEmitidas += val
+    } else {
+      countCanceladas++
+      totalCanceladas += val
+    }
+  }
+
+  const ticketMedio = countEmitidas > 0 ? totalEmitidas / countEmitidas : 0
+
+  return {
+    countEmitidas,
+    countCanceladas,
+    totalEmitidas,
+    totalCanceladas,
+    ticketMedio,
+    totalNotas: countEmitidas + countCanceladas,
+  }
+}
+
+/**
+ * Agrupa notas fiscais por cliente com totais emitidos e cancelados
+ */
+export function aggregateNfseByClient(invoices: Invoice[]): NfseClientGroup[] {
+  const map = new Map<string, NfseClientGroup>()
+
+  for (const inv of invoices || []) {
+    if (!inv || !inv.nfse_numero) continue
+    const clientId = inv.client_id || inv.group_id || 'sem_cliente'
+    const clientName = getNfseClientName(inv)
+    const val = getNfseEffectiveValue(inv)
+    const isCancelada = inv.nfse_status === 'cancelada'
+
+    const current = map.get(clientId) || {
+      clientId,
+      clientName,
+      countEmitidas: 0,
+      countCanceladas: 0,
+      totalEmitidas: 0,
+      totalCanceladas: 0,
+    }
+
+    if (isCancelada) {
+      current.countCanceladas++
+      current.totalCanceladas += val
+    } else {
+      current.countEmitidas++
+      current.totalEmitidas += val
+    }
+
+    map.set(clientId, current)
+  }
+
+  return Array.from(map.values()).sort((a, b) => b.totalEmitidas - a.totalEmitidas)
+}
+
+/**
+ * Calcula a evolução mensal (totais por YYYY-MM) das NFS-e no período
+ */
+export function aggregateNfseMonthlyTrend(invoices: Invoice[]): NfseMonthlyTrend[] {
+  const map = new Map<
+    string,
+    {
+      totalEmitidas: number
+      countEmitidas: number
+      totalCanceladas: number
+      countCanceladas: number
+    }
+  >()
+
+  const monthNames = [
+    'Jan',
+    'Fev',
+    'Mar',
+    'Abr',
+    'Mai',
+    'Jun',
+    'Jul',
+    'Ago',
+    'Set',
+    'Out',
+    'Nov',
+    'Dez',
+  ]
+
+  for (const inv of invoices || []) {
+    if (!inv || !inv.nfse_numero) continue
+    const effDate = getNfseEffectiveDate(inv)
+    if (!effDate || effDate.length < 7) continue
+    const ym = effDate.slice(0, 7)
+    if (!/^\d{4}-\d{2}$/.test(ym)) continue
+
+    const val = getNfseEffectiveValue(inv)
+    const isCancelada = inv.nfse_status === 'cancelada'
+
+    const current = map.get(ym) || {
+      totalEmitidas: 0,
+      countEmitidas: 0,
+      totalCanceladas: 0,
+      countCanceladas: 0,
+    }
+
+    if (isCancelada) {
+      current.countCanceladas++
+      current.totalCanceladas += val
+    } else {
+      current.countEmitidas++
+      current.totalEmitidas += val
+    }
+
+    map.set(ym, current)
+  }
+
+  const sortedKeys = Array.from(map.keys()).sort()
+
+  return sortedKeys.map((ym) => {
+    const data = map.get(ym)!
+    const [y, m] = ym.split('-')
+    const mIdx = parseInt(m, 10) - 1
+    const shortYear = y ? y.slice(2) : ''
+    const label = `${monthNames[mIdx] || m}/${shortYear}`
+
+    return {
+      yearMonth: ym,
+      label,
+      totalEmitidas: data.totalEmitidas,
+      countEmitidas: data.countEmitidas,
+      totalCanceladas: data.totalCanceladas,
+      countCanceladas: data.countCanceladas,
+    }
+  })
+}

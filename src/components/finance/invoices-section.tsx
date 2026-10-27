@@ -72,6 +72,7 @@ interface Props {
   error?: string | null
   loading?: boolean
   onRetryInvoices?: () => void
+  onNavigateToNfseReports?: () => void
 }
 
 // Status styling strictly following reference image specifications:
@@ -101,6 +102,7 @@ export function InvoicesSection({
   error: parentError,
   loading: parentLoading,
   onRetryInvoices,
+  onNavigateToNfseReports,
 }: Props) {
   const [internalInvoices, setInternalInvoices] = useState<Invoice[]>([])
   const [internalLoading, setInternalLoading] = useState(false)
@@ -485,6 +487,19 @@ export function InvoicesSection({
             >
               <Send className="w-3.5 h-3.5" />
               Enviar cobranças selecionadas ({selectedInvoiceIds.size})
+            </Button>
+          )}
+
+          {onNavigateToNfseReports && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onNavigateToNfseReports}
+              className="border-teal-300 text-teal-800 hover:bg-teal-50"
+              title="Abrir demonstrativos e relatórios de NFS-e"
+            >
+              <FileCheck2 className="w-4 h-4 mr-1 text-teal-700" />
+              Relatórios NFS-e
             </Button>
           )}
 

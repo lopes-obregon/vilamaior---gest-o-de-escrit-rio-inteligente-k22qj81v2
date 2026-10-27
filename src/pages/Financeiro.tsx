@@ -11,6 +11,7 @@ import { getInvoices, type Invoice } from '@/services/invoices'
 import { ContractRevenues } from '@/components/finance/contract-revenues'
 import { FinancialDashboard } from '@/components/finance/financial-dashboard'
 import { InvoicesSection } from '@/components/finance/invoices-section'
+import { NfseReportsSection } from '@/components/finance/nfse-reports-section'
 import { CapitalTransferDialog } from '@/components/finance/capital-transfer-dialog'
 import { PendingInvoicesAlert } from '@/components/finance/pending-invoices-alert'
 import { Button } from '@/components/ui/button'
@@ -26,6 +27,7 @@ import {
   Building2,
   ChevronRight,
   SlidersHorizontal,
+  FileCheck2,
 } from 'lucide-react'
 import {
   Dialog,
@@ -93,6 +95,7 @@ type NavSection =
   | 'resumo'
   | 'fluxo-caixa'
   | 'faturas'
+  | 'relatorios-nfse'
   | 'movimentacoes'
   | 'contas-fixas'
   | 'contratos'
@@ -101,6 +104,7 @@ const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category:
   { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard, category: 'Visão Geral' },
   { id: 'fluxo-caixa', label: 'Fluxo de Caixa (90D)', icon: TrendingUp, category: 'Visão Geral' },
   { id: 'faturas', label: 'Faturas', icon: FileSpreadsheet, category: 'Faturamento' },
+  { id: 'relatorios-nfse', label: 'Relatórios NFS-e', icon: FileCheck2, category: 'Fiscal' },
   { id: 'movimentacoes', label: 'Movimentações', icon: ArrowRightLeft, category: 'Bancário' },
   { id: 'contas-fixas', label: 'Contas Fixas', icon: CalendarClock, category: 'Despesas' },
   { id: 'contratos', label: 'Contratos & Receitas', icon: FileText, category: 'Contratos' },
@@ -314,6 +318,17 @@ export default function Financeiro() {
                   error={invoicesError}
                   loading={invoicesLoading}
                   onRetryInvoices={loadInvoices}
+                  onNavigateToNfseReports={() => setActiveSection('relatorios-nfse')}
+                />
+              </FinanceErrorBoundary>
+            )}
+
+            {activeSection === 'relatorios-nfse' && (
+              <FinanceErrorBoundary>
+                <NfseReportsSection
+                  invoices={invoices}
+                  onReload={load}
+                  onNavigateToInvoice={() => setActiveSection('faturas')}
                 />
               </FinanceErrorBoundary>
             )}
