@@ -34,7 +34,9 @@ export class ErrorBoundary extends Component<Props, State> {
         componentStack: errorInfo?.componentStack,
         path: window.location.pathname,
       })
-    } catch { /* intentionally ignored */ }
+    } catch {
+      /* intentionally ignored */
+    }
   }
 
   handleReload = () => {
