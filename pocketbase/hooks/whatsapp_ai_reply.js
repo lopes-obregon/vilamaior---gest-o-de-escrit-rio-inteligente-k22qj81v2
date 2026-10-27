@@ -227,10 +227,50 @@ routerAdd(
         } catch (_) {}
       }
 
-      // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
-      // Antes de disparar qualquer resposta, o sistema deve verificar se a última mensagem do chat foi enviada pelo cliente.
-      // Se a última mensagem já foi do próprio bot, o sistema DEVE BLOQUEAR qualquer novo envio automático.
-      let isLastMsgFromBotManual = false
+      // 4. LIMITE DE TAXA: um mesmo contato não pode receber resposta da IA a intervalos
+      // menores que 120 segundos desde a última mensagem outbound do bot para esse contato.
+      try {
+        const recentBotOutbounds = $app.findRecordsByFilter(
+          'whatsapp_messages',
+          `(phone = '${resolvedPhone}' || phone ~ '${resolvedPhone.slice(-8)}') && direction = 'outbound'`,
+          '-created',
+          5,
+          0,
+        )
+        if (recentBotOutbounds && recentBotOutbounds.length > 0) {
+          recentBotOutbounds.sort((a, b) => {
+            const tA = new Date(
+              a.getString('message_time') || a.getString('created') || 0,
+            ).getTime()
+            const tB = new Date(
+              b.getString('message_time') || b.getString('created') || 0,
+            ).getTime()
+            return tB - tA
+          })
+          const lastBotOut = recentBotOutbounds[0]
+          const lastBotOutTimeMs = new Date(
+            lastBotOut.getString('message_time') || lastBotOut.getString('created') || 0,
+          ).getTime()
+          const elapsedSec = (Date.now() - lastBotOutTimeMs) / 1000
+          if (elapsedSec < 120) {
+            console.log(
+              `[whatsapp_ai_reply] disparo bloqueado: intervalo mínimo de 120s para ${resolvedPhone} (passaram-se apenas ${Math.round(elapsedSec)}s).`,
+            )
+            return e.json(429, {
+              success: false,
+              error: `Disparo bloqueado: intervalo mínimo de 120s entre respostas para o mesmo contato (${Math.round(elapsedSec)}s decorridos).`,
+              blocked_reason: 'intervalo mínimo de 120s',
+            })
+          }
+        }
+      } catch (rlErr) {
+        console.warn('[whatsapp_ai_reply] Erro ao checar limite de taxa:', rlErr)
+      }
+
+      // 2. TRAVA DE DIREÇÃO: o pipeline de resposta só pode rodar quando a última mensagem REAL da conversa
+      // for do cliente. Se a última mensagem registrada for outbound (bot/IA/humano do escritório),
+      // bloquear o disparo com log nomeado ("disparo bloqueado: última mensagem é do bot").
+      let isLastMsgOutboundManual = false
       try {
         if (historyRecords && historyRecords.length > 0) {
           const sortedHistory = historyRecords.slice().sort((a, b) => {
@@ -245,17 +285,8 @@ routerAdd(
           const lastRecInHistory = sortedHistory[0]
           if (lastRecInHistory) {
             const dirH = lastRecInHistory.getString('direction')
-            const metaH = lastRecInHistory.get('meta') || {}
-            const isBotH =
-              dirH === 'outbound' &&
-              (metaH.origin === 'ai_agent' ||
-                metaH.auto_reply === true ||
-                metaH.auto_replied === true ||
-                metaH.via === 'evolution_polling' ||
-                metaH.via === 'evolution_polling_cron' ||
-                metaH.via === 'manual_ai_reply')
-            if (isBotH) {
-              isLastMsgFromBotManual = true
+            if (dirH === 'outbound') {
+              isLastMsgOutboundManual = true
             }
           }
         }
@@ -263,9 +294,9 @@ routerAdd(
         console.warn('[whatsapp_ai_reply] Erro ao checar última mensagem no histórico:', chkHBotErr)
       }
 
-      if (isLastMsgFromBotManual) {
+      if (isLastMsgOutboundManual) {
         console.log(
-          `[whatsapp_ai_reply] BLOQUEIO DE DISPARO: última mensagem da conversa de ${resolvedPhone} já foi do bot. Bloqueando resposta automática repetida.`,
+          `[whatsapp_ai_reply] disparo bloqueado: última mensagem é do bot (número ${resolvedPhone}).`,
         )
         return e.json(400, {
           success: false,

@@ -765,9 +765,18 @@ routerAdd(
           if (!m || typeof m !== 'object') continue
 
           const key = m.key || {}
-          // Determinar direção com precisão a partir de key.fromMe
-          const fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
-          const msgId = String(m.id || (key && key.id) || m.messageId || '')
+          // Determinar direção com precisão a partir de key.fromMe tolerante a múltiplos formatos
+          let fromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(m.fromMe)
+          if (m.from_me === true || key.from_me === true) fromMe = true
+          const msgId = String(
+            m.id ||
+              (key && key.id) ||
+              m.messageId ||
+              m.message_id ||
+              key.messageId ||
+              key.message_id ||
+              '',
+          )
 
           // Identificar o remoteJid real da própria mensagem (se disponível)
           let msgJid = (key.remoteJid || m.remoteJid || '').toString().trim()
@@ -875,6 +884,59 @@ routerAdd(
           if (!text && syncMediaType === 'document') text = '[Documento]'
           if (!text && syncMediaType === 'audio') text = '[Mensagem de Voz/Áudio]'
 
+          // Helper de respostas conhecidas do bot
+          const KNOWN_BOT_PHRASES = [
+            'de nada',
+            'por nada',
+            'por nada! fico à disposição',
+            'por nada! fico a disposicao',
+            'disponha! qualquer dúvida',
+            'disponha! qualquer duvida',
+            'fico à disposição. um abraço',
+            'fico a disposicao. um abraco',
+            'qualquer coisa, é só chamar',
+            'qualquer coisa, e so chamar',
+            'precisa de mais alguma coisa',
+            'olá! agradecemos o contato com a vilamaior contabilidade',
+            'ola! agradecemos o contato com a vilamaior contabilidade',
+            'sua mensagem foi recebida e nossa equipe já está verificando',
+            'sua solicitacao foi recebida e nossa equipe ja esta verificando',
+            'sua reunião para',
+            'sua reuniao para',
+            'está anotada. nossa equipe vai confirmar e te enviar o convite em instantes',
+            'esta anotada. nossa equipe vai confirmar e te enviar o convite em instantes',
+          ]
+
+          const isKnownBotText = (txt) => {
+            if (!txt) return false
+            const norm = txt
+              .toLowerCase()
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/[^\w\s]/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+            if (!norm) return false
+            for (let bi = 0; bi < KNOWN_BOT_PHRASES.length; bi++) {
+              const bpNorm = KNOWN_BOT_PHRASES[bi]
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^\w\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+              if (norm === bpNorm || norm.startsWith(bpNorm)) return true
+            }
+            return false
+          }
+
+          // 3. REFORÇO DE fromMe: se o texto for resposta padrão de bot, marcar como OUTBOUND
+          if (!fromMe && isKnownBotText(text)) {
+            fromMe = true
+            console.log(
+              `[whatsapp_sync] Mensagem reconhecida como resposta padrão de bot convertida para OUTBOUND para ${msgDigits}: "${text.slice(0, 40)}"`,
+            )
+          }
+
           // Timestamp da mensagem
           let createdIso = new Date().toISOString()
           const ts = m.messageTimestamp || m.timestamp || (key && key.timestamp)
@@ -902,6 +964,71 @@ routerAdd(
           )
 
           if (isDuplicate) {
+            totalDuplicates++
+            continue
+          }
+
+          // 1. GUARD DE ECO NO SYNC:
+          let isSyncEcho = false
+          try {
+            const normContent = text
+              .toLowerCase()
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/[^\w\s]/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+
+            const recentDbMsgs = $app.findRecordsByFilter(
+              'whatsapp_messages',
+              `phone = '${msgDigits}' || phone ~ '${msgDigits.slice(-8)}'`,
+              '-created',
+              15,
+              0,
+            )
+
+            const tenMinAgo = Date.now() - 10 * 60 * 1000
+            for (let dbi = 0; dbi < recentDbMsgs.length; dbi++) {
+              const dbm = recentDbMsgs[dbi]
+              const dbmTime = new Date(
+                dbm.getString('message_time') || dbm.getString('created') || 0,
+              ).getTime()
+              if (dbmTime < tenMinAgo) continue
+
+              const dbmDir = dbm.getString('direction')
+              const dbmTxt = (dbm.getString('content') || '').trim()
+              const dbmNorm = dbmTxt
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^\w\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+
+              if (dbmDir === 'outbound' && normContent && dbmNorm === normContent) {
+                isSyncEcho = true
+                console.log(
+                  `[whatsapp_sync] GUARD DE ECO ATIVADO: mensagem recebida para ${msgDigits} é eco idêntico de outbound recente ("${text.slice(0, 40)}"). Ignorando.`,
+                )
+                break
+              }
+
+              if (dbmDir === direction && normContent && dbmNorm === normContent) {
+                isSyncEcho = true
+                console.log(
+                  `[whatsapp_sync] GUARD DE ECO ATIVADO: conteúdo já registrado na base nos últimos 10min para ${msgDigits}. Ignorando.`,
+                )
+                break
+              }
+            }
+          } catch (syncEchoErr) {
+            console.warn('[whatsapp_sync] Erro ao checar eco no sync:', syncEchoErr)
+          }
+
+          if (isSyncEcho) {
+            if (dupKeyId) existingKeys[dupKeyId] = true
+            existingKeys[dupKey1] = true
+            existingKeys[dupKey2] = true
             totalDuplicates++
             continue
           }
@@ -1145,19 +1272,59 @@ routerAdd(
                 continue
               }
 
-              // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO & SILÊNCIO ATIVO):
-              // 1. Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
-              //    Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
-              // 2. Se a conversa estiver marcada como encerrada/concluída ("Aguardando Cliente / Concluído") e NÃO houver nova mensagem inbound
-              //    do cliente depois do encerramento, BLOQUEAR qualquer novo disparo automático da IA.
-              let isLastMsgFromBotSync = false
+              // 4. LIMITE DE TAXA: intervalo mínimo de 120s
+              let rateLimitBlockedSync = false
+              try {
+                const recentBotOutboundsSync = $app.findRecordsByFilter(
+                  'whatsapp_messages',
+                  `(phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}') && direction = 'outbound'`,
+                  '-created',
+                  5,
+                  0,
+                )
+                if (recentBotOutboundsSync && recentBotOutboundsSync.length > 0) {
+                  recentBotOutboundsSync.sort((a, b) => {
+                    const tA = new Date(
+                      a.getString('message_time') || a.getString('created') || 0,
+                    ).getTime()
+                    const tB = new Date(
+                      b.getString('message_time') || b.getString('created') || 0,
+                    ).getTime()
+                    return tB - tA
+                  })
+                  const lastBotOutSync = recentBotOutboundsSync[0]
+                  const lastBotOutTimeMsSync = new Date(
+                    lastBotOutSync.getString('message_time') ||
+                      lastBotOutSync.getString('created') ||
+                      0,
+                  ).getTime()
+                  const elapsedSecSync = (Date.now() - lastBotOutTimeMsSync) / 1000
+                  if (elapsedSecSync < 120) {
+                    rateLimitBlockedSync = true
+                    console.log(
+                      `[whatsapp_sync] disparo bloqueado: intervalo mínimo de 120s para ${pPhone} (passaram-se apenas ${Math.round(elapsedSecSync)}s).`,
+                    )
+                  }
+                }
+              } catch (rlSyncErr) {
+                console.warn('[whatsapp_sync] Erro ao checar limite de taxa:', rlSyncErr)
+              }
+
+              if (rateLimitBlockedSync) {
+                continue
+              }
+
+              // 2. TRAVA DE DIREÇÃO: o pipeline de resposta só pode rodar quando a última mensagem REAL da conversa
+              // for do cliente. Se a última mensagem registrada for outbound (bot/IA/humano do escritório),
+              // bloquear o disparo com log nomeado ("disparo bloqueado: última mensagem é do bot").
+              let isLastMsgOutboundSync = false
               let isConversationClosedSync = false
               try {
                 const recentChatSync = $app.findRecordsByFilter(
                   'whatsapp_messages',
                   `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
                   '-created',
-                  5,
+                  10,
                   0,
                 )
                 if (recentChatSync && recentChatSync.length > 0) {
@@ -1173,18 +1340,8 @@ routerAdd(
                   const absoluteLastSync = recentChatSync[0]
                   if (absoluteLastSync && absoluteLastSync.id !== latestRec.id) {
                     const dirSync = absoluteLastSync.getString('direction')
-                    const metaSync = absoluteLastSync.get('meta') || {}
-                    const isBotSync =
-                      dirSync === 'outbound' &&
-                      (metaSync.origin === 'ai_agent' ||
-                        metaSync.auto_reply === true ||
-                        metaSync.auto_replied === true ||
-                        metaSync.via === 'evolution_polling' ||
-                        metaSync.via === 'evolution_polling_cron' ||
-                        metaSync.via === 'evolution_sync' ||
-                        metaSync.via === 'manual_ai_reply')
-                    if (isBotSync) {
-                      isLastMsgFromBotSync = true
+                    if (dirSync === 'outbound') {
+                      isLastMsgOutboundSync = true
                     }
                   }
 
@@ -1233,9 +1390,9 @@ routerAdd(
                 continue
               }
 
-              if (isLastMsgFromBotSync) {
+              if (isLastMsgOutboundSync) {
                 console.log(
-                  `[whatsapp_sync] BLOQUEIO DE DISPARO: última mensagem do chat de ${pPhone} já é do bot. Disparo autônomo cancelado.`,
+                  `[whatsapp_sync] disparo bloqueado: última mensagem é do bot (número ${pPhone}).`,
                 )
                 continue
               }

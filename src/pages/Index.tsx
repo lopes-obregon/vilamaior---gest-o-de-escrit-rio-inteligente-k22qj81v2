@@ -359,9 +359,9 @@ export default function Index() {
   }
 
   const safeUserName = (() => {
-    if (!user?.name) return 'Usuário'
     try {
-      const parts = String(user.name).trim().split(/\s+/)
+      const raw = user?.name || (user as any)?.email || 'Usuário'
+      const parts = String(raw).trim().split(/\s+/)
       return parts[0] || 'Usuário'
     } catch {
       return 'Usuário'

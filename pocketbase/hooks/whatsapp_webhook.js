@@ -141,11 +141,61 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
   }
 
+  // Helper de respostas conhecidas do bot
+  const KNOWN_BOT_PHRASES = [
+    'de nada',
+    'por nada',
+    'por nada! fico à disposição',
+    'por nada! fico a disposicao',
+    'disponha! qualquer dúvida',
+    'disponha! qualquer duvida',
+    'fico à disposição. um abraço',
+    'fico a disposicao. um abraco',
+    'qualquer coisa, é só chamar',
+    'qualquer coisa, e so chamar',
+    'precisa de mais alguma coisa',
+    'olá! agradecemos o contato com a vilamaior contabilidade',
+    'ola! agradecemos o contato com a vilamaior contabilidade',
+    'sua mensagem foi recebida e nossa equipe já está verificando',
+    'sua solicitacao foi recebida e nossa equipe ja esta verificando',
+    'sua reunião para',
+    'sua reuniao para',
+    'está anotada. nossa equipe vai confirmar e te enviar o convite em instantes',
+    'esta anotada. nossa equipe vai confirmar e te enviar o convite em instantes',
+  ]
+
+  const isKnownBotText = (txt) => {
+    if (!txt) return false
+    const norm = txt
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\w\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!norm) return false
+    for (let bi = 0; bi < KNOWN_BOT_PHRASES.length; bi++) {
+      const bpNorm = KNOWN_BOT_PHRASES[bi]
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\w\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+      if (norm === bpNorm || norm.startsWith(bpNorm)) return true
+    }
+    return false
+  }
+
+  const officeSenderNumber = waConfig
+    ? (waConfig.getString('sender_number') || '').replace(/\D/g, '')
+    : ''
+
   for (let ei = 0; ei < evolutionItems.length; ei++) {
     const d = evolutionItems[ei]
     if (!d || typeof d !== 'object') continue
     const key = d.key || {}
-    const isFromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(d.fromMe)
+    let isFromMe = key.fromMe !== undefined ? Boolean(key.fromMe) : Boolean(d.fromMe)
+    if (d.from_me === true || key.from_me === true) isFromMe = true
     const remoteJid = key.remoteJid || d.remoteJid || ''
     if (remoteJid.includes('@g.us') || remoteJid.includes('@broadcast')) {
       // Ignorar grupos e transmissões
@@ -153,10 +203,23 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
     }
     const cleanPhone = remoteJid.replace(/@.*$/, '').replace(/\D/g, '')
     const pushSenderName = d.pushName || (d.contact && (d.contact.name || d.contact.pushName)) || ''
-    const itemMsgId = key.id || d.id || ''
+    const itemMsgId = String(
+      key.id || d.id || key.messageId || d.messageId || key.message_id || d.message_id || '',
+    )
     let itemContent = ''
     let itemIsMedia = false
     let itemMediaType = ''
+
+    // Checagem de número oficial
+    if (!isFromMe && officeSenderNumber && officeSenderNumber.length >= 8) {
+      const partDigits = (key.participant || d.participant || '').toString().replace(/\D/g, '')
+      if (
+        partDigits &&
+        (partDigits === officeSenderNumber || partDigits.endsWith(officeSenderNumber.slice(-8)))
+      ) {
+        isFromMe = true
+      }
+    }
 
     // Extrair texto da mensagem nos diversos nós possíveis da Evolution / Baileys
     const msgObj = d.message || {}
@@ -189,6 +252,14 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       itemContent = ''
     } else if (d.messageType === 'conversation' && typeof d.message === 'string') {
       itemContent = d.message
+    }
+
+    // 3. REFORÇO DE fromMe: texto de bot vira outbound
+    if (!isFromMe && isKnownBotText(itemContent)) {
+      isFromMe = true
+      console.log(
+        `[whatsapp_webhook] Mensagem da Evolution API classificada forçadamente como OUTBOUND para ${cleanPhone}: "${itemContent.slice(0, 40)}"`,
+      )
     }
 
     if (cleanPhone && (itemContent || itemIsMedia)) {
@@ -475,8 +546,90 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
 
     const rawPhone = item.phone.toString()
     const cleanDigits = rawPhone.replace(/\D/g, '')
-    const content = (item.content || '').trim()
+    let content = (item.content || '').trim()
     const lowerContent = content.toLowerCase()
+
+    // 1. GUARD DE ECO NO WEBHOOK:
+    // Antes de gravar/processar mensagem inbound, verificar se já existe mensagem no banco
+    // com o MESMO conteúdo ou mesma direção nos últimos ~10 minutos, ou messageId existente.
+    let isWebhookEcho = false
+    try {
+      const normIncomingContent = content
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\w\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+
+      const recentSamePhoneMsgs = $app.findRecordsByFilter(
+        'whatsapp_messages',
+        `phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}'`,
+        '-created',
+        15,
+        0,
+      )
+
+      const tenMinutesAgoMs = Date.now() - 10 * 60 * 1000
+      for (let ri = 0; ri < recentSamePhoneMsgs.length; ri++) {
+        const rMsg = recentSamePhoneMsgs[ri]
+        const rTimeMs = new Date(
+          rMsg.getString('message_time') || rMsg.getString('created') || 0,
+        ).getTime()
+        if (rTimeMs < tenMinutesAgoMs) continue
+
+        const rDir = rMsg.getString('direction')
+        const rTxt = (rMsg.getString('content') || '').trim()
+        const rNorm = rTxt
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^\w\s]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+
+        // Eco Caso A: conteúdo idêntico a um outbound recente do bot
+        if (rDir === 'outbound' && normIncomingContent && rNorm === normIncomingContent) {
+          isWebhookEcho = true
+          console.log(
+            `[whatsapp_webhook] GUARD DE ECO ATIVADO: mensagem para ${cleanDigits} é eco idêntico de outbound recente ("${content.slice(0, 40)}"). Ignorando.`,
+          )
+          break
+        }
+
+        // Eco Caso B: mesmo conteúdo já registrado nos últimos 10min
+        if (rDir === 'inbound' && normIncomingContent && rNorm === normIncomingContent) {
+          isWebhookEcho = true
+          console.log(
+            `[whatsapp_webhook] GUARD DE ECO ATIVADO: conteúdo já registrado na base nos últimos 10min para ${cleanDigits}. Ignorando.`,
+          )
+          break
+        }
+
+        // Eco Caso C: messageId existente
+        if (item.messageId) {
+          const rMeta = rMsg.get('meta') || {}
+          if (rMeta.message_id && String(rMeta.message_id) === String(item.messageId)) {
+            isWebhookEcho = true
+            console.log(
+              `[whatsapp_webhook] GUARD DE ECO ATIVADO: messageId ${item.messageId} já existente para ${cleanDigits}. Ignorando.`,
+            )
+            break
+          }
+        }
+      }
+    } catch (echoErr) {
+      console.warn('[whatsapp_webhook] Erro ao checar eco no webhook:', echoErr)
+    }
+
+    if (isWebhookEcho) {
+      results.push({
+        phone: cleanDigits,
+        status: 'echo_ignored',
+        echo_blocked: true,
+      })
+      continue
+    }
 
     // Função canônica para normalizar telefone brasileiro (DDD + número com 9 dígitos padronizados)
     function normalizeBrPhoneWebhook(raw) {
@@ -865,12 +1018,53 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       continue
     }
 
-    // 7.0.0 TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO & SILÊNCIO ATIVO):
-    // 1. Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
-    //    Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
-    // 2. Se a conversa estiver marcada como encerrada/concluída ("Aguardando Cliente / Concluído") e NÃO houver nova mensagem inbound
-    //    do cliente depois do encerramento, BLOQUEAR qualquer novo disparo automático da IA.
-    let isLastMsgFromBot = false
+    // 4. LIMITE DE TAXA: um mesmo contato não pode receber resposta automática da IA a intervalos
+    // menores que 120 segundos desde a última mensagem outbound do bot para esse contato.
+    let rateLimitBlockedWebhook = false
+    try {
+      const recentBotOutbounds = $app.findRecordsByFilter(
+        'whatsapp_messages',
+        `(phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}') && direction = 'outbound'`,
+        '-created',
+        5,
+        0,
+      )
+      if (recentBotOutbounds && recentBotOutbounds.length > 0) {
+        recentBotOutbounds.sort((a, b) => {
+          const tA = new Date(a.getString('message_time') || a.getString('created') || 0).getTime()
+          const tB = new Date(b.getString('message_time') || b.getString('created') || 0).getTime()
+          return tB - tA
+        })
+        const lastBotOut = recentBotOutbounds[0]
+        const lastBotOutTimeMs = new Date(
+          lastBotOut.getString('message_time') || lastBotOut.getString('created') || 0,
+        ).getTime()
+        const elapsedSec = (Date.now() - lastBotOutTimeMs) / 1000
+        if (elapsedSec < 120) {
+          rateLimitBlockedWebhook = true
+          console.log(
+            `[whatsapp_webhook] disparo bloqueado: intervalo mínimo de 120s para ${cleanDigits} (passaram-se apenas ${Math.round(elapsedSec)}s).`,
+          )
+        }
+      }
+    } catch (rlErr) {
+      console.warn('[whatsapp_webhook] Erro ao checar limite de taxa:', rlErr)
+    }
+
+    if (rateLimitBlockedWebhook) {
+      results.push({
+        id: msgRecord.id,
+        phone: cleanDigits,
+        status: 'rate_limited',
+        blocked_reason: 'intervalo mínimo de 120s',
+      })
+      continue
+    }
+
+    // 2. TRAVA DE DIREÇÃO: o pipeline de resposta só pode rodar quando a última mensagem REAL da conversa
+    // for do cliente. Se a última mensagem registrada for outbound (bot/IA/humano do escritório),
+    // bloquear o disparo com log nomeado ("disparo bloqueado: última mensagem é do bot").
+    let isLastMsgOutbound = false
     let isConversationClosedBlocked = false
     try {
       const recentChatRecords = $app.findRecordsByFilter(
@@ -890,18 +1084,8 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
         const absoluteLastMsg = recentChatRecords[0]
         if (absoluteLastMsg && absoluteLastMsg.id !== msgRecord.id) {
           const lastDir = absoluteLastMsg.getString('direction')
-          const lastMeta = absoluteLastMsg.get('meta') || {}
-          const isBot =
-            lastDir === 'outbound' &&
-            (lastMeta.origin === 'ai_agent' ||
-              lastMeta.auto_reply === true ||
-              lastMeta.auto_replied === true ||
-              lastMeta.via === 'evolution_polling' ||
-              lastMeta.via === 'evolution_polling_cron' ||
-              lastMeta.via === 'evolution_sync' ||
-              lastMeta.via === 'manual_ai_reply')
-          if (isBot) {
-            isLastMsgFromBot = true
+          if (lastDir === 'outbound') {
+            isLastMsgOutbound = true
           }
         }
 
@@ -956,9 +1140,9 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       continue
     }
 
-    if (isLastMsgFromBot) {
+    if (isLastMsgOutbound) {
       console.log(
-        `[whatsapp_webhook] BLOQUEIO DE DISPARO: última mensagem da conversa de ${cleanDigits} já é do bot/IA. Disparo autônomo cancelado.`,
+        `[whatsapp_webhook] disparo bloqueado: última mensagem é do bot (número ${cleanDigits}).`,
       )
       results.push({
         id: msgRecord.id,

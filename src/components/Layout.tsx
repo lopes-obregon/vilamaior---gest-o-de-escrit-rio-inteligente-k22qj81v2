@@ -82,10 +82,10 @@ export default function Layout() {
         try {
           const items = Array.isArray(res?.items) ? (res.items as any[]) : []
           const unread = items.filter(
-            (m) =>
+            (m: any) =>
               m &&
               typeof m === 'object' &&
-              m.direction === 'inbound' &&
+              String(m.direction || '').toLowerCase() === 'inbound' &&
               m.read !== true &&
               m.status !== 'triada' &&
               m.status !== 'respondida',
@@ -380,7 +380,9 @@ export default function Layout() {
               </ErrorBoundary>
             </div>
             <div className="h-8 w-px bg-slate-200 hidden md:block"></div>
-            <span className="text-sm font-medium text-slate-700 hidden md:block">{user?.name}</span>
+            <span className="text-sm font-medium text-slate-700 hidden md:block">
+              {user?.name || user?.email || 'Usuário'}
+            </span>
             <Button
               variant="ghost"
               size="sm"
@@ -402,7 +404,6 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
-
       <OfficeSettingsDialog open={officeSettingsOpen} onOpenChange={setOfficeSettingsOpen} />
     </div>
   )
