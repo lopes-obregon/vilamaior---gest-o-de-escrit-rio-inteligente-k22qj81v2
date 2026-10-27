@@ -1131,11 +1131,120 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
             }
           }
 
+          // Detectar agendamento de reunião no Polling síncrono
+          const isMeetingScheduledPoll =
+            replyContent.includes('[ESCALONAR: REUNIAO]') ||
+            /\[DADOS_AGENDAMENTO:.*?\]/i.test(replyContent) ||
+            (replyContent.includes('está anotada') &&
+              (replyContent.includes('reunião') || replyContent.includes('reuniao')))
+
+          if (isMeetingScheduledPoll) {
+            let pName = latest.contactName || pPhone
+            let pSubject = 'Reunião com Cliente'
+            let pDate = 'amanhã'
+            let pTime = '10:00'
+
+            const tagMatch = replyContent.match(/\[DADOS_AGENDAMENTO:\s*(\{.*?\})\]/i)
+            if (tagMatch) {
+              try {
+                const parsed = JSON.parse(tagMatch[1])
+                if (parsed.nome) pName = parsed.nome
+                if (parsed.assunto) pSubject = parsed.assunto
+                if (parsed.data) pDate = parsed.data
+                if (parsed.horario) pTime = parsed.horario
+              } catch (_) {}
+            }
+
+            const fullPollText = latest.content + ' ' + replyContent
+            if (fullPollText.match(/(\d{1,2}:\d{2})/)) {
+              pTime = fullPollText.match(/(\d{1,2}:\d{2})/)[1]
+            }
+            if (
+              fullPollText.match(
+                /(abertura|imposto|fiscal|declaracao|declaração|contrato|revisão|revisao|duvida|dúvida|alinhamento)/i,
+              )
+            ) {
+              const sm = fullPollText.match(/(?:sobre|de|assunto:?)\s+([^.,\n]{3,40})/i)
+              if (sm) pSubject = sm[1].trim()
+            }
+
+            let apptSaved = false
+            try {
+              const nowD = new Date()
+              let targetD = new Date()
+              const lowerD = pDate.toLowerCase()
+              if (lowerD.includes('amanhã') || lowerD.includes('amanha')) {
+                targetD.setDate(targetD.getDate() + 1)
+              } else {
+                const dmy = pDate.match(/(\d{1,2})[\/\-\.](\d{1,2})(?:[\/\-\.](\d{2,4}))?/)
+                if (dmy) {
+                  const day = parseInt(dmy[1], 10)
+                  const month = parseInt(dmy[2], 10) - 1
+                  const year = dmy[3]
+                    ? dmy[3].length === 2
+                      ? 2000 + parseInt(dmy[3], 10)
+                      : parseInt(dmy[3], 10)
+                    : nowD.getFullYear()
+                  targetD = new Date(year, month, day)
+                }
+              }
+
+              let hour = 10
+              let minute = 0
+              const tm = pTime.match(/(\d{1,2})(?:[:hH](\d{2}))?/)
+              if (tm) {
+                hour = parseInt(tm[1], 10)
+                minute = tm[2] ? parseInt(tm[2], 10) : 0
+              }
+              targetD.setHours(hour, minute, 0, 0)
+              const startIso = targetD.toISOString()
+              const endIso = new Date(targetD.getTime() + 60 * 60 * 1000).toISOString()
+
+              const apptCol = $app.findCollectionByNameOrId('appointments')
+              const apptRec = new Record(apptCol)
+              apptRec.set('title', `Reunião: ${pName} - ${pSubject}`.slice(0, 200))
+              apptRec.set(
+                'description',
+                `Agendamento via Agente WhatsApp ("Ô Vila").\nCliente: ${pName}\nTelefone: ${pPhone}\nAssunto: ${pSubject}\nHorário Solicitado: ${pDate} às ${pTime}\nOrigem: WhatsApp / IA\nStatus: Aguardando confirmação da equipe.`,
+              )
+              apptRec.set('start_date', startIso)
+              apptRec.set('end_date', endIso)
+              if (latest.clientId) apptRec.set('client_id', latest.clientId)
+              if (defaultAdminId) apptRec.set('created_by', defaultAdminId)
+              apptRec.set('status', 'pendente')
+              apptRec.set('pauta_origem', `WhatsApp (${pPhone}) / IA`)
+              apptRec.set('pauta_gerada_ia', true)
+              $app.save(apptRec)
+              apptSaved = true
+              console.log('[whatsapp_poll] Agendamento REAL gravado no banco! ID:', apptRec.id)
+            } catch (pApptErr) {
+              console.error('[whatsapp_poll] FALHA ao gravar compromisso:', pApptErr)
+              apptSaved = false
+            }
+
+            if (!apptSaved) {
+              replyContent = `Olá, ${pName || 'tudo bem'}! Tivemos uma oscilação técnica ao registrar sua reunião no sistema neste momento. Nossa equipe foi notificada e entrará em contato com você em instantes para confirmar o agendamento.`
+            } else {
+              if (
+                !replyContent.includes('está anotada') &&
+                !replyContent.includes('esta anotada')
+              ) {
+                replyContent = `Perfeito, ${pName}! Sua reunião para ${pDate} às ${pTime} sobre ${pSubject} está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes.`
+              }
+            }
+          }
+
+          const cleanedPollReply = replyContent
+            .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+            .replace(/\[DADOS_AGENDAMENTO:.*?\]/gi, '')
+            .replace(/\[ESCALONAR:.*?\]/gi, '')
+            .trim()
+
           const defaultGreeting =
             config.getString('default_greeting') ||
             'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
           const targetStatusPoll = isIdentifiedNowPoll ? 'identificado' : 'triada'
-          sendTextDirect(replyContent || defaultGreeting, targetStatusPoll)
+          sendTextDirect(cleanedPollReply || defaultGreeting, targetStatusPoll)
         }
       }
 
@@ -2092,6 +2201,106 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
           )
         }
 
+        // Detectar agendamento de reunião no Cron
+        const isMeetingScheduledCron =
+          replyContent.includes('[ESCALONAR: REUNIAO]') ||
+          /\[DADOS_AGENDAMENTO:.*?\]/i.test(replyContent) ||
+          (replyContent.includes('está anotada') &&
+            (replyContent.includes('reunião') || replyContent.includes('reuniao')))
+
+        if (isMeetingScheduledCron) {
+          let cName = latest.contactName || pPhone
+          let cSubject = 'Reunião com Cliente'
+          let cDate = 'amanhã'
+          let cTime = '10:00'
+
+          const tagMatch = replyContent.match(/\[DADOS_AGENDAMENTO:\s*(\{.*?\})\]/i)
+          if (tagMatch) {
+            try {
+              const parsed = JSON.parse(tagMatch[1])
+              if (parsed.nome) cName = parsed.nome
+              if (parsed.assunto) cSubject = parsed.assunto
+              if (parsed.data) cDate = parsed.data
+              if (parsed.horario) cTime = parsed.horario
+            } catch (_) {}
+          }
+
+          const fullCronText = latest.content + ' ' + replyContent
+          if (fullCronText.match(/(\d{1,2}:\d{2})/)) {
+            cTime = fullCronText.match(/(\d{1,2}:\d{2})/)[1]
+          }
+          if (
+            fullCronText.match(
+              /(abertura|imposto|fiscal|declaracao|declaração|contrato|revisão|revisao|duvida|dúvida|alinhamento)/i,
+            )
+          ) {
+            const sm = fullCronText.match(/(?:sobre|de|assunto:?)\s+([^.,\n]{3,40})/i)
+            if (sm) cSubject = sm[1].trim()
+          }
+
+          let apptSavedCron = false
+          try {
+            const nowD = new Date()
+            let targetD = new Date()
+            const lowerD = cDate.toLowerCase()
+            if (lowerD.includes('amanhã') || lowerD.includes('amanha')) {
+              targetD.setDate(targetD.getDate() + 1)
+            } else {
+              const dmy = cDate.match(/(\d{1,2})[\/\-\.](\d{1,2})(?:[\/\-\.](\d{2,4}))?/)
+              if (dmy) {
+                const day = parseInt(dmy[1], 10)
+                const month = parseInt(dmy[2], 10) - 1
+                const year = dmy[3]
+                  ? dmy[3].length === 2
+                    ? 2000 + parseInt(dmy[3], 10)
+                    : parseInt(dmy[3], 10)
+                  : nowD.getFullYear()
+                targetD = new Date(year, month, day)
+              }
+            }
+
+            let hour = 10
+            let minute = 0
+            const tm = cTime.match(/(\d{1,2})(?:[:hH](\d{2}))?/)
+            if (tm) {
+              hour = parseInt(tm[1], 10)
+              minute = tm[2] ? parseInt(tm[2], 10) : 0
+            }
+            targetD.setHours(hour, minute, 0, 0)
+            const startIso = targetD.toISOString()
+            const endIso = new Date(targetD.getTime() + 60 * 60 * 1000).toISOString()
+
+            const apptCol = $app.findCollectionByNameOrId('appointments')
+            const apptRec = new Record(apptCol)
+            apptRec.set('title', `Reunião: ${cName} - ${cSubject}`.slice(0, 200))
+            apptRec.set(
+              'description',
+              `Agendamento via Agente WhatsApp ("Ô Vila").\nCliente: ${cName}\nTelefone: ${pPhone}\nAssunto: ${cSubject}\nHorário Solicitado: ${cDate} às ${cTime}\nOrigem: WhatsApp / IA\nStatus: Aguardando confirmação da equipe.`,
+            )
+            apptRec.set('start_date', startIso)
+            apptRec.set('end_date', endIso)
+            if (latest.clientId) apptRec.set('client_id', latest.clientId)
+            if (defaultAdminId) apptRec.set('created_by', defaultAdminId)
+            apptRec.set('status', 'pendente')
+            apptRec.set('pauta_origem', `WhatsApp (${pPhone}) / IA`)
+            apptRec.set('pauta_gerada_ia', true)
+            $app.save(apptRec)
+            apptSavedCron = true
+            console.log('[whatsapp_cron] Agendamento REAL gravado no banco! ID:', apptRec.id)
+          } catch (cApptErr) {
+            console.error('[whatsapp_cron] FALHA ao gravar compromisso:', cApptErr)
+            apptSavedCron = false
+          }
+
+          if (!apptSavedCron) {
+            replyContent = `Olá, ${cName || 'tudo bem'}! Tivemos uma oscilação técnica ao registrar sua reunião no sistema neste momento. Nossa equipe foi notificada e entrará em contato com você em instantes para confirmar o agendamento.`
+          } else {
+            if (!replyContent.includes('está anotada') && !replyContent.includes('esta anotada')) {
+              replyContent = `Perfeito, ${cName}! Sua reunião para ${cDate} às ${cTime} sobre ${cSubject} está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes.`
+            }
+          }
+        }
+
         const hasCloseTagCron = /\[INTENCAO:\s*ENCERRADO\]/i.test(replyContent)
         const lowerReplyCron = replyContent.toLowerCase()
         const isClosingCron =
@@ -2104,6 +2313,7 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
 
         const cleanedReplyCron = replyContent
           .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+          .replace(/\[DADOS_AGENDAMENTO:.*?\]/gi, '')
           .replace(/\[ESCALONAR:.*?\]/gi, '')
           .trim()
 

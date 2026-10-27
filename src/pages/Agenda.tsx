@@ -60,7 +60,21 @@ export default function Agenda() {
   // Google Calendar Integration State
   const [googleStatus, setGoogleStatus] = useState<GoogleCalendarStatus | null>(null)
   const [syncingGoogle, setSyncingGoogle] = useState(false)
+  const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null)
 
+  const handleConfirmAppointment = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    try {
+      setStatusUpdatingId(id)
+      await api.updateAppointment(id, { status: 'agendado' })
+      toast.success('Compromisso confirmado pela equipe!')
+      loadAppointments()
+    } catch (err: any) {
+      toast.error('Erro ao confirmar compromisso: ' + (err?.message || ''))
+    } finally {
+      setStatusUpdatingId(null)
+    }
+  }
   const loadAppointments = useCallback(async () => {
     try {
       const data = await api.getAppointments()
@@ -457,6 +471,25 @@ export default function Agenda() {
                     Google Calendar
                   </Badge>
                 )}
+                {app.pauta_origem &&
+                  (app.pauta_origem.toLowerCase().includes('whatsapp') ||
+                    app.description?.includes('WhatsApp')) && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-300 gap-1 font-semibold"
+                      title="Agendamento recebido e registrado pelo Agente de Atendimento WhatsApp"
+                    >
+                      WhatsApp / Ô Vila
+                    </Badge>
+                  )}
+                {app.status === 'pendente' && (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] bg-amber-50 text-amber-800 border-amber-300 font-semibold animate-pulse"
+                  >
+                    Aguardando Confirmação
+                  </Badge>
+                )}
               </div>
               <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5" />
@@ -465,6 +498,18 @@ export default function Agenda() {
               </p>
             </div>
             <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              {app.status === 'pendente' && (
+                <Button
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-7 px-2.5 font-semibold gap-1 shadow-xs"
+                  onClick={(e) => handleConfirmAppointment(app.id, e)}
+                  disabled={statusUpdatingId === app.id}
+                  title="Confirmar reunião agendada pela IA via WhatsApp"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Confirmar Reunião
+                </Button>
+              )}
               {app.google_html_link && (
                 <Button
                   size="sm"
@@ -494,12 +539,14 @@ export default function Agenda() {
                 className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${
                   app.status === 'agendado'
                     ? 'bg-blue-100 text-blue-800'
-                    : app.status === 'cancelado'
-                      ? 'bg-rose-100 text-rose-800'
-                      : 'bg-green-100 text-green-800'
+                    : app.status === 'pendente'
+                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                      : app.status === 'cancelado'
+                        ? 'bg-rose-100 text-rose-800'
+                        : 'bg-green-100 text-green-800'
                 }`}
               >
-                {app.status}
+                {app.status === 'pendente' ? 'Pendente' : app.status}
               </div>
             </div>
           </div>

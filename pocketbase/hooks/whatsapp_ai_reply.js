@@ -437,6 +437,106 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
         }
       }
 
+      // Detectar agendamento de reunião no Disparo Manual do Operador / ai-reply
+      const isMeetingScheduledManual =
+        agentReply.includes('[ESCALONAR: REUNIAO]') ||
+        /\[DADOS_AGENDAMENTO:.*?\]/i.test(agentReply) ||
+        (agentReply.includes('está anotada') &&
+          (agentReply.includes('reunião') || agentReply.includes('reuniao')))
+
+      if (isMeetingScheduledManual) {
+        let mName = contactDisplayName || resolvedPhone
+        let mSubject = 'Reunião com Cliente'
+        let mDate = 'amanhã'
+        let mTime = '10:00'
+
+        const tagMatch = agentReply.match(/\[DADOS_AGENDAMENTO:\s*(\{.*?\})\]/i)
+        if (tagMatch) {
+          try {
+            const parsed = JSON.parse(tagMatch[1])
+            if (parsed.nome) mName = parsed.nome
+            if (parsed.assunto) mSubject = parsed.assunto
+            if (parsed.data) mDate = parsed.data
+            if (parsed.horario) mTime = parsed.horario
+          } catch (_) {}
+        }
+
+        const fullManualText = latestUserQuery + ' ' + agentReply
+        if (fullManualText.match(/(\d{1,2}:\d{2})/)) {
+          mTime = fullManualText.match(/(\d{1,2}:\d{2})/)[1]
+        }
+        if (
+          fullManualText.match(
+            /(abertura|imposto|fiscal|declaracao|declaração|contrato|revisão|revisao|duvida|dúvida|alinhamento)/i,
+          )
+        ) {
+          const sm = fullManualText.match(/(?:sobre|de|assunto:?)\s+([^.,\n]{3,40})/i)
+          if (sm) mSubject = sm[1].trim()
+        }
+
+        let apptSavedManual = false
+        try {
+          const nowD = new Date()
+          let targetD = new Date()
+          const lowerD = mDate.toLowerCase()
+          if (lowerD.includes('amanhã') || lowerD.includes('amanha')) {
+            targetD.setDate(targetD.getDate() + 1)
+          } else {
+            const dmy = mDate.match(/(\d{1,2})[\/\-\.](\d{1,2})(?:[\/\-\.](\d{2,4}))?/)
+            if (dmy) {
+              const day = parseInt(dmy[1], 10)
+              const month = parseInt(dmy[2], 10) - 1
+              const year = dmy[3]
+                ? dmy[3].length === 2
+                  ? 2000 + parseInt(dmy[3], 10)
+                  : parseInt(dmy[3], 10)
+                : nowD.getFullYear()
+              targetD = new Date(year, month, day)
+            }
+          }
+
+          let hour = 10
+          let minute = 0
+          const tm = mTime.match(/(\d{1,2})(?:[:hH](\d{2}))?/)
+          if (tm) {
+            hour = parseInt(tm[1], 10)
+            minute = tm[2] ? parseInt(tm[2], 10) : 0
+          }
+          targetD.setHours(hour, minute, 0, 0)
+          const startIso = targetD.toISOString()
+          const endIso = new Date(targetD.getTime() + 60 * 60 * 1000).toISOString()
+
+          const apptCol = $app.findCollectionByNameOrId('appointments')
+          const apptRec = new Record(apptCol)
+          apptRec.set('title', `Reunião: ${mName} - ${mSubject}`.slice(0, 200))
+          apptRec.set(
+            'description',
+            `Agendamento via Agente WhatsApp ("Ô Vila").\nCliente: ${mName}\nTelefone: ${resolvedPhone}\nAssunto: ${mSubject}\nHorário Solicitado: ${mDate} às ${mTime}\nOrigem: WhatsApp / IA\nStatus: Aguardando confirmação da equipe.`,
+          )
+          apptRec.set('start_date', startIso)
+          apptRec.set('end_date', endIso)
+          if (clientId) apptRec.set('client_id', clientId)
+          if (callerUserId) apptRec.set('created_by', callerUserId)
+          apptRec.set('status', 'pendente')
+          apptRec.set('pauta_origem', `WhatsApp (${resolvedPhone}) / IA`)
+          apptRec.set('pauta_gerada_ia', true)
+          $app.save(apptRec)
+          apptSavedManual = true
+          console.log('[whatsapp_ai_reply] Agendamento REAL gravado no banco! ID:', apptRec.id)
+        } catch (mApptErr) {
+          console.error('[whatsapp_ai_reply] FALHA ao gravar compromisso:', mApptErr)
+          apptSavedManual = false
+        }
+
+        if (!apptSavedManual) {
+          agentReply = `Olá, ${mName || 'tudo bem'}! Tivemos uma oscilação técnica ao registrar sua reunião no sistema neste momento. Nossa equipe foi notificada e entrará em contato com você em instantes para confirmar o agendamento.`
+        } else {
+          if (!agentReply.includes('está anotada') && !agentReply.includes('esta anotada')) {
+            agentReply = `Perfeito, ${mName}! Sua reunião para ${mDate} às ${mTime} sobre ${mSubject} está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes.`
+          }
+        }
+      }
+
       // Detectar se o agente classificou encerramento definitivo
       const hasCloseTag = /\[INTENCAO:\s*ENCERRADO\]/i.test(agentReply)
       const lowerReply = agentReply.toLowerCase()
@@ -451,6 +551,7 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       // Limpar marcadores internos se houver
       const cleanReply = agentReply
         .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+        .replace(/\[DADOS_AGENDAMENTO:.*?\]/gi, '')
         .replace(/\[ESCALONAR:.*?\]/gi, '')
         .trim()
       const nowIso = new Date().toISOString()

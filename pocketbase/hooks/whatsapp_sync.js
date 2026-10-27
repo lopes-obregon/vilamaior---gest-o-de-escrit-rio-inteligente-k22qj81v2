@@ -1737,6 +1737,109 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
                 )
               }
 
+              // Detectar agendamento de reunião no Sync
+              const isMeetingScheduledSync =
+                agentReply.includes('[ESCALONAR: REUNIAO]') ||
+                /\[DADOS_AGENDAMENTO:.*?\]/i.test(agentReply) ||
+                (agentReply.includes('está anotada') &&
+                  (agentReply.includes('reunião') || agentReply.includes('reuniao')))
+
+              if (isMeetingScheduledSync) {
+                let sName = latestItem.contactName || pPhone
+                let sSubject = 'Reunião com Cliente'
+                let sDate = 'amanhã'
+                let sTime = '10:00'
+
+                const tagMatch = agentReply.match(/\[DADOS_AGENDAMENTO:\s*(\{.*?\})\]/i)
+                if (tagMatch) {
+                  try {
+                    const parsed = JSON.parse(tagMatch[1])
+                    if (parsed.nome) sName = parsed.nome
+                    if (parsed.assunto) sSubject = parsed.assunto
+                    if (parsed.data) sDate = parsed.data
+                    if (parsed.horario) sTime = parsed.horario
+                  } catch (_) {}
+                }
+
+                const fullSyncText = latestItem.content + ' ' + agentReply
+                if (fullSyncText.match(/(\d{1,2}:\d{2})/)) {
+                  sTime = fullSyncText.match(/(\d{1,2}:\d{2})/)[1]
+                }
+                if (
+                  fullSyncText.match(
+                    /(abertura|imposto|fiscal|declaracao|declaração|contrato|revisão|revisao|duvida|dúvida|alinhamento)/i,
+                  )
+                ) {
+                  const sm = fullSyncText.match(/(?:sobre|de|assunto:?)\s+([^.,\n]{3,40})/i)
+                  if (sm) sSubject = sm[1].trim()
+                }
+
+                let apptSavedSync = false
+                try {
+                  const nowD = new Date()
+                  let targetD = new Date()
+                  const lowerD = sDate.toLowerCase()
+                  if (lowerD.includes('amanhã') || lowerD.includes('amanha')) {
+                    targetD.setDate(targetD.getDate() + 1)
+                  } else {
+                    const dmy = sDate.match(/(\d{1,2})[\/\-\.](\d{1,2})(?:[\/\-\.](\d{2,4}))?/)
+                    if (dmy) {
+                      const day = parseInt(dmy[1], 10)
+                      const month = parseInt(dmy[2], 10) - 1
+                      const year = dmy[3]
+                        ? dmy[3].length === 2
+                          ? 2000 + parseInt(dmy[3], 10)
+                          : parseInt(dmy[3], 10)
+                        : nowD.getFullYear()
+                      targetD = new Date(year, month, day)
+                    }
+                  }
+
+                  let hour = 10
+                  let minute = 0
+                  const tm = sTime.match(/(\d{1,2})(?:[:hH](\d{2}))?/)
+                  if (tm) {
+                    hour = parseInt(tm[1], 10)
+                    minute = tm[2] ? parseInt(tm[2], 10) : 0
+                  }
+                  targetD.setHours(hour, minute, 0, 0)
+                  const startIso = targetD.toISOString()
+                  const endIso = new Date(targetD.getTime() + 60 * 60 * 1000).toISOString()
+
+                  const apptCol = $app.findCollectionByNameOrId('appointments')
+                  const apptRec = new Record(apptCol)
+                  apptRec.set('title', `Reunião: ${sName} - ${sSubject}`.slice(0, 200))
+                  apptRec.set(
+                    'description',
+                    `Agendamento via Agente WhatsApp ("Ô Vila").\nCliente: ${sName}\nTelefone: ${pPhone}\nAssunto: ${sSubject}\nHorário Solicitado: ${sDate} às ${sTime}\nOrigem: WhatsApp / IA\nStatus: Aguardando confirmação da equipe.`,
+                  )
+                  apptRec.set('start_date', startIso)
+                  apptRec.set('end_date', endIso)
+                  if (latestItem.clientId) apptRec.set('client_id', latestItem.clientId)
+                  if (defaultAdminId) apptRec.set('created_by', defaultAdminId)
+                  apptRec.set('status', 'pendente')
+                  apptRec.set('pauta_origem', `WhatsApp (${pPhone}) / IA`)
+                  apptRec.set('pauta_gerada_ia', true)
+                  $app.save(apptRec)
+                  apptSavedSync = true
+                  console.log('[whatsapp_sync] Agendamento REAL gravado no banco! ID:', apptRec.id)
+                } catch (sApptErr) {
+                  console.error('[whatsapp_sync] FALHA ao gravar compromisso:', sApptErr)
+                  apptSavedSync = false
+                }
+
+                if (!apptSavedSync) {
+                  agentReply = `Olá, ${sName || 'tudo bem'}! Tivemos uma oscilação técnica ao registrar sua reunião no sistema neste momento. Nossa equipe foi notificada e entrará em contato com você em instantes para confirmar o agendamento.`
+                } else {
+                  if (
+                    !agentReply.includes('está anotada') &&
+                    !agentReply.includes('esta anotada')
+                  ) {
+                    agentReply = `Perfeito, ${sName}! Sua reunião para ${sDate} às ${sTime} sobre ${sSubject} está anotada. Nossa equipe vai confirmar e te enviar o convite em instantes.`
+                  }
+                }
+              }
+
               const hasCloseTagSync = /\[INTENCAO:\s*ENCERRADO\]/i.test(agentReply)
               const lowerReplySync = agentReply.toLowerCase()
               const isClosingSync =
@@ -1749,6 +1852,7 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
 
               const cleanedReply = agentReply
                 .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+                .replace(/\[DADOS_AGENDAMENTO:.*?\]/gi, '')
                 .replace(/\[ESCALONAR:.*?\]/gi, '')
                 .trim()
               const defaultGreeting =

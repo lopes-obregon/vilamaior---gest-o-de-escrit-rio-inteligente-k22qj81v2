@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-27T01:21:42.650Z",
+  "generatedAt": "2026-10-27T01:47:36.249Z",
   "collections": [
     {
       "name": "users",
@@ -336,7 +336,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": ["agendado", "concluido", "cancelado"]
+          "selectValues": ["agendado", "pendente", "concluido", "cancelado"]
         },
         {
           "name": "created",
