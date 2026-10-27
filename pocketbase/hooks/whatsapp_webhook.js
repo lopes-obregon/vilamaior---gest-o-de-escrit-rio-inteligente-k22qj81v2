@@ -78,45 +78,61 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       }
     }
 
-    // Chamar Evolution API: POST /message/sendText/{instance}
-    const baseUrl = apiUrl.replace(/\/+$/, '')
-    const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
+    // MODO TESTE / NÚMERO SINTÉTICO:
+    // Se o telefone começar com 55999999999999 ou for número sintético de teste, interceptar sem disparar rede real
+    const isSyntheticTestPhone =
+      cleanTelefone.startsWith('55999999999999') ||
+      cleanTelefone === '55999999999999' ||
+      cleanTelefone.startsWith('999999999999')
 
     let success = false
     let statusCode = 0
     let resBody = ''
 
-    try {
-      const res = $http.send({
-        url: sendUrl,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: apiToken,
-        },
-        body: JSON.stringify({
-          number: cleanTelefone,
-          text: cleanTexto,
-        }),
-        timeout: 25,
-      })
+    if (isSyntheticTestPhone) {
+      success = true
+      statusCode = 200
+      resBody = '{"status":"SUCCESS","message":"Synthetic test intercepted successfully"}'
+      console.log(
+        `[whatsapp_webhook:send] [MODO_TESTE_SINTETICO] Envio interceptado e simulado com sucesso para ${cleanTelefone}: "${cleanTexto}"`,
+      )
+    } else {
+      // Chamar Evolution API: POST /message/sendText/{instance}
+      const baseUrl = apiUrl.replace(/\/+$/, '')
+      const sendUrl = `${baseUrl}/message/sendText/${encodeURIComponent(instanceName)}`
 
-      statusCode = res.statusCode || 0
-      resBody = (res.raw || '').toString()
+      try {
+        const res = $http.send({
+          url: sendUrl,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: apiToken,
+          },
+          body: JSON.stringify({
+            number: cleanTelefone,
+            text: cleanTexto,
+          }),
+          timeout: 25,
+        })
 
-      if (statusCode >= 200 && statusCode < 300) {
-        success = true
-        console.log(
-          `[whatsapp_webhook:send] Evolution API envio com sucesso para ${cleanTelefone} (HTTP ${statusCode}).`,
-        )
-      } else {
-        console.error(
-          `[whatsapp_webhook:send] Falha Evolution API para ${cleanTelefone}: HTTP ${statusCode} - ${resBody.slice(0, 300)}`,
-        )
+        statusCode = res.statusCode || 0
+        resBody = (res.raw || '').toString()
+
+        if (statusCode >= 200 && statusCode < 300) {
+          success = true
+          console.log(
+            `[whatsapp_webhook:send] Evolution API envio com sucesso para ${cleanTelefone} (HTTP ${statusCode}).`,
+          )
+        } else {
+          console.error(
+            `[whatsapp_webhook:send] Falha Evolution API para ${cleanTelefone}: HTTP ${statusCode} - ${resBody.slice(0, 300)}`,
+          )
+        }
+      } catch (httpErr) {
+        console.error(`[whatsapp_webhook:send] Exceção de rede Evolution API:`, httpErr)
+        resBody = (httpErr && httpErr.message) || String(httpErr)
       }
-    } catch (httpErr) {
-      console.error(`[whatsapp_webhook:send] Exceção de rede Evolution API:`, httpErr)
-      resBody = (httpErr && httpErr.message) || String(httpErr)
     }
 
     const nowIso = new Date().toISOString()
@@ -612,7 +628,7 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       apptRec.set('end_date', new Date(startD.getTime() + 60 * 60 * 1000).toISOString())
       if (clientUser) apptRec.set('client_id', clientUser.id)
       apptRec.set('status', 'pendente')
-      apptRec.set('pauta_origem', `WhatsApp (${rawTelefone}) / Ô Vila`)
+      apptRec.set('pauta_origem', `WhatsApp (${rawTelefone}) / IA`)
       apptRec.set('pauta_gerada_ia', true)
       $app.save(apptRec)
       apptId = apptRec.id
