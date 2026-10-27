@@ -641,17 +641,12 @@ routerAdd(
         console.warn('[whatsapp_poll] Erro ao gravar status na config:', updErr)
       }
 
-      // 2. DISPARO DE RESPOSTA AUTOMÁTICA (IA) SE E SOMENTE SE auto_reply_enabled for TRUE
-      let autoReplyEnabled = false
-      try {
-        autoReplyEnabled = Boolean(config.getBool('auto_reply_enabled'))
-      } catch (_) {
-        try {
-          autoReplyEnabled = Boolean(config.get('auto_reply_enabled'))
-        } catch (_) {}
-      }
+      // SPEC DO USUÁRIO ITEM 6: UMA ÚNICA FONTE DE RESPOSTA
+      // O webhook oficial /backend/v1/whatsapp/webhook é a ÚNICA fonte de respostas automáticas.
+      // O polling manual/rota HTTP apenas sincroniza mensagens na base, sem disparar respostas duplicadas.
+      let autoReplyEnabled = false // DESATIVADO NO POLLING CONFORME ITEM 6 DA SPEC
 
-      if (autoReplyEnabled && newlyImportedInbounds.length > 0) {
+      if (false && autoReplyEnabled && newlyImportedInbounds.length > 0) {
         let defaultAdminId = ''
         try {
           const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)
@@ -1387,16 +1382,15 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
     const instanceName = (config.getString('instance_name') || '').trim()
     const apiToken = (config.getString('api_token') || '').trim()
 
-    // SÓ sair cedo se a instância da Evolution API realmente não estiver configurada, logando warn com o campo faltante
+    // SPEC DO USUÁRIO (ITEM 6): GARANTIR UMA ÚNICA FONTE DE RESPOSTA (O WEBHOOK).
+    // O Cron de polling não deve disparar respostas automáticas ou competir com o webhook.
+    // Ele apenas mantém histórico ou pode ser pausado se o webhook for a fonte única.
     const missingFields = []
     if (!apiUrl) missingFields.push('api_url')
     if (!instanceName) missingFields.push('instance_name')
     if (!apiToken) missingFields.push('api_token')
 
     if (missingFields.length > 0) {
-      console.warn(
-        `[whatsapp_cron] Instância da Evolution API incompleta. Campo(s) ausente(s): ${missingFields.join(', ')}. Abortando ciclo.`,
-      )
       return
     }
 
@@ -1723,17 +1717,11 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       $app.save(config)
     } catch (_) {}
 
-    // Se auto_reply_enabled for false, NENHUMA resposta automática deve ser disparada
-    let autoReplyEnabled = false
-    try {
-      autoReplyEnabled = Boolean(config.getBool('auto_reply_enabled'))
-    } catch (_) {
-      try {
-        autoReplyEnabled = Boolean(config.get('auto_reply_enabled'))
-      } catch (_) {}
-    }
-
-    if (autoReplyEnabled && newlyImportedInbounds.length > 0) {
+    // SPEC DO USUÁRIO ITEM 6: UMA ÚNICA FONTE DE RESPOSTA
+    // O webhook é a ÚNICA fonte de resposta automática do bot WhatsApp.
+    // O cron periódico NÃO deve disparar auto-replies em background para evitar duplicações e respostas fantasmas.
+    let autoReplyEnabled = false // DESATIVADO NO CRON CONFORME ITEM 6 DA SPEC
+    if (false && autoReplyEnabled && newlyImportedInbounds.length > 0) {
       let defaultAdminId = ''
       try {
         const admins = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 1, 0)

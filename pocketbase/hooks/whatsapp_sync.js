@@ -1124,18 +1124,13 @@ routerAdd(
         `[whatsapp_sync] Concluído: conversas=${syncedConversations}, importadas=${totalImported}, duplicadas=${totalDuplicates}, erros=${totalErrors}`,
       )
 
-      // 6. Resposta automática por IA para mensagens inbound recém-importadas
+      // 6. Resposta automática no sync desativada conforme SPEC DO USUÁRIO ITEM 6 (UMA ÚNICA FONTE DE RESPOSTA).
+      // Toda resposta automática via WhatsApp é de responsabilidade EXCLUSIVA do webhook (/backend/v1/whatsapp/webhook).
+      // O sync apenas importa histórico de conversas e mensagens para visualização na tela do operador.
       let autoRepliesSent = 0
-      if (newlyImportedInboundList.length > 0) {
+      if (false && newlyImportedInboundList.length > 0) {
         let autoReplyEnabled = false
         let autoReplyRecurrentContacts = true
-        try {
-          autoReplyEnabled = Boolean(config.getBool('auto_reply_enabled'))
-        } catch (_) {
-          try {
-            autoReplyEnabled = Boolean(config.get('auto_reply_enabled'))
-          } catch (_) {}
-        }
         try {
           const rawRec = config.get('auto_reply_recurrent_contacts')
           if (rawRec !== null && rawRec !== undefined && rawRec !== '') {

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-27T12:51:34.034Z",
+  "generatedAt": "2026-10-27T13:29:16.955Z",
   "collections": [
     {
       "name": "users",
@@ -2936,6 +2936,138 @@
         "CREATE INDEX idx_ai_action_client ON ai_action_queue (client_id)",
         "CREATE INDEX idx_ai_action_created ON ai_action_queue (created DESC)"
       ]
+    },
+    {
+      "name": "processed_messages",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\"",
+        "view": "@request.auth.id != \"\"",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "message_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "remote_jid",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "event",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "processed_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "name": "whatsapp_conversas",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\"",
+        "view": "@request.auth.id != \"\"",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "telefone",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "cliente_nome",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "etapa_atual",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "inicial",
+            "aguardando_data",
+            "aguardando_assunto",
+            "reuniao_confirmada",
+            "agradecimento_respondido",
+            "encerrada"
+          ]
+        },
+        {
+          "name": "data_reuniao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "horario",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "assunto",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "confirmada_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_msg_enviada",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_msg_enviada_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_msg_recebida",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ultima_msg_recebida_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "appointment_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": []
     }
   ]
 }

@@ -205,12 +205,22 @@ export function AppointmentContextDialog({
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-slate-500">
-            {appointment.start_date && !isNaN(new Date(appointment.start_date).getTime())
-              ? new Date(appointment.start_date).toLocaleString('pt-BR', {
-                  dateStyle: 'full',
-                  timeStyle: 'short',
-                })
-              : 'Data a definir'}
+            {(() => {
+              try {
+                if (appointment?.start_date) {
+                  const d = new Date(appointment.start_date)
+                  if (!isNaN(d.getTime())) {
+                    return d.toLocaleString('pt-BR', {
+                      dateStyle: 'full',
+                      timeStyle: 'short',
+                    })
+                  }
+                }
+              } catch {
+                /* intentionally ignored */
+              }
+              return 'Data a definir'
+            })()}
           </DialogDescription>
         </DialogHeader>
 
@@ -358,16 +368,15 @@ export function AppointmentContextDialog({
                     <div className="flex items-center gap-2">
                       <User className="w-4 h-4 text-blue-700" />
                       <h3 className="text-sm font-bold text-blue-950">
-                        {clientData?.name || 'Cliente'}
+                        {clientData?.name || appointment?.title || 'Cliente'}
                       </h3>
                     </div>
                     {clientData?.classification && (
                       <Badge variant="secondary" className="text-xs font-normal">
-                        {clientData.classification}
+                        {String(clientData.classification)}
                       </Badge>
                     )}
                   </div>
-
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600">
                     {clientData?.tax_id && (
                       <div>

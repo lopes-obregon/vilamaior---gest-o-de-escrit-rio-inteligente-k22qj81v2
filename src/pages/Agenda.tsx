@@ -120,12 +120,16 @@ export default function Agenda() {
 
   const checkConflict = (newStartStr: string, newEndStr: string) => {
     if (!newStartStr || !newEndStr) return null
-    const res = checkScheduleConflictWithBuffer(newStartStr, newEndStr, appointments)
-    if (res.hasConflict && res.conflictingAppointment) {
-      return {
-        conflict: res.conflictingAppointment,
-        suggestions: res.suggestions,
+    try {
+      const res = checkScheduleConflictWithBuffer(newStartStr, newEndStr, appointments || [])
+      if (res?.hasConflict && res?.conflictingAppointment) {
+        return {
+          conflict: res.conflictingAppointment,
+          suggestions: Array.isArray(res.suggestions) ? res.suggestions : [],
+        }
       }
+    } catch (err) {
+      console.warn('Erro ao checar conflito de agenda:', err)
     }
     return null
   }
@@ -448,26 +452,60 @@ export default function Agenda() {
 
       <div className="grid gap-4">
         {appointments && appointments.length > 0 ? (
-          appointments.map((app) => {
-            if (!app) return null
+          appointments.map((app, index) => {
+            if (!app || typeof app !== 'object') return null
 
             const isWhatsApp =
               (typeof app.pauta_origem === 'string' &&
                 app.pauta_origem.toLowerCase().includes('whatsapp')) ||
               (typeof app.description === 'string' &&
-                app.description.toLowerCase().includes('whatsapp'))
+                app.description.toLowerCase().includes('whatsapp')) ||
+              (typeof app.title === 'string' && app.title.toLowerCase().includes('whatsapp'))
 
-            const startDateObj = app.start_date ? new Date(app.start_date) : null
-            const endDateObj = app.end_date ? new Date(app.end_date) : null
-            const validStart = startDateObj && !isNaN(startDateObj.getTime())
-            const validEnd = endDateObj && !isNaN(endDateObj.getTime())
+            let startStr = 'Data a definir'
+            let endStr = ''
+            try {
+              if (app.start_date) {
+                const startDateObj = new Date(app.start_date)
+                if (!isNaN(startDateObj.getTime())) {
+                  startStr = startDateObj.toLocaleString('pt-BR')
+                }
+              }
+            } catch {
+              startStr = 'Data a definir'
+            }
 
-            const startStr = validStart ? startDateObj!.toLocaleString('pt-BR') : 'Data a definir'
-            const endStr = validEnd ? endDateObj!.toLocaleTimeString('pt-BR') : ''
+            try {
+              if (app.end_date) {
+                const endDateObj = new Date(app.end_date)
+                if (!isNaN(endDateObj.getTime())) {
+                  endStr = endDateObj.toLocaleTimeString('pt-BR')
+                }
+              }
+            } catch {
+              endStr = ''
+            }
+
+            const rawStatus = (app.status || 'agendado').toString().toLowerCase()
+            const isPendente =
+              rawStatus === 'pendente' ||
+              rawStatus === 'aguardando confirmação' ||
+              rawStatus === 'aguardando_confirmacao'
+            const isCancelado = rawStatus === 'cancelado'
+
+            const statusLabel = isPendente
+              ? 'Pendente'
+              : isCancelado
+                ? 'Cancelado'
+                : rawStatus === 'agendado'
+                  ? 'Agendado'
+                  : rawStatus || 'Agendado'
+
+            const appKey = app.id || `app-${index}-${app.start_date || ''}`
 
             return (
               <div
-                key={app.id || Math.random().toString()}
+                key={appKey}
                 onClick={() => {
                   setContextAppointment(app)
                   setContextOpen(true)
@@ -498,7 +536,7 @@ export default function Agenda() {
                         WhatsApp / Ô Vila
                       </Badge>
                     )}
-                    {app.status === 'pendente' && (
+                    {isPendente && (
                       <Badge
                         variant="outline"
                         className="text-[10px] bg-amber-50 text-amber-800 border-amber-300 font-semibold animate-pulse"
@@ -513,7 +551,7 @@ export default function Agenda() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  {app.status === 'pendente' && (
+                  {isPendente && app.id && (
                     <Button
                       size="sm"
                       className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-7 px-2.5 font-semibold gap-1 shadow-xs"
@@ -552,16 +590,16 @@ export default function Agenda() {
                   </Button>
                   <div
                     className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${
-                      app.status === 'agendado'
+                      rawStatus === 'agendado'
                         ? 'bg-blue-100 text-blue-800'
-                        : app.status === 'pendente'
+                        : isPendente
                           ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                          : app.status === 'cancelado'
+                          : isCancelado
                             ? 'bg-rose-100 text-rose-800'
                             : 'bg-green-100 text-green-800'
                     }`}
                   >
-                    {app.status === 'pendente' ? 'Pendente' : app.status || 'agendado'}
+                    {statusLabel}
                   </div>
                 </div>
               </div>
