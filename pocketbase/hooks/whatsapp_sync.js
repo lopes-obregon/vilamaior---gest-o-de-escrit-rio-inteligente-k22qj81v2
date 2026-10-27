@@ -1145,10 +1145,13 @@ routerAdd(
                 continue
               }
 
-              // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
-              // Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
-              // Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+              // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO & SILÊNCIO ATIVO):
+              // 1. Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
+              //    Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+              // 2. Se a conversa estiver marcada como encerrada/concluída ("Aguardando Cliente / Concluído") e NÃO houver nova mensagem inbound
+              //    do cliente depois do encerramento, BLOQUEAR qualquer novo disparo automático da IA.
               let isLastMsgFromBotSync = false
+              let isConversationClosedSync = false
               try {
                 const recentChatSync = $app.findRecordsByFilter(
                   'whatsapp_messages',
@@ -1184,12 +1187,50 @@ routerAdd(
                       isLastMsgFromBotSync = true
                     }
                   }
+
+                  // Verificar se a conversa está no estado Aguardando Cliente / Concluído
+                  let closedTimeSync = 0
+                  for (let si = 0; si < recentChatSync.length; si++) {
+                    const r = recentChatSync[si]
+                    if (r.id === latestRec.id) continue
+                    const rStatus = r.getString('status')
+                    const rMeta = r.get('meta') || {}
+                    if (
+                      rStatus === 'concluido' ||
+                      rMeta.conversation_closed === true ||
+                      rMeta.chat_intent === 'ENCERRADO' ||
+                      rMeta.closing_reason === 'satisfacao_agradecimento'
+                    ) {
+                      closedTimeSync = new Date(
+                        r.getString('message_time') || r.getString('created') || 0,
+                      ).getTime()
+                      break
+                    }
+                  }
+
+                  if (closedTimeSync > 0) {
+                    const currentInboundTime = new Date(
+                      latestRec.getString('message_time') ||
+                        latestRec.getString('created') ||
+                        Date.now(),
+                    ).getTime()
+                    if (currentInboundTime <= closedTimeSync) {
+                      isConversationClosedSync = true
+                    }
+                  }
                 }
               } catch (chkLastSyncErr) {
                 console.warn(
                   '[whatsapp_sync] Erro ao checar última mensagem do chat:',
                   chkLastSyncErr,
                 )
+              }
+
+              if (isConversationClosedSync) {
+                console.log(
+                  `[whatsapp_sync] BLOQUEIO DE DISPARO: conversa de ${pPhone} está em "Aguardando Cliente / Concluído". Disparo bloqueado por conversa encerrada.`,
+                )
+                continue
               }
 
               if (isLastMsgFromBotSync) {
@@ -1539,7 +1580,20 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
                 )
               }
 
-              const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
+              const hasCloseTagSync = /\[INTENCAO:\s*ENCERRADO\]/i.test(agentReply)
+              const lowerReplySync = agentReply.toLowerCase()
+              const isClosingSync =
+                hasCloseTagSync ||
+                lowerReplySync.includes('por nada! fico à disposição') ||
+                lowerReplySync.includes('por nada! fico a disposicao') ||
+                lowerReplySync.includes('disponha! qualquer dúvida') ||
+                lowerReplySync.includes('disponha! qualquer duvida') ||
+                lowerReplySync.includes('fico à disposição. um abraço')
+
+              const cleanedReply = agentReply
+                .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+                .replace(/\[ESCALONAR:.*?\]/gi, '')
+                .trim()
               const defaultGreeting =
                 config.getString('default_greeting') ||
                 'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
@@ -1548,13 +1602,22 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
                 agentReply.includes('[ESCALONAR: SIM]') ||
                 agentReply.includes('[ESCALONAR: REUNIAO]')
 
-              const targetStatusSync = isEscalated
-                ? 'encaminhada'
-                : isIdentifiedNowSync
-                  ? 'identificado'
-                  : 'triada'
+              const targetStatusSync = isClosingSync
+                ? 'concluido'
+                : isEscalated
+                  ? 'encaminhada'
+                  : isIdentifiedNowSync
+                    ? 'identificado'
+                    : 'triada'
 
               latestRec.set('status', targetStatusSync)
+              if (isClosingSync) {
+                const curM = latestRec.get('meta') || {}
+                curM.conversation_closed = true
+                curM.chat_intent = 'ENCERRADO'
+                curM.closing_reason = 'satisfacao_agradecimento'
+                latestRec.set('meta', curM)
+              }
               $app.save(latestRec)
 
               enviarRespostaSync(
@@ -1660,12 +1723,22 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
         outRecord.set('status', 'pending')
         outRecord.set('read', true)
         outRecord.set('message_time', new Date().toISOString())
+        const isClosingTextSync =
+          (text || '').toLowerCase().includes('por nada! fico à disposição') ||
+          (text || '').toLowerCase().includes('por nada! fico a disposicao') ||
+          (text || '').toLowerCase().includes('disponha! qualquer dúvida') ||
+          (text || '').toLowerCase().includes('disponha! qualquer duvida') ||
+          (text || '').toLowerCase().includes('fico à disposição. um abraço')
+
         outRecord.set('meta', {
           origin: 'ai_agent',
           auto_reply: true,
           via: 'evolution_sync',
           agent: agentSlugUsed || 'agente-atendimento',
           sent_at: new Date().toISOString(),
+          chat_intent: isClosingTextSync ? 'ENCERRADO' : 'EM_ANDAMENTO',
+          conversation_closed: isClosingTextSync,
+          closing_reason: isClosingTextSync ? 'satisfacao_agradecimento' : undefined,
         })
         $app.save(outRecord)
 

@@ -406,8 +406,22 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
         }
       }
 
+      // Detectar se o agente classificou encerramento definitivo
+      const hasCloseTag = /\[INTENCAO:\s*ENCERRADO\]/i.test(agentReply)
+      const lowerReply = agentReply.toLowerCase()
+      const isClosingReply =
+        hasCloseTag ||
+        lowerReply.includes('por nada! fico à disposição') ||
+        lowerReply.includes('por nada! fico a disposicao') ||
+        lowerReply.includes('disponha! qualquer dúvida') ||
+        lowerReply.includes('disponha! qualquer duvida') ||
+        lowerReply.includes('fico à disposição. um abraço')
+
       // Limpar marcadores internos se houver
-      const cleanReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
+      const cleanReply = agentReply
+        .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+        .replace(/\[ESCALONAR:.*?\]/gi, '')
+        .trim()
       const nowIso = new Date().toISOString()
 
       // Gravar mensagem outbound no PocketBase com meta origin = 'ai_agent'
@@ -421,6 +435,9 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
         via: 'manual_ai_reply',
         agent: usedAgentSlug,
         sent_at: nowIso,
+        chat_intent: isClosingReply ? 'ENCERRADO' : 'EM_ANDAMENTO',
+        conversation_closed: isClosingReply,
+        closing_reason: isClosingReply ? 'satisfacao_agradecimento' : undefined,
       }
       outRec.set('phone', resolvedPhone)
       outRec.set('contact_name', contactDisplayName)
@@ -522,11 +539,22 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       outRec.set('meta', currentMeta)
       $app.save(outRec)
 
-      // Atualizar status da mensagem recebida mais recente para 'respondida' (ou 'identificado')
+      // Atualizar status da mensagem recebida mais recente para 'concluido' (se encerramento) ou 'identificado' / 'respondida'
       if (lastInboundMsg) {
         try {
-          const finalInboundStatus = isIdentifiedNowReply ? 'identificado' : 'respondida'
+          const finalInboundStatus = isClosingReply
+            ? 'concluido'
+            : isIdentifiedNowReply
+              ? 'identificado'
+              : 'respondida'
           lastInboundMsg.set('status', finalInboundStatus)
+          const inMeta = lastInboundMsg.get('meta') || {}
+          if (isClosingReply) {
+            inMeta.conversation_closed = true
+            inMeta.chat_intent = 'ENCERRADO'
+            inMeta.closing_reason = 'satisfacao_agradecimento'
+            lastInboundMsg.set('meta', inMeta)
+          }
           $app.save(lastInboundMsg)
         } catch (_) {}
       }

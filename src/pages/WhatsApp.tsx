@@ -32,6 +32,7 @@ import {
   Clock,
   Calendar,
   Settings,
+  CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -854,20 +855,16 @@ function WhatsAppView() {
     })
   }, [messages, registeredClients])
 
-  // Classificação dos 3 estados de atendimento por IA requeridos:
-  // 1. "ai_completed": Agente de IA concluiu o fluxo de triagem/atendimento (última ação foi resposta de IA ou status triada)
-  // 2. "ai_in_progress": IA está interagindo ativamente (última mensagem foi inbound aguardando resposta imediata ou status pendente com IA ligada)
-  // 3. "human_pending": Atendimento Humano / Pendente (transferida, escalonada, ato crítico pendente ou IA desativada)
+  // Classificação dos estados de atendimento:
+  // - "conversation_closed": Aguardando Cliente / Concluído (atendimento finalizado, intenção ENCERRADO ou status concluido)
+  // - "ai_completed": Agente de IA concluiu o fluxo de triagem/atendimento (última ação foi resposta de IA ou status triada)
+  // - "ai_in_progress": IA está interagindo ativamente (última mensagem foi inbound aguardando resposta imediata ou status pendente com IA ligada)
+  // - "human_pending": Atendimento Humano / Pendente (transferida, escalonada, ato crítico pendente ou IA desativada)
   const getThreadAiState = useCallback(
     (
       thread: ConversationThread | null | undefined,
-    ): 'ai_completed' | 'ai_in_progress' | 'human_pending' => {
+    ): 'conversation_closed' | 'ai_completed' | 'ai_in_progress' | 'human_pending' => {
       if (!thread || !Array.isArray(thread.messages) || thread.messages.length === 0) {
-        return 'human_pending'
-      }
-
-      // Se o atendimento automático está desativado globalmente, cai em atendimento humano
-      if (!autoReplyEnabled) {
         return 'human_pending'
       }
 
@@ -877,6 +874,40 @@ function WhatsAppView() {
           new Date(a?.message_time || a?.created || 0).getTime(),
       )
       const lastMsg = msgs[0]
+
+      // Checar se a conversa está no estado encerrado / concluído sem nova interação do cliente
+      let closedMsgTime = 0
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i]
+        const mMeta = (m.meta as any) || {}
+        if (
+          m.status === 'concluido' ||
+          mMeta.conversation_closed === true ||
+          mMeta.chat_intent === 'ENCERRADO' ||
+          mMeta.closing_reason === 'satisfacao_agradecimento'
+        ) {
+          closedMsgTime = new Date(m.message_time || m.created || 0).getTime()
+          break
+        }
+      }
+
+      if (closedMsgTime > 0) {
+        // Se não houve mensagem inbound posterior ao encerramento, o estado é Aguardando Cliente / Concluído
+        const hasInboundAfter = msgs.some((m) => {
+          if (m.direction !== 'inbound') return false
+          const t = new Date(m.message_time || m.created || 0).getTime()
+          return t > closedMsgTime
+        })
+        if (!hasInboundAfter) {
+          return 'conversation_closed'
+        }
+      }
+
+      // Se o atendimento automático está desativado globalmente, cai em atendimento humano
+      if (!autoReplyEnabled) {
+        return 'human_pending'
+      }
+
       const hasAiInteraction = msgs.some((m) => {
         if (!m || m.direction !== 'outbound') return false
         const meta = m.meta as any
@@ -932,7 +963,10 @@ function WhatsAppView() {
 
   // Contadores para os filtros de IA
   const totalAiCompletedConversations = useMemo(() => {
-    return threads.filter((t) => getThreadAiState(t) === 'ai_completed').length
+    return threads.filter((t) => {
+      const s = getThreadAiState(t)
+      return s === 'ai_completed' || s === 'conversation_closed'
+    }).length
   }, [threads, getThreadAiState])
 
   const totalAiInProgressConversations = useMemo(() => {
@@ -951,7 +985,8 @@ function WhatsAppView() {
       if (filterType === 'unread') {
         if (t.unread_count === 0) return false
       } else if (filterType === 'ai_completed') {
-        if (getThreadAiState(t) !== 'ai_completed') return false
+        const s = getThreadAiState(t)
+        if (s !== 'ai_completed' && s !== 'conversation_closed') return false
       } else if (filterType === 'ai_in_progress') {
         if (getThreadAiState(t) !== 'ai_in_progress') return false
       } else if (filterType === 'human_pending') {
@@ -2121,6 +2156,18 @@ Regras obrigatórias:
                             {/* Badge do estado de IA */}
                             {(() => {
                               const aiState = getThreadAiState(thread)
+                              if (aiState === 'conversation_closed') {
+                                return (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[9px] px-1.5 py-0 h-4 font-semibold flex items-center gap-0.5"
+                                    title="Aguardando Cliente / Concluído (Silêncio Ativo)"
+                                  >
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />{' '}
+                                    Concluído
+                                  </Badge>
+                                )
+                              }
                               if (aiState === 'ai_completed') {
                                 return (
                                   <Badge
@@ -2266,9 +2313,21 @@ Regras obrigatórias:
                         </Badge>
                       )}
 
-                      {/* Estado do atendimento por IA */}
+                      {/* Estado do atendimento por IA / Encerramento */}
                       {(() => {
                         const state = getThreadAiState(activeThread)
+                        if (state === 'conversation_closed') {
+                          return (
+                            <Badge
+                              variant="outline"
+                              className="bg-emerald-50 text-emerald-800 border-emerald-300 text-[10px] font-medium px-2 py-0 h-4.5 inline-flex items-center gap-1 shadow-2xs"
+                              title="Conversa encerrada e IA em silêncio ativo. Uma nova mensagem do cliente reabre o fluxo."
+                            >
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                              <span>Aguardando Cliente / Concluído</span>
+                            </Badge>
+                          )
+                        }
                         if (state === 'ai_completed') {
                           return (
                             <Badge

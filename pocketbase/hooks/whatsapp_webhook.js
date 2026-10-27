@@ -865,16 +865,19 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
       continue
     }
 
-    // 7.0.0 TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
-    // Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
-    // Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+    // 7.0.0 TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO & SILÊNCIO ATIVO):
+    // 1. Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
+    //    Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+    // 2. Se a conversa estiver marcada como encerrada/concluída ("Aguardando Cliente / Concluído") e NÃO houver nova mensagem inbound
+    //    do cliente depois do encerramento, BLOQUEAR qualquer novo disparo automático da IA.
     let isLastMsgFromBot = false
+    let isConversationClosedBlocked = false
     try {
       const recentChatRecords = $app.findRecordsByFilter(
         'whatsapp_messages',
         `phone = '${cleanDigits}' || phone ~ '${cleanDigits.slice(-8)}'`,
         '-created',
-        5,
+        10,
         0,
       )
       if (recentChatRecords && recentChatRecords.length > 0) {
@@ -895,14 +898,62 @@ routerAdd('POST', '/backend/v1/whatsapp/webhook', (e) => {
               lastMeta.auto_replied === true ||
               lastMeta.via === 'evolution_polling' ||
               lastMeta.via === 'evolution_polling_cron' ||
+              lastMeta.via === 'evolution_sync' ||
               lastMeta.via === 'manual_ai_reply')
           if (isBot) {
             isLastMsgFromBot = true
           }
         }
+
+        // Verificar se a conversa está no estado Aguardando Cliente / Concluído
+        let closedMsgTimestamp = 0
+        for (let rci = 0; rci < recentChatRecords.length; rci++) {
+          const r = recentChatRecords[rci]
+          if (r.id === msgRecord.id) continue
+          const rStatus = r.getString('status')
+          const rMeta = r.get('meta') || {}
+          if (
+            rStatus === 'concluido' ||
+            rMeta.conversation_closed === true ||
+            rMeta.chat_intent === 'ENCERRADO' ||
+            rMeta.closing_reason === 'satisfacao_agradecimento'
+          ) {
+            closedMsgTimestamp = new Date(
+              r.getString('message_time') || r.getString('created') || 0,
+            ).getTime()
+            break
+          }
+        }
+
+        // Se encontrou encerramento prévio, verificar se a mensagem ATUAL (msgRecord) é uma nova mensagem real do cliente
+        if (closedMsgTimestamp > 0) {
+          const currentInboundTime = new Date(
+            msgRecord.getString('message_time') || msgRecord.getString('created') || Date.now(),
+          ).getTime()
+          // Se a mensagem atual não é posterior ao encerramento (ou se não há mensagem inbound nova), bloqueia
+          if (currentInboundTime <= closedMsgTimestamp) {
+            isConversationClosedBlocked = true
+          }
+        }
       }
     } catch (lastMsgCheckErr) {
       console.warn('[whatsapp_webhook] Erro ao checar última mensagem do chat:', lastMsgCheckErr)
+    }
+
+    if (isConversationClosedBlocked) {
+      console.log(
+        `[whatsapp_webhook] BLOQUEIO DE DISPARO: conversa de ${cleanDigits} está marcada como encerrada ("Aguardando Cliente / Concluído") e não há nova interação posterior. Disparo bloqueado por conversa encerrada.`,
+      )
+      results.push({
+        id: msgRecord.id,
+        phone: cleanDigits,
+        status: 'concluido',
+        classification: classification,
+        priority: priority,
+        auto_reply: null,
+        blocked_reason: 'conversa encerrada (Aguardando Cliente / Concluído)',
+      })
+      continue
     }
 
     if (isLastMsgFromBot) {
@@ -1415,17 +1466,45 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (Ô VILA! - VILAMAIOR CONTABILIDAD
       )
     }
 
-    const cleanedReply = agentReply.replace(/\[ESCALONAR:.*?\]/gi, '').trim()
+    // Detectar intenção de encerramento
+    const hasCloseTag = /\[INTENCAO:\s*ENCERRADO\]/i.test(agentReply)
+    const lowerReply = agentReply.toLowerCase()
+    const isClosingReply =
+      hasCloseTag ||
+      lowerReply.includes('por nada! fico à disposição') ||
+      lowerReply.includes('por nada! fico a disposicao') ||
+      lowerReply.includes('disponha! qualquer dúvida') ||
+      lowerReply.includes('disponha! qualquer duvida') ||
+      lowerReply.includes('fico à disposição. um abraço')
+
+    const cleanedReply = agentReply
+      .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+      .replace(/\[ESCALONAR:.*?\]/gi, '')
+      .trim()
     const defaultGreeting =
       (waConfig && waConfig.getString('default_greeting')) ||
       'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
     const finalReply = cleanedReply || defaultGreeting
 
-    // Se o cliente forneceu identificação na mensagem, marcar o status como "identificado"
-    const targetStatus = isIdentifiedNow ? 'identificado' : isEscalated ? 'encaminhada' : 'triada'
+    // Se a conversa foi encerrada, marcar status como "concluido"
+    // Se o cliente forneceu identificação na mensagem, marcar como "identificado"
+    const targetStatus = isClosingReply
+      ? 'concluido'
+      : isIdentifiedNow
+        ? 'identificado'
+        : isEscalated
+          ? 'encaminhada'
+          : 'triada'
 
     try {
       msgRecord.set('status', targetStatus)
+      if (isClosingReply) {
+        const curInMeta = msgRecord.get('meta') || {}
+        curInMeta.conversation_closed = true
+        curInMeta.chat_intent = 'ENCERRADO'
+        curInMeta.closing_reason = 'satisfacao_agradecimento'
+        msgRecord.set('meta', curInMeta)
+      }
       $app.save(msgRecord)
 
       // Disparar resposta automática inline
@@ -1515,12 +1594,15 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (Ô VILA! - VILAMAIOR CONTABILIDAD
         outRecord.set('message_time', new Date().toISOString())
 
         if (provider === 'none') {
-          outRecord.set('status', 'triada')
+          outRecord.set('status', isClosingReply ? 'concluido' : 'triada')
           outRecord.set('meta', {
             origin: 'ai_agent',
             auto_reply: true,
             agent: chosenAgentSlug || 'agente-atendimento',
             sent_at: new Date().toISOString(),
+            chat_intent: isClosingReply ? 'ENCERRADO' : 'EM_ANDAMENTO',
+            conversation_closed: isClosingReply,
+            closing_reason: isClosingReply ? 'satisfacao_agradecimento' : undefined,
           })
         } else {
           outRecord.set('status', sentSuccess ? 'sent' : 'failed')
@@ -1530,6 +1612,9 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (Ô VILA! - VILAMAIOR CONTABILIDAD
             agent: chosenAgentSlug || 'agente-atendimento',
             sent_at: new Date().toISOString(),
             status_code: gStatusCode,
+            chat_intent: isClosingReply ? 'ENCERRADO' : 'EM_ANDAMENTO',
+            conversation_closed: isClosingReply,
+            closing_reason: isClosingReply ? 'satisfacao_agradecimento' : undefined,
           }
           if (!sentSuccess && gRawBody) {
             outMeta.gateway_error = gRawBody.slice(0, 500)

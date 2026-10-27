@@ -1437,16 +1437,19 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
           continue
         }
 
-        // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO):
-        // Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
-        // Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+        // TRAVA RÍGIDA DE DISPARO (EVENT-DRIVEN APENAS - PROMPT 1 DO USUÁRIO & SILÊNCIO ATIVO):
+        // 1. Antes de disparar qualquer resposta, o sistema DEVE verificar se a última mensagem do chat foi enviada pelo cliente.
+        //    Se a última mensagem já foi do próprio bot/IA, o sistema DEVE BLOQUEAR qualquer novo envio automático.
+        // 2. Se a conversa estiver marcada como encerrada/concluída ("Aguardando Cliente / Concluído") e NÃO houver nova mensagem inbound
+        //    do cliente depois do encerramento, BLOQUEAR qualquer novo disparo automático da IA.
         let isLastMsgFromBotCron = false
+        let isConversationClosedCron = false
         try {
           const recentChatCron = $app.findRecordsByFilter(
             'whatsapp_messages',
             `phone = '${pPhone}' || phone ~ '${pPhone.slice(-8)}'`,
             '-created',
-            5,
+            10,
             0,
           )
           if (recentChatCron && recentChatCron.length > 0) {
@@ -1470,14 +1473,51 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
                   metaCron.auto_replied === true ||
                   metaCron.via === 'evolution_polling' ||
                   metaCron.via === 'evolution_polling_cron' ||
+                  metaCron.via === 'evolution_sync' ||
                   metaCron.via === 'manual_ai_reply')
               if (isBotCron) {
                 isLastMsgFromBotCron = true
               }
             }
+
+            // Verificar se a conversa foi encerrada
+            let closedTimeCron = 0
+            for (let ci = 0; ci < recentChatCron.length; ci++) {
+              const r = recentChatCron[ci]
+              if (r.id === latestRec.id) continue
+              const rStatus = r.getString('status')
+              const rMeta = r.get('meta') || {}
+              if (
+                rStatus === 'concluido' ||
+                rMeta.conversation_closed === true ||
+                rMeta.chat_intent === 'ENCERRADO' ||
+                rMeta.closing_reason === 'satisfacao_agradecimento'
+              ) {
+                closedTimeCron = new Date(
+                  r.getString('message_time') || r.getString('created') || 0,
+                ).getTime()
+                break
+              }
+            }
+
+            if (closedTimeCron > 0) {
+              const currentInboundTime = new Date(
+                latestRec.getString('message_time') || latestRec.getString('created') || Date.now(),
+              ).getTime()
+              if (currentInboundTime <= closedTimeCron) {
+                isConversationClosedCron = true
+              }
+            }
           }
         } catch (chkLastCronErr) {
           console.warn('[whatsapp_cron] Erro ao checar última mensagem do chat:', chkLastCronErr)
+        }
+
+        if (isConversationClosedCron) {
+          console.log(
+            `[whatsapp_cron] BLOQUEIO DE DISPARO: conversa de ${pPhone} está em "Aguardando Cliente / Concluído". Disparo bloqueado por conversa encerrada.`,
+          )
+          continue
         }
 
         if (isLastMsgFromBotCron) {
@@ -1619,6 +1659,14 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
             outRec.set('read', true)
             outRec.set('message_time', nowIso)
 
+            const isClosingText =
+              /\[INTENCAO:\s*ENCERRADO\]/i.test(text || '') ||
+              (text || '').toLowerCase().includes('por nada! fico à disposição') ||
+              (text || '').toLowerCase().includes('por nada! fico a disposicao') ||
+              (text || '').toLowerCase().includes('disponha! qualquer dúvida') ||
+              (text || '').toLowerCase().includes('disponha! qualquer duvida') ||
+              (text || '').toLowerCase().includes('fico à disposição. um abraço')
+
             const metaObj = {
               origin: 'ai_agent',
               auto_reply: true,
@@ -1626,6 +1674,9 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
               agent: usedAgentSlug || 'agente-atendimento',
               sent_at: nowIso,
               status_code: evoStatusCode,
+              chat_intent: isClosingText ? 'ENCERRADO' : 'EM_ANDAMENTO',
+              conversation_closed: isClosingText,
+              closing_reason: isClosingText ? 'satisfacao_agradecimento' : undefined,
             }
             if (!isSent && evoRawBody) {
               metaObj.gateway_error = evoRawBody.slice(0, 500)
@@ -1635,7 +1686,16 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
 
             // 3. Atualizar mensagem de entrada correspondente de forma individual
             try {
-              latestRec.set('status', targetStatus || 'triada')
+              if (isClosingText) {
+                latestRec.set('status', 'concluido')
+                const curM = latestRec.get('meta') || {}
+                curM.conversation_closed = true
+                curM.chat_intent = 'ENCERRADO'
+                curM.closing_reason = 'satisfacao_agradecimento'
+                latestRec.set('meta', curM)
+              } else {
+                latestRec.set('status', targetStatus || 'triada')
+              }
               $app.save(latestRec)
             } catch (updLatestErr) {
               console.warn(
@@ -1826,11 +1886,30 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
           )
         }
 
+        const hasCloseTagCron = /\[INTENCAO:\s*ENCERRADO\]/i.test(replyContent)
+        const lowerReplyCron = replyContent.toLowerCase()
+        const isClosingCron =
+          hasCloseTagCron ||
+          lowerReplyCron.includes('por nada! fico à disposição') ||
+          lowerReplyCron.includes('por nada! fico a disposicao') ||
+          lowerReplyCron.includes('disponha! qualquer dúvida') ||
+          lowerReplyCron.includes('disponha! qualquer duvida') ||
+          lowerReplyCron.includes('fico à disposição. um abraço')
+
+        const cleanedReplyCron = replyContent
+          .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
+          .replace(/\[ESCALONAR:.*?\]/gi, '')
+          .trim()
+
         const defaultGreeting =
           config.getString('default_greeting') ||
           'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'
-        const targetStatusCron = isIdentifiedNowCron ? 'identificado' : 'triada'
-        sendCronReply(replyContent || defaultGreeting, targetStatusCron)
+        const targetStatusCron = isClosingCron
+          ? 'concluido'
+          : isIdentifiedNowCron
+            ? 'identificado'
+            : 'triada'
+        sendCronReply(cleanedReplyCron || defaultGreeting, targetStatusCron)
       }
     }
 
