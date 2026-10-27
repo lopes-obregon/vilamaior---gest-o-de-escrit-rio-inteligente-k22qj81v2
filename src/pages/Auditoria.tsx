@@ -77,11 +77,14 @@ export function Auditoria() {
         startDate: startDate || undefined,
         endDate: endDate || undefined,
       })
-      setSystemLogs(res.items)
-      setSystemTotalPages(res.totalPages)
-      setSystemTotalItems(res.totalItems)
+      setSystemLogs(Array.isArray(res?.items) ? res.items : [])
+      setSystemTotalPages(Number(res?.totalPages) || 1)
+      setSystemTotalItems(Number(res?.totalItems) || 0)
     } catch (err) {
       console.error('Erro ao carregar logs de auditoria:', err)
+      setSystemLogs([])
+      setSystemTotalPages(1)
+      setSystemTotalItems(0)
     } finally {
       setSystemLoading(false)
     }
@@ -104,11 +107,14 @@ export function Auditoria() {
         perPage: 25,
         actionType: selectedAiAction,
       })
-      setAiLogs(res.items)
-      setAiTotalPages(res.totalPages)
-      setAiTotalItems(res.totalItems)
+      setAiLogs(Array.isArray(res?.items) ? res.items : [])
+      setAiTotalPages(Number(res?.totalPages) || 1)
+      setAiTotalItems(Number(res?.totalItems) || 0)
     } catch (err) {
       console.error('Erro ao carregar logs de uso de IA:', err)
+      setAiLogs([])
+      setAiTotalPages(1)
+      setAiTotalItems(0)
     } finally {
       setAiLoading(false)
     }
@@ -122,8 +128,8 @@ export function Auditoria() {
     }
   }, [activeTab, loadSystemLogs, loadAiLogs])
 
-  const getActionBadge = (action: string) => {
-    switch (action) {
+  const getActionBadge = (action?: string) => {
+    switch (action || '') {
       case 'create':
         return (
           <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-none">
@@ -177,8 +183,8 @@ export function Auditoria() {
     }
   }
 
-  const getAiActionLabel = (actionType: string) => {
-    switch (actionType) {
+  const getAiActionLabel = (actionType?: string) => {
+    switch (actionType || '') {
       case 'whatsapp_auto_reply':
         return 'Resposta Automática WhatsApp'
       case 'conversation_summary':
@@ -286,12 +292,12 @@ export function Auditoria() {
         <TabsList className="grid w-full max-w-md grid-cols-2">
           <TabsTrigger value="system" className="flex items-center gap-2">
             <Database className="w-4 h-4" />
-            Operações do Sistema ({systemTotalItems})
+            Operações do Sistema ({systemTotalItems || 0})
           </TabsTrigger>
           <TabsTrigger value="ai" className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-purple-600" />
-            Uso do Agente IA ({aiTotalItems})
-          </TabsTrigger>
+            Uso do Agente IA ({aiTotalItems || 0})
+          </TabsTrigger>{' '}
         </TabsList>
 
         {/* TAB 1: OPERAÇÕES DO SISTEMA (audit_logs) */}
@@ -383,7 +389,8 @@ export function Auditoria() {
                   Trilha de Auditoria do Sistema
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Mostrando {systemLogs.length} de {systemTotalItems} registros encontrados
+                  Mostrando {(systemLogs || []).length} de {systemTotalItems || 0} registros
+                  encontrados
                 </CardDescription>
               </div>
             </CardHeader>
@@ -393,51 +400,61 @@ export function Auditoria() {
                   <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
                   Carregando registros de auditoria...
                 </div>
-              ) : systemLogs.length === 0 ? (
+              ) : (systemLogs || []).length === 0 ? (
                 <div className="py-12 text-center text-sm text-slate-500">
                   Nenhum registro de auditoria encontrado com os filtros selecionados.
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
-                  {systemLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      onClick={() => setSelectedAuditLog(log)}
-                      className="p-4 hover:bg-slate-50/80 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {getActionBadge(log.action)}
-                          <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-[11px]">
-                            {log.collection_name}
-                          </span>
-                          {getOriginBadge(log.origin)}
-                          <span className="text-slate-400">&bull;</span>
-                          <span className="text-slate-500 flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {formatBRDateTime(log.created)}
-                          </span>
+                  {(systemLogs || []).map((log) => {
+                    if (!log) return null
+                    const logId = log?.id || String(Math.random())
+                    const colName = log?.collection_name || 'sistema'
+                    const recId = log?.record_id || ''
+                    return (
+                      <div
+                        key={logId}
+                        onClick={() => setSelectedAuditLog(log)}
+                        className="p-4 hover:bg-slate-50/80 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-1.5 flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {getActionBadge(log?.action)}
+                            <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-[11px]">
+                              {colName}
+                            </span>
+                            {getOriginBadge(log?.origin)}
+                            <span className="text-slate-400">&bull;</span>
+                            <span className="text-slate-500 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {log?.created ? formatBRDateTime(log.created) : 'Data n/d'}
+                            </span>
+                          </div>
+                          <p className="text-slate-700 font-medium truncate">
+                            {log?.details || `Operação em ${colName} (ID: ${recId})`}
+                          </p>
                         </div>
-                        <p className="text-slate-700 font-medium truncate">
-                          {log.details ||
-                            `Operação em ${log.collection_name} (ID: ${log.record_id})`}
-                        </p>
-                      </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <p className="text-xs font-semibold text-slate-800 flex items-center justify-end gap-1">
-                            <User className="w-3 h-3 text-slate-400" />
-                            {log.actor_name || 'Sistema'}
-                          </p>
-                          <p className="text-[10px] text-slate-400 font-mono">
-                            ID: {log.record_id?.slice(0, 10)}...
-                          </p>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="text-right">
+                            <p className="text-xs font-semibold text-slate-800 flex items-center justify-end gap-1">
+                              <User className="w-3 h-3 text-slate-400" />
+                              {log?.actor_name || 'Sistema'}
+                            </p>
+                            <p className="text-[10px] text-slate-400 font-mono">
+                              ID:{' '}
+                              {recId
+                                ? recId.length > 10
+                                  ? `${recId.slice(0, 10)}...`
+                                  : recId
+                                : '-'}
+                            </p>
+                          </div>
+                          <ArrowRight className="w-4 h-4 text-slate-400" />
                         </div>
-                        <ArrowRight className="w-4 h-4 text-slate-400" />
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
 
@@ -522,83 +539,93 @@ export function Auditoria() {
                   <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
                   Carregando trilha da inteligência artificial...
                 </div>
-              ) : aiLogs.length === 0 ? (
+              ) : (aiLogs || []).length === 0 ? (
                 <div className="py-12 text-center text-sm text-slate-500">
                   Nenhuma invocação da IA registrada até o momento.
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100">
-                  {aiLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      onClick={() => setSelectedAiLog(log)}
-                      className="p-4 hover:bg-slate-50/80 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge className="bg-purple-100 text-purple-800 border-none font-semibold">
-                            {getAiActionLabel(log.action_type)}
-                          </Badge>
-                          {log.expand?.client_id && (
-                            <Badge variant="outline" className="border-slate-300 text-slate-700">
-                              Cliente: {log.expand.client_id.name}
+                  {(aiLogs || []).map((log) => {
+                    if (!log) return null
+                    const logId = log?.id || String(Math.random())
+                    const clientName = log?.expand?.client_id?.name || ''
+                    const accessedData =
+                      log?.accessed_data && typeof log.accessed_data === 'object'
+                        ? log.accessed_data
+                        : null
+                    const accessedKeys = accessedData ? Object.keys(accessedData) : []
+
+                    return (
+                      <div
+                        key={logId}
+                        onClick={() => setSelectedAiLog(log)}
+                        className="p-4 hover:bg-slate-50/80 transition-colors cursor-pointer flex flex-col sm:flex-row sm:items-start justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-1.5 flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Badge className="bg-purple-100 text-purple-800 border-none font-semibold">
+                              {getAiActionLabel(log?.action_type)}
                             </Badge>
+                            {clientName && (
+                              <Badge variant="outline" className="border-slate-300 text-slate-700">
+                                Cliente: {clientName}
+                              </Badge>
+                            )}
+                            <span className="text-slate-400">&bull;</span>
+                            <span className="text-slate-500 flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {log?.created ? formatBRDateTime(log.created) : 'Data n/d'}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-0.5">
+                                Entrada / Solicitação:
+                              </span>
+                              <p className="text-slate-700 line-clamp-2">
+                                {log?.input_summary || 'Sem registro de entrada'}
+                              </p>
+                            </div>
+                            <div className="bg-purple-50/40 p-2.5 rounded-lg border border-purple-100/60">
+                              <span className="text-[10px] font-bold uppercase text-purple-600 block mb-0.5">
+                                Saída Gerada / Ação da IA:
+                              </span>
+                              <p className="text-slate-800 font-medium line-clamp-2">
+                                {log?.output_summary || 'Sem registro de saída'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {accessedKeys.length > 0 && (
+                            <div className="pt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+                              <Database className="w-3.5 h-3.5 text-slate-400" />
+                              <span>Dados consultados:</span>
+                              <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">
+                                {accessedKeys.join(', ')}
+                              </span>
+                            </div>
                           )}
-                          <span className="text-slate-400">&bull;</span>
-                          <span className="text-slate-500 flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {formatBRDateTime(log.created)}
-                          </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
-                          <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                            <span className="text-[10px] font-bold uppercase text-slate-400 block mb-0.5">
-                              Entrada / Solicitação:
-                            </span>
-                            <p className="text-slate-700 line-clamp-2">
-                              {log.input_summary || 'Sem registro de entrada'}
-                            </p>
-                          </div>
-                          <div className="bg-purple-50/40 p-2.5 rounded-lg border border-purple-100/60">
-                            <span className="text-[10px] font-bold uppercase text-purple-600 block mb-0.5">
-                              Saída Gerada / Ação da IA:
-                            </span>
-                            <p className="text-slate-800 font-medium line-clamp-2">
-                              {log.output_summary || 'Sem registro de saída'}
-                            </p>
-                          </div>
+                        <div className="flex items-center gap-2 shrink-0 pt-1">
+                          <Badge
+                            variant="outline"
+                            className={
+                              log?.status === 'success'
+                                ? 'text-emerald-700 border-emerald-300 bg-emerald-50'
+                                : 'text-amber-700 border-amber-300 bg-amber-50'
+                            }
+                          >
+                            {log?.status === 'success' ? 'Sucesso' : log?.status || 'Registrado'}
+                          </Badge>
+                          <ArrowRight className="w-4 h-4 text-slate-400" />
                         </div>
-
-                        {log.accessed_data && Object.keys(log.accessed_data).length > 0 && (
-                          <div className="pt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
-                            <Database className="w-3.5 h-3.5 text-slate-400" />
-                            <span>Dados consultados:</span>
-                            <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">
-                              {Object.keys(log.accessed_data).join(', ')}
-                            </span>
-                          </div>
-                        )}
                       </div>
-
-                      <div className="flex items-center gap-2 shrink-0 pt-1">
-                        <Badge
-                          variant="outline"
-                          className={
-                            log.status === 'success'
-                              ? 'text-emerald-700 border-emerald-300 bg-emerald-50'
-                              : 'text-amber-700 border-amber-300 bg-amber-50'
-                          }
-                        >
-                          {log.status === 'success' ? 'Sucesso' : log.status || 'Registrado'}
-                        </Badge>
-                        <ArrowRight className="w-4 h-4 text-slate-400" />
-                      </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               )}
-
               {/* Paginação IA */}
               {aiTotalPages > 1 && (
                 <div className="p-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
@@ -719,7 +746,7 @@ export function Auditoria() {
                   <Sparkles className="w-4 h-4 text-purple-600" />
                   Invocação de IA &bull; Ô Vila!
                 </h2>
-                <p className="text-xs text-slate-500 font-mono">ID: {selectedAiLog.id}</p>
+                <p className="text-xs text-slate-500 font-mono">ID: {selectedAiLog?.id || '-'}</p>
               </div>
               <Button
                 variant="ghost"
@@ -736,16 +763,16 @@ export function Auditoria() {
                 <div>
                   <span className="text-slate-400 block">Tipo de Operação</span>
                   <span className="font-semibold text-purple-900">
-                    {getAiActionLabel(selectedAiLog.action_type)}
+                    {getAiActionLabel(selectedAiLog?.action_type)}
                   </span>
                 </div>
                 <div>
                   <span className="text-slate-400 block">Status</span>
                   <Badge variant="outline" className="border-purple-300 text-purple-800">
-                    {selectedAiLog.status || 'success'}
+                    {selectedAiLog?.status || 'success'}
                   </Badge>
                 </div>
-                {selectedAiLog.expand?.client_id && (
+                {selectedAiLog?.expand?.client_id?.name && (
                   <div className="col-span-2">
                     <span className="text-slate-400 block">Cliente Vinculado</span>
                     <span className="font-semibold text-slate-800">
@@ -756,7 +783,7 @@ export function Auditoria() {
                 <div className="col-span-2">
                   <span className="text-slate-400 block">Data e Hora</span>
                   <span className="font-mono text-slate-700">
-                    {formatBRDateTime(selectedAiLog.created)}
+                    {selectedAiLog?.created ? formatBRDateTime(selectedAiLog.created) : 'Data n/d'}
                   </span>
                 </div>
               </div>
@@ -766,7 +793,7 @@ export function Auditoria() {
                   Entrada Fornecida à IA
                 </span>
                 <p className="p-3 bg-slate-50 rounded-lg text-slate-800 border border-slate-200 whitespace-pre-wrap">
-                  {selectedAiLog.input_summary || 'Nenhum resumo de entrada'}
+                  {selectedAiLog?.input_summary || 'Nenhum resumo de entrada'}
                 </p>
               </div>
 
@@ -775,11 +802,11 @@ export function Auditoria() {
                   Saída / Resposta da IA
                 </span>
                 <div className="p-3 bg-purple-50/50 rounded-lg text-slate-800 border border-purple-100 whitespace-pre-wrap">
-                  {selectedAiLog.output_summary || 'Nenhum resumo de saída'}
+                  {selectedAiLog?.output_summary || 'Nenhum resumo de saída'}
                 </div>
               </div>
 
-              {selectedAiLog.accessed_data && (
+              {selectedAiLog?.accessed_data && (
                 <div>
                   <span className="font-semibold text-slate-700 block mb-1">
                     Dados Consultados do Cliente

@@ -1552,6 +1552,44 @@ ${visionAnalysisText}
           visionContextNotice = `\n\n[AVISO DE MÍDIA]: O cliente enviou uma imagem, mas o módulo de leitura visual automática não pôde processá-la agora. Informe com simpatia que recebeu a imagem, mas que não conseguiu visualizá-la claramente e peça gentilmente que ele descreva brevemente do que se trata ou reenvie o arquivo.`
         }
 
+        // CORREÇÃO 1: MARCA ATÔMICA DE CLAIM (IDEMPOTÊNCIA) NO WEBHOOK
+        // Antes de chamar a IA, verificar se outro caminho (polling/cron/sync) já deu claim nesta mensagem inbound
+        let isAlreadyClaimedWebhook = false
+        try {
+          const freshInboundRec = $app.findRecordById('whatsapp_messages', msgRecord.id)
+          const freshMeta = freshInboundRec.get('meta') || {}
+          if (freshMeta.ai_claimed === true && freshMeta.claimed_at) {
+            const claimedTimeMs = new Date(freshMeta.claimed_at).getTime()
+            if (!isNaN(claimedTimeMs) && Date.now() - claimedTimeMs < 10 * 60 * 1000) {
+              isAlreadyClaimedWebhook = true
+            }
+          }
+
+          if (!isAlreadyClaimedWebhook) {
+            freshMeta.ai_claimed = true
+            freshMeta.claimed_at = new Date().toISOString()
+            freshMeta.claimed_by = 'whatsapp_webhook'
+            freshInboundRec.set('meta', freshMeta)
+            $app.save(freshInboundRec)
+            msgRecord.set('meta', freshMeta)
+          }
+        } catch (claimErr) {
+          console.warn('[whatsapp_webhook] Erro ao gravar claim de IA na mensagem:', claimErr)
+        }
+
+        if (isAlreadyClaimedWebhook) {
+          console.log(
+            '[whatsapp_webhook claim] mensagem já em processamento por outro caminho, abortando',
+          )
+          results.push({
+            id: msgRecord.id,
+            phone: cleanDigits,
+            status: msgRecord.getString('status') || 'recebida',
+            claimed_abort: true,
+          })
+          continue
+        }
+
         // Guard de conversa em andamento / histórico para impedir re-saudação (Prompt 2)
         let isConversationInProgress = false
         try {
@@ -1615,6 +1653,26 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (Ô VILA! - VILAMAIOR CONTABILIDAD
             ' chars):',
           agentReply.slice(0, 200),
         )
+
+        // CORREÇÃO 2: CORTE DE SAUDAÇÃO NO HOOK (DEFESA EM PROFUNDIDADE)
+        // Se já existe outbound anterior na conversa (isConversationInProgress === true),
+        // remover saudação inicial redundante ("Bom dia...", "Olá...", "Boa tarde...")
+        if (isConversationInProgress && agentReply) {
+          const greetingPattern =
+            /^(bom dia|boa tarde|boa noite|ol[áa]|olá,?\s*[^\s,.!]+[,.!]?|prezado[a]?)/i
+          if (greetingPattern.test(agentReply.trim())) {
+            const cutIndex = agentReply.search(/[.!?]/)
+            if (cutIndex !== -1 && cutIndex < 120) {
+              const sliced = agentReply.slice(cutIndex + 1).trim()
+              if (sliced.length > 0) {
+                console.log(
+                  `[whatsapp_webhook] Anti-re-saudação ativado: removida saudação inicial de '${agentReply.slice(0, cutIndex + 1)}'`,
+                )
+                agentReply = sliced
+              }
+            }
+          }
+        }
 
         if (agentReply.includes('[ESCALONAR: SIM]')) {
           isEscalated = true

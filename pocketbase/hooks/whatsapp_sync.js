@@ -1397,6 +1397,39 @@ routerAdd(
                 continue
               }
 
+              // CORREÇÃO 1: MARCA ATÔMICA DE CLAIM (IDEMPOTÊNCIA) NO SYNC
+              // Logo após a checagem da última mensagem outbound (isLastMsgOutboundSync),
+              // cobrindo TODO envio automático (LGPD, crítico e IA geral).
+              let isAlreadyClaimedSync = false
+              try {
+                const freshInboundRec = $app.findRecordById('whatsapp_messages', latestRec.id)
+                const freshMeta = freshInboundRec.get('meta') || {}
+                if (freshMeta.ai_claimed === true && freshMeta.claimed_at) {
+                  const claimedTimeMs = new Date(freshMeta.claimed_at).getTime()
+                  if (!isNaN(claimedTimeMs) && Date.now() - claimedTimeMs < 10 * 60 * 1000) {
+                    isAlreadyClaimedSync = true
+                  }
+                }
+
+                if (!isAlreadyClaimedSync) {
+                  freshMeta.ai_claimed = true
+                  freshMeta.claimed_at = new Date().toISOString()
+                  freshMeta.claimed_by = 'whatsapp_sync'
+                  freshInboundRec.set('meta', freshMeta)
+                  $app.save(freshInboundRec)
+                  latestRec.set('meta', freshMeta)
+                }
+              } catch (claimErr) {
+                console.warn('[whatsapp_sync] Erro ao gravar claim de IA na mensagem:', claimErr)
+              }
+
+              if (isAlreadyClaimedSync) {
+                console.log(
+                  '[whatsapp_sync claim] mensagem já em processamento por outro caminho, abortando',
+                )
+                continue
+              }
+
               // Checar se é contato recorrente
               let isRecurrent = false
               try {
@@ -1850,11 +1883,30 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
                 lowerReplySync.includes('disponha! qualquer duvida') ||
                 lowerReplySync.includes('fico à disposição. um abraço')
 
-              const cleanedReply = agentReply
+              let cleanedReply = agentReply
                 .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
                 .replace(/\[DADOS_AGENDAMENTO:.*?\]/gi, '')
                 .replace(/\[ESCALONAR:.*?\]/gi, '')
                 .trim()
+
+              // CORREÇÃO 2: CORTE DE SAUDAÇÃO NO SYNC (DEFESA EM PROFUNDIDADE)
+              if (hasPriorOutboundsSync && cleanedReply) {
+                const greetingPattern =
+                  /^(bom dia|boa tarde|boa noite|ol[áa]|olá,?\s*[^\s,.!]+[,.!]?|prezado[a]?)/i
+                if (greetingPattern.test(cleanedReply.trim())) {
+                  const cutIndex = cleanedReply.search(/[.!?]/)
+                  if (cutIndex !== -1 && cutIndex < 120) {
+                    const sliced = cleanedReply.slice(cutIndex + 1).trim()
+                    if (sliced.length > 0) {
+                      console.log(
+                        `[whatsapp_sync] Anti-re-saudação ativado: removida saudação inicial de '${cleanedReply.slice(0, cutIndex + 1)}'`,
+                      )
+                      cleanedReply = sliced
+                    }
+                  }
+                }
+              }
+
               const defaultGreeting =
                 config.getString('default_greeting') ||
                 'Olá! Agradecemos o contato com a Vilamaior Contabilidade. Sua mensagem foi recebida e nossa equipe já está verificando.'

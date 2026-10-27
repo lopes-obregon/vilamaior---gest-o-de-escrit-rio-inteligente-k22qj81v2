@@ -800,6 +800,39 @@ routerAdd(
             continue
           }
 
+          // CORREÇÃO 1: MARCA ATÔMICA DE CLAIM (IDEMPOTÊNCIA) NO POLLING
+          // Logo após a checagem da última mensagem outbound (isLastMsgOutbound),
+          // cobrindo TODO envio automático (LGPD, crítico e IA geral).
+          let isAlreadyClaimedPoll = false
+          try {
+            const freshInboundRec = $app.findRecordById('whatsapp_messages', latestRec.id)
+            const freshMeta = freshInboundRec.get('meta') || {}
+            if (freshMeta.ai_claimed === true && freshMeta.claimed_at) {
+              const claimedTimeMs = new Date(freshMeta.claimed_at).getTime()
+              if (!isNaN(claimedTimeMs) && Date.now() - claimedTimeMs < 10 * 60 * 1000) {
+                isAlreadyClaimedPoll = true
+              }
+            }
+
+            if (!isAlreadyClaimedPoll) {
+              freshMeta.ai_claimed = true
+              freshMeta.claimed_at = new Date().toISOString()
+              freshMeta.claimed_by = 'whatsapp_polling'
+              freshInboundRec.set('meta', freshMeta)
+              $app.save(freshInboundRec)
+              latestRec.set('meta', freshMeta)
+            }
+          } catch (claimErr) {
+            console.warn('[whatsapp_poll] Erro ao gravar claim de IA na mensagem:', claimErr)
+          }
+
+          if (isAlreadyClaimedPoll) {
+            console.log(
+              '[whatsapp_poll claim] mensagem já em processamento por outro caminho, abortando',
+            )
+            continue
+          }
+
           // Deduplicação / identificação idêntica ao webhook
           const lowerContent = (latest.content || '').toLowerCase()
           const isClientAuth = Boolean(latest.clientId)
@@ -1234,11 +1267,29 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
             }
           }
 
-          const cleanedPollReply = replyContent
+          let cleanedPollReply = replyContent
             .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
             .replace(/\[DADOS_AGENDAMENTO:.*?\]/gi, '')
             .replace(/\[ESCALONAR:.*?\]/gi, '')
             .trim()
+
+          // CORREÇÃO 2: CORTE DE SAUDAÇÃO NO POLLING (DEFESA EM PROFUNDIDADE)
+          if (hasPriorOutboundsPoll && cleanedPollReply) {
+            const greetingPattern =
+              /^(bom dia|boa tarde|boa noite|ol[áa]|olá,?\s*[^\s,.!]+[,.!]?|prezado[a]?)/i
+            if (greetingPattern.test(cleanedPollReply.trim())) {
+              const cutIndex = cleanedPollReply.search(/[.!?]/)
+              if (cutIndex !== -1 && cutIndex < 120) {
+                const sliced = cleanedPollReply.slice(cutIndex + 1).trim()
+                if (sliced.length > 0) {
+                  console.log(
+                    `[whatsapp_poll] Anti-re-saudação ativado: removida saudação inicial de '${cleanedPollReply.slice(0, cutIndex + 1)}'`,
+                  )
+                  cleanedPollReply = sliced
+                }
+              }
+            }
+          }
 
           const defaultGreeting =
             config.getString('default_greeting') ||
@@ -1842,6 +1893,37 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
           continue
         }
 
+        // CORREÇÃO 1: MARCA ATÔMICA DE CLAIM (IDEMPOTÊNCIA) NO CRON DO POLLING
+        let isAlreadyClaimedCron = false
+        try {
+          const freshInboundRec = $app.findRecordById('whatsapp_messages', latestRec.id)
+          const freshMeta = freshInboundRec.get('meta') || {}
+          if (freshMeta.ai_claimed === true && freshMeta.claimed_at) {
+            const claimedTimeMs = new Date(freshMeta.claimed_at).getTime()
+            if (!isNaN(claimedTimeMs) && Date.now() - claimedTimeMs < 10 * 60 * 1000) {
+              isAlreadyClaimedCron = true
+            }
+          }
+
+          if (!isAlreadyClaimedCron) {
+            freshMeta.ai_claimed = true
+            freshMeta.claimed_at = new Date().toISOString()
+            freshMeta.claimed_by = 'whatsapp_evolution_polling_cron'
+            freshInboundRec.set('meta', freshMeta)
+            $app.save(freshInboundRec)
+            latestRec.set('meta', freshMeta)
+          }
+        } catch (claimErr) {
+          console.warn('[whatsapp_cron] Erro ao gravar claim de IA na mensagem:', claimErr)
+        }
+
+        if (isAlreadyClaimedCron) {
+          console.log(
+            '[whatsapp_cron claim] mensagem já em processamento por outro caminho, abortando',
+          )
+          continue
+        }
+
         const lowerContent = (latest.content || '').toLowerCase()
         const isClientAuth = Boolean(latest.clientId)
 
@@ -2311,11 +2393,29 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
           lowerReplyCron.includes('disponha! qualquer duvida') ||
           lowerReplyCron.includes('fico à disposição. um abraço')
 
-        const cleanedReplyCron = replyContent
+        let cleanedReplyCron = replyContent
           .replace(/\[INTENCAO:\s*ENCERRADO\]/gi, '')
           .replace(/\[DADOS_AGENDAMENTO:.*?\]/gi, '')
           .replace(/\[ESCALONAR:.*?\]/gi, '')
           .trim()
+
+        // CORREÇÃO 2: CORTE DE SAUDAÇÃO NO CRON (DEFESA EM PROFUNDIDADE)
+        if (hasPriorOutboundsCron && cleanedReplyCron) {
+          const greetingPattern =
+            /^(bom dia|boa tarde|boa noite|ol[áa]|olá,?\s*[^\s,.!]+[,.!]?|prezado[a]?)/i
+          if (greetingPattern.test(cleanedReplyCron.trim())) {
+            const cutIndex = cleanedReplyCron.search(/[.!?]/)
+            if (cutIndex !== -1 && cutIndex < 120) {
+              const sliced = cleanedReplyCron.slice(cutIndex + 1).trim()
+              if (sliced.length > 0) {
+                console.log(
+                  `[whatsapp_cron] Anti-re-saudação ativado: removida saudação inicial de '${cleanedReplyCron.slice(0, cutIndex + 1)}'`,
+                )
+                cleanedReplyCron = sliced
+              }
+            }
+          }
+        }
 
         const defaultGreeting =
           config.getString('default_greeting') ||
