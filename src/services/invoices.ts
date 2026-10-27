@@ -68,6 +68,17 @@ export interface Invoice {
   inter_txid?: string
   inter_created_at?: string
   inter_last_checked_at?: string
+
+  // Campos de NFS-e (Nota Fiscal de Serviços Eletrônica)
+  nfse_numero?: string
+  nfse_serie?: string
+  nfse_data_emissao?: string
+  nfse_status?: 'emitida' | 'cancelada' | ''
+  nfse_valor?: number
+  nfse_observacoes?: string
+  nfse_registrado_em?: string
+  nfse_registrado_por?: string
+
   expand?: {
     client_id?: { id: string; name: string; email: string; phone?: string; tax_id?: string }
     group_id?: { id: string; name: string }

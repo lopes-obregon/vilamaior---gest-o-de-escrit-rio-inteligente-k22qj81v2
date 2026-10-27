@@ -40,6 +40,8 @@ import { AsaasPaymentDialog } from '@/components/finance/asaas-payment-dialog'
 import { SendInvoiceDialog } from '@/components/finance/send-invoice-dialog'
 import { BulkSendInvoiceDialog } from '@/components/finance/bulk-send-invoice-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
+import { NfseRegisterDialog } from '@/components/finance/nfse-register-dialog'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import {
   Zap,
@@ -57,6 +59,8 @@ import {
   MessageSquare,
   Mail,
   QrCode,
+  FileCheck2,
+  FileX2,
 } from 'lucide-react'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
@@ -109,12 +113,17 @@ export function InvoicesSection({
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [contractFilter, setContractFilter] = useState('all')
+  const [nfseFilter, setNfseFilter] = useState('all')
   const [generateOpen, setGenerateOpen] = useState(false)
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
   const [payConfirmInv, setPayConfirmInv] = useState<Invoice | null>(null)
   const [applyLateFeeOnPay, setApplyLateFeeOnPay] = useState<boolean>(true)
   const [asaasModalInv, setAsaasModalInv] = useState<Invoice | null>(null)
   const [asaasModalOpen, setAsaasModalOpen] = useState(false)
+
+  // NFS-e Dialog
+  const [nfseModalInv, setNfseModalInv] = useState<Invoice | null>(null)
+  const [nfseModalOpen, setNfseModalOpen] = useState(false)
 
   // Envio individual e em lote de cobrança
   const [sendDialogOpen, setSendDialogOpen] = useState(false)
@@ -257,6 +266,11 @@ export function InvoicesSection({
     setSendDialogOpen(true)
   }
 
+  const handleOpenNfse = (inv: Invoice) => {
+    setNfseModalInv(inv)
+    setNfseModalOpen(true)
+  }
+
   const handleToggleSelectAll = () => {
     if (selectedInvoiceIds.size === filteredInvoices.length && filteredInvoices.length > 0) {
       setSelectedInvoiceIds(new Set())
@@ -316,6 +330,18 @@ export function InvoicesSection({
       ) {
         return false
       }
+      if (nfseFilter === 'com_nfse' && (!inv.nfse_numero || !inv.nfse_numero.trim())) {
+        return false
+      }
+      if (nfseFilter === 'sem_nfse' && Boolean(inv.nfse_numero && inv.nfse_numero.trim())) {
+        return false
+      }
+      if (nfseFilter === 'nfse_emitida' && inv.nfse_status !== 'emitida') {
+        return false
+      }
+      if (nfseFilter === 'nfse_cancelada' && inv.nfse_status !== 'cancelada') {
+        return false
+      }
       if (!search) return true
       try {
         const q = search.toLowerCase()
@@ -361,14 +387,16 @@ export function InvoicesSection({
       search,
       statusFilter,
       contractFilter,
+      nfseFilter,
     }),
-    [search, statusFilter, contractFilter],
+    [search, statusFilter, contractFilter, nfseFilter],
   )
 
   const handleApplySavedFilter = (filters: Record<string, any>) => {
     if (filters.search !== undefined) setSearch(filters.search)
     if (filters.statusFilter !== undefined) setStatusFilter(filters.statusFilter)
     if (filters.contractFilter !== undefined) setContractFilter(filters.contractFilter)
+    if (filters.nfseFilter !== undefined) setNfseFilter(filters.nfseFilter)
   }
 
   // Export Columns & Handlers
@@ -403,6 +431,13 @@ export function InvoicesSection({
     {
       header: 'Status',
       format: (inv) => statusConfig[inv.status]?.label || inv.status,
+    },
+    {
+      header: 'NFS-e',
+      format: (inv) =>
+        inv.nfse_numero
+          ? `NFS-e Nº ${inv.nfse_numero} (${inv.nfse_status || 'emitida'})`
+          : 'Não registrada',
     },
     {
       header: 'Observação',
@@ -532,6 +567,20 @@ export function InvoicesSection({
             </SelectContent>
           </Select>
 
+          {/* Filtro por NFS-e */}
+          <Select value={nfseFilter} onValueChange={setNfseFilter}>
+            <SelectTrigger className="w-40 h-9 text-xs">
+              <SelectValue placeholder="NFS-e" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas (NFS-e)</SelectItem>
+              <SelectItem value="com_nfse">Com NFS-e registrada</SelectItem>
+              <SelectItem value="sem_nfse">Sem NFS-e</SelectItem>
+              <SelectItem value="nfse_emitida">NFS-e Emitida</SelectItem>
+              <SelectItem value="nfse_cancelada">NFS-e Cancelada</SelectItem>
+            </SelectContent>
+          </Select>
+
           {/* Saved Filters */}
           <SavedFiltersMenu
             page="faturas"
@@ -603,7 +652,8 @@ export function InvoicesSection({
               <TableHead className="font-bold text-slate-700">Contrato Vinculado</TableHead>
               <TableHead className="font-bold text-slate-700">Data de Vencimento</TableHead>
               <TableHead className="font-bold text-slate-700">Data do Pagamento</TableHead>
-              <TableHead className="font-bold text-slate-700">Cobrança Asaas & Envio</TableHead>
+              <TableHead className="font-bold text-slate-700">Cobrança & Envio</TableHead>
+              <TableHead className="font-bold text-slate-700">NFS-e</TableHead>
               <TableHead className="font-bold text-slate-700 text-right">Valor</TableHead>
               <TableHead className="font-bold text-slate-700">Status</TableHead>
               <TableHead className="font-bold text-slate-700 text-center">Ações</TableHead>
@@ -612,7 +662,7 @@ export function InvoicesSection({
           <TableBody>
             {loading && filteredInvoices.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-slate-400 py-12">
+                <TableCell colSpan={11} className="text-center text-slate-400 py-12">
                   <div className="flex items-center justify-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
                     <span>Carregando faturas...</span>
@@ -743,6 +793,37 @@ export function InvoicesSection({
                           <span className="text-[11px] text-slate-400 italic">Não gerada</span>
                         )}
                       </TableCell>
+                      {/* Coluna NFS-e */}
+                      <TableCell>
+                        {inv.nfse_numero ? (
+                          <div className="flex flex-col gap-1 items-start">
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] font-mono gap-1 ${
+                                inv.nfse_status === 'cancelada'
+                                  ? 'bg-rose-50 text-rose-800 border-rose-300'
+                                  : 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              }`}
+                            >
+                              {inv.nfse_status === 'cancelada' ? (
+                                <FileX2 className="w-3 h-3 text-rose-600" />
+                              ) : (
+                                <FileCheck2 className="w-3 h-3 text-emerald-600" />
+                              )}
+                              {inv.nfse_status === 'cancelada'
+                                ? `NFS-e ${inv.nfse_numero} (Cancelada)`
+                                : `NFS-e ${inv.nfse_numero}`}
+                            </Badge>
+                            {inv.nfse_data_emissao && (
+                              <span className="text-[10px] text-slate-500">
+                                Emissão: {formatBRDate(inv.nfse_data_emissao)}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">Sem NFS-e</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="font-bold text-slate-800">{fmt(inv.amount)}</div>
                         {lateFee.isOverdue && lateFee.feeAmount > 0 && (
@@ -787,6 +868,39 @@ export function InvoicesSection({
                           >
                             <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" /> Ver Fatura
                           </Button>
+
+                          {/* Botão de Registro Manual de NFS-e com Tooltip */}
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className={`h-7 text-xs px-2 transition-colors ${
+                                    inv.nfse_numero
+                                      ? inv.nfse_status === 'cancelada'
+                                        ? 'border-rose-300 text-rose-800 bg-rose-50/70 hover:bg-rose-100'
+                                        : 'border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100'
+                                      : 'border-teal-300 text-teal-800 bg-teal-50/40 hover:bg-teal-100'
+                                  }`}
+                                  onClick={() => handleOpenNfse(inv)}
+                                >
+                                  {inv.nfse_status === 'cancelada' ? (
+                                    <FileX2 className="w-3.5 h-3.5 mr-1 text-rose-600" />
+                                  ) : (
+                                    <FileCheck2 className="w-3.5 h-3.5 mr-1 text-teal-600" />
+                                  )}
+                                  {inv.nfse_numero ? 'Ver/Editar NFS-e' : 'Registrar NFS-e'}
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs text-xs">
+                                {inv.nfse_numero
+                                  ? `NFS-e Nº ${inv.nfse_numero} vinculada (${inv.nfse_status || 'emitida'}). Clique para visualizar ou editar os dados fiscais.`
+                                  : 'A emissão de NFS-e hoje é feita fora do sistema (portal da prefeitura). Clique para registrar manualmente os dados da nota fiscal emitida nesta fatura.'}
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+
                           <Button
                             size="sm"
                             variant="outline"
@@ -872,10 +986,10 @@ export function InvoicesSection({
                 })}
                 {filteredInvoices.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={10} className="text-center text-slate-400 py-12">
+                    <TableCell colSpan={11} className="text-center text-slate-400 py-12">
                       {error
                         ? 'Não foi possível carregar as faturas no momento.'
-                        : 'Nenhuma fatura encontrada. Clique em "Gerar Faturamento" para emitir as cobranças.'}
+                        : 'Nenhuma fatura encontrada com os filtros selecionados.'}
                     </TableCell>
                   </TableRow>
                 )}
@@ -932,6 +1046,45 @@ export function InvoicesSection({
                     className={statusConfig[detailInv.status]?.className || ''}
                   >
                     {statusConfig[detailInv.status]?.label}
+                  </Badge>
+                </div>
+
+                {/* Seção NFS-e no Detalhe da Fatura */}
+                <div className="flex justify-between items-center text-sm bg-teal-50/50 p-2.5 rounded-lg border border-teal-200">
+                  <div className="space-y-0.5">
+                    <span className="text-teal-950 font-semibold block text-xs flex items-center gap-1.5">
+                      <FileCheck2 className="w-3.5 h-3.5 text-teal-700" />
+                      NFS-e (Nota Fiscal de Serviços):
+                    </span>
+                    {detailInv.nfse_numero ? (
+                      <span className="font-mono text-xs text-teal-800 font-semibold block">
+                        Nº {detailInv.nfse_numero}
+                        {detailInv.nfse_serie ? ` (Série ${detailInv.nfse_serie})` : ''}
+                        {detailInv.nfse_data_emissao
+                          ? ` • Emissão: ${formatBRDate(detailInv.nfse_data_emissao)}`
+                          : ''}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-500 italic block">
+                        Nenhuma nota fiscal registrada nesta fatura.
+                      </span>
+                    )}
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={`text-[11px] font-semibold ${
+                      detailInv.nfse_numero
+                        ? detailInv.nfse_status === 'cancelada'
+                          ? 'bg-rose-100 text-rose-800 border-rose-300'
+                          : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                  >
+                    {detailInv.nfse_numero
+                      ? detailInv.nfse_status === 'cancelada'
+                        ? 'NFS-e Cancelada'
+                        : 'NFS-e Emitida'
+                      : 'Não Registrada'}
                   </Badge>
                 </div>
                 {detailInv.asaas_payment_id && (
@@ -1002,7 +1155,20 @@ export function InvoicesSection({
                   </Badge>
                 </div>
               )}
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-2 flex justify-end gap-2 flex-wrap">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-teal-300 text-teal-800 bg-teal-50 hover:bg-teal-100 text-xs"
+                  onClick={() => {
+                    const current = detailInv
+                    setDetailInv(null)
+                    handleOpenNfse(current)
+                  }}
+                >
+                  <FileCheck2 className="w-3.5 h-3.5 mr-1 text-teal-700" />
+                  {detailInv.nfse_numero ? 'Ver / Editar NFS-e' : 'Registrar NFS-e'}
+                </Button>
                 <Button
                   size="sm"
                   className={
@@ -1072,6 +1238,17 @@ export function InvoicesSection({
         onOpenChange={setSendDialogOpen}
         invoice={sendModalInv}
         onSent={() => {
+          load()
+          onReload()
+        }}
+      />
+
+      {/* Dialog de Registro Manual de NFS-e */}
+      <NfseRegisterDialog
+        open={nfseModalOpen}
+        onOpenChange={setNfseModalOpen}
+        invoice={nfseModalInv}
+        onSaved={() => {
           load()
           onReload()
         }}

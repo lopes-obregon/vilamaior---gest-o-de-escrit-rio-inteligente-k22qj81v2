@@ -48,9 +48,10 @@ import { toYearMonth, toISODate, formatBRDate } from '@/lib/date-utils'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { TrendingUp, TrendingDown, Wallet, Users, Building2, User } from 'lucide-react'
+import { TrendingUp, TrendingDown, Wallet, Users, Building2, User, FileCheck2 } from 'lucide-react'
 import { type Transaction } from '@/services/transactions'
 import { getInvoices, type Invoice } from '@/services/invoices'
+import { calculateMonthNfseStats } from '@/services/nfse'
 import { getContracts, type Contract } from '@/services/contracts'
 import { getContractServices, type ContractServiceItem } from '@/services/contract-services'
 import { ContractAuditDialog } from '@/components/finance/contract-audit-dialog'
@@ -300,10 +301,14 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
       })
   }, [users, contracts, context])
 
+  const nfseStats = useMemo(() => {
+    return calculateMonthNfseStats(invoices, activeMonth)
+  }, [invoices, activeMonth])
+
   const cards: {
     label: string
     value: number
-    icon: typeof Wallet
+    icon: typeof Wallet | typeof FileCheck2
     bg: string
     color: string
     kind: CardKind
@@ -430,6 +435,43 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
             </CardContent>
           </Card>
         ))}
+      </div>
+
+      {/* Indicador de NFS-e no mês corrente */}
+      <div className="bg-gradient-to-r from-teal-50/80 via-emerald-50/40 to-slate-50 border border-teal-200/80 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <FileCheck2 className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+              <span>NFS-e Emitidas no Mês ({referenceMonthLabel})</span>
+              <Badge
+                variant="outline"
+                className="bg-white text-teal-800 border-teal-300 text-[10px] font-mono"
+              >
+                {nfseStats.countEmitidas}{' '}
+                {nfseStats.countEmitidas === 1 ? 'nota emitida' : 'notas emitidas'}
+              </Badge>
+              {nfseStats.countCanceladas > 0 && (
+                <Badge
+                  variant="outline"
+                  className="bg-rose-50 text-rose-700 border-rose-200 text-[10px] font-mono"
+                >
+                  {nfseStats.countCanceladas} cancelada{nfseStats.countCanceladas > 1 ? 's' : ''}
+                </Badge>
+              )}
+            </div>
+            <p className="text-slate-500 text-[11px] mt-0.5">
+              Registro manual de notas fiscais de serviço geradas nos portais municipais vinculadas
+              às faturas.
+            </p>
+          </div>
+        </div>
+        <div className="text-right pl-2 sm:border-l sm:border-teal-200/60">
+          <span className="text-[11px] text-slate-500 block">Total Faturado em NFS-e</span>
+          <span className="font-bold text-base text-teal-800">{fmt(nfseStats.totalEmitidas)}</span>
+        </div>
       </div>
 
       {context === 'pj' && (

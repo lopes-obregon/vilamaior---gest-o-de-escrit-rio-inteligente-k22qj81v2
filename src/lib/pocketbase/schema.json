@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-27T22:19:24.779Z",
+  "generatedAt": "2026-10-27T22:34:07.222Z",
   "collections": [
     {
       "name": "users",
@@ -1561,6 +1561,55 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "nfse_numero",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nfse_serie",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nfse_data_emissao",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nfse_status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["emitida", "cancelada"]
+        },
+        {
+          "name": "nfse_valor",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nfse_observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nfse_registrado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "nfse_registrado_por",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -1569,7 +1618,9 @@
         "CREATE INDEX idx_invoices_group ON invoices (group_id)",
         "CREATE INDEX `idx_invoices_contract` ON `invoices` (contract_id)",
         "CREATE INDEX `idx_invoices_asaas_payment_id` ON `invoices` (asaas_payment_id)",
-        "CREATE INDEX `idx_invoices_inter_nosso_numero` ON `invoices` (inter_nosso_numero)"
+        "CREATE INDEX `idx_invoices_inter_nosso_numero` ON `invoices` (inter_nosso_numero)",
+        "CREATE INDEX `idx_invoices_nfse_numero` ON `invoices` (nfse_numero)",
+        "CREATE INDEX `idx_invoices_nfse_status` ON `invoices` (nfse_status)"
       ]
     },
     {
