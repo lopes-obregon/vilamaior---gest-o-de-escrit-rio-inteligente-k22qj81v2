@@ -205,10 +205,12 @@ export function AppointmentContextDialog({
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-slate-500">
-            {new Date(appointment.start_date).toLocaleString('pt-BR', {
-              dateStyle: 'full',
-              timeStyle: 'short',
-            })}
+            {appointment.start_date && !isNaN(new Date(appointment.start_date).getTime())
+              ? new Date(appointment.start_date).toLocaleString('pt-BR', {
+                  dateStyle: 'full',
+                  timeStyle: 'short',
+                })
+              : 'Data a definir'}
           </DialogDescription>
         </DialogHeader>
 

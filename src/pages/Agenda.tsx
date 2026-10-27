@@ -78,7 +78,7 @@ export default function Agenda() {
   const loadAppointments = useCallback(async () => {
     try {
       const data = await api.getAppointments()
-      setAppointments(data)
+      setAppointments(Array.isArray(data) ? data : [])
     } catch {
       toast.error('Erro ao carregar compromissos')
     }
@@ -447,111 +447,127 @@ export default function Agenda() {
       </div>
 
       <div className="grid gap-4">
-        {appointments.map((app) => (
-          <div
-            key={app.id}
-            onClick={() => {
-              setContextAppointment(app)
-              setContextOpen(true)
-            }}
-            className="p-4 rounded-xl border border-slate-200 flex items-center justify-between hover:border-blue-200 hover:bg-blue-50/20 cursor-pointer transition-all group"
-          >
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="font-semibold text-slate-800 group-hover:text-blue-900 transition-colors">
-                  {app.title}
-                </p>
-                {app.google_event_id && (
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] bg-blue-50 text-blue-700 border-blue-200 gap-1 font-semibold"
-                    title="Sincronizado diretamente com Google Calendar"
-                  >
-                    <Calendar className="w-3 h-3 text-blue-600" />
-                    Google Calendar
-                  </Badge>
-                )}
-                {app.pauta_origem &&
-                  (app.pauta_origem.toLowerCase().includes('whatsapp') ||
-                    app.description?.includes('WhatsApp')) && (
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-300 gap-1 font-semibold"
-                      title="Agendamento recebido e registrado pelo Agente de Atendimento WhatsApp"
-                    >
-                      WhatsApp / Ô Vila
-                    </Badge>
-                  )}
-                {app.status === 'pendente' && (
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] bg-amber-50 text-amber-800 border-amber-300 font-semibold animate-pulse"
-                  >
-                    Aguardando Confirmação
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                {new Date(app.start_date).toLocaleString('pt-BR')} -{' '}
-                {new Date(app.end_date).toLocaleTimeString('pt-BR')}
-              </p>
-            </div>
-            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-              {app.status === 'pendente' && (
-                <Button
-                  size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-7 px-2.5 font-semibold gap-1 shadow-xs"
-                  onClick={(e) => handleConfirmAppointment(app.id, e)}
-                  disabled={statusUpdatingId === app.id}
-                  title="Confirmar reunião agendada pela IA via WhatsApp"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Confirmar Reunião
-                </Button>
-              )}
-              {app.google_html_link && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-xs text-slate-500 hover:text-blue-800 h-8 px-2 flex items-center gap-1"
-                  asChild
-                >
-                  <a href={app.google_html_link} target="_blank" rel="noreferrer">
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span className="hidden md:inline">Abrir no Google</span>
-                  </a>
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-xs text-blue-700 hover:text-blue-900 h-8 px-2 flex items-center gap-1"
+        {appointments && appointments.length > 0 ? (
+          appointments.map((app) => {
+            if (!app) return null
+
+            const isWhatsApp =
+              (typeof app.pauta_origem === 'string' &&
+                app.pauta_origem.toLowerCase().includes('whatsapp')) ||
+              (typeof app.description === 'string' &&
+                app.description.toLowerCase().includes('whatsapp'))
+
+            const startDateObj = app.start_date ? new Date(app.start_date) : null
+            const endDateObj = app.end_date ? new Date(app.end_date) : null
+            const validStart = startDateObj && !isNaN(startDateObj.getTime())
+            const validEnd = endDateObj && !isNaN(endDateObj.getTime())
+
+            const startStr = validStart ? startDateObj!.toLocaleString('pt-BR') : 'Data a definir'
+            const endStr = validEnd ? endDateObj!.toLocaleTimeString('pt-BR') : ''
+
+            return (
+              <div
+                key={app.id || Math.random().toString()}
                 onClick={() => {
                   setContextAppointment(app)
                   setContextOpen(true)
                 }}
+                className="p-4 rounded-xl border border-slate-200 flex items-center justify-between hover:border-blue-200 hover:bg-blue-50/20 cursor-pointer transition-all group"
               >
-                <Info className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Ver Contexto</span>
-              </Button>
-              <div
-                className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${
-                  app.status === 'agendado'
-                    ? 'bg-blue-100 text-blue-800'
-                    : app.status === 'pendente'
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                      : app.status === 'cancelado'
-                        ? 'bg-rose-100 text-rose-800'
-                        : 'bg-green-100 text-green-800'
-                }`}
-              >
-                {app.status === 'pendente' ? 'Pendente' : app.status}
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="font-semibold text-slate-800 group-hover:text-blue-900 transition-colors">
+                      {app.title || 'Compromisso sem título'}
+                    </p>
+                    {app.google_event_id && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-blue-50 text-blue-700 border-blue-200 gap-1 font-semibold"
+                        title="Sincronizado diretamente com Google Calendar"
+                      >
+                        <Calendar className="w-3 h-3 text-blue-600" />
+                        Google Calendar
+                      </Badge>
+                    )}
+                    {isWhatsApp && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-300 gap-1 font-semibold"
+                        title="Agendamento recebido e registrado pelo Agente de Atendimento WhatsApp"
+                      >
+                        WhatsApp / Ô Vila
+                      </Badge>
+                    )}
+                    {app.status === 'pendente' && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] bg-amber-50 text-amber-800 border-amber-300 font-semibold animate-pulse"
+                      >
+                        Aguardando Confirmação
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    {startStr} {endStr ? `- ${endStr}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  {app.status === 'pendente' && (
+                    <Button
+                      size="sm"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-7 px-2.5 font-semibold gap-1 shadow-xs"
+                      onClick={(e) => handleConfirmAppointment(app.id, e)}
+                      disabled={statusUpdatingId === app.id}
+                      title="Confirmar reunião agendada pela IA via WhatsApp"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Confirmar Reunião
+                    </Button>
+                  )}
+                  {app.google_html_link && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs text-slate-500 hover:text-blue-800 h-8 px-2 flex items-center gap-1"
+                      asChild
+                    >
+                      <a href={app.google_html_link} target="_blank" rel="noreferrer">
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span className="hidden md:inline">Abrir no Google</span>
+                      </a>
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs text-blue-700 hover:text-blue-900 h-8 px-2 flex items-center gap-1"
+                    onClick={() => {
+                      setContextAppointment(app)
+                      setContextOpen(true)
+                    }}
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Ver Contexto</span>
+                  </Button>
+                  <div
+                    className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${
+                      app.status === 'agendado'
+                        ? 'bg-blue-100 text-blue-800'
+                        : app.status === 'pendente'
+                          ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                          : app.status === 'cancelado'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-green-100 text-green-800'
+                    }`}
+                  >
+                    {app.status === 'pendente' ? 'Pendente' : app.status || 'agendado'}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        ))}{' '}
-        {appointments.length === 0 && (
+            )
+          })
+        ) : (
           <p className="text-slate-500 text-center py-8">Nenhum compromisso agendado.</p>
         )}
       </div>
