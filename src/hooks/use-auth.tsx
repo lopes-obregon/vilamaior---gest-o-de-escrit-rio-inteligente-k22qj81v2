@@ -61,10 +61,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (pb.authStore.isValid) {
       pb.collection('users')
         .authRefresh()
-        .catch(() => pb.authStore.clear())
+        .catch(() => {
+          // Em caso de falha de rede/token expirado, limpa authStore
+          pb.authStore.clear()
+          setUser(null)
+          setIsAuthenticated(false)
+        })
         .finally(() => setLoading(false))
     } else {
       if (pb.authStore.record) pb.authStore.clear()
+      setUser(null)
+      setIsAuthenticated(false)
       setLoading(false)
     }
     return () => {

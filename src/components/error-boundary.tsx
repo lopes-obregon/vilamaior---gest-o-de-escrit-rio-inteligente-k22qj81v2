@@ -27,6 +27,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('ErrorBoundary capturou erro:', error, errorInfo)
+    try {
+      console.warn('[ErrorBoundary Detail]', {
+        message: error?.message,
+        stack: error?.stack,
+        componentStack: errorInfo?.componentStack,
+        path: window.location.pathname,
+      })
+    } catch { /* intentionally ignored */ }
   }
 
   handleReload = () => {

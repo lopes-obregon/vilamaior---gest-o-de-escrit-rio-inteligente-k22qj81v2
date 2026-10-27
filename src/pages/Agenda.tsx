@@ -38,6 +38,7 @@ import {
 } from '@/lib/agenda-slots'
 import pb from '@/lib/pocketbase/client'
 
+// Agenda view with appointments and pauta support
 export default function Agenda() {
   const [appointments, setAppointments] = useState<any[]>([])
   const [clients, setClients] = useState<any[]>([])

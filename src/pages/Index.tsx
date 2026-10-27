@@ -338,14 +338,18 @@ export default function Index() {
   useRealtime('tasks', loadDashboardData)
   useRealtime('invoices', loadDashboardData)
 
-  const formatCurrency = (val: unknown) => {
-    const parsed = typeof val === 'number' ? val : Number(val)
-    const num = !isNaN(parsed) && isFinite(parsed) ? parsed : 0
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-    }).format(num)
-  }
+  const formatCurrency = useCallback((val: unknown) => {
+    try {
+      const parsed = typeof val === 'number' ? val : Number(val)
+      const num = !isNaN(parsed) && isFinite(parsed) ? parsed : 0
+      return new Intl.NumberFormat('pt-BR', {
+        style: 'currency',
+        currency: 'BRL',
+      }).format(num)
+    } catch {
+      return 'R$ 0,00'
+    }
+  }, [])
 
   const parseSafeDateMillis = (dateVal: unknown): number => {
     if (!dateVal) return 0
