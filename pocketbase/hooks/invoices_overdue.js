@@ -102,3 +102,33 @@ routerAdd(
   },
   $apis.requireAuth(),
 )
+
+// C3: Rotina diária agendada para atualizar status de faturas vencidas
+// Roda todos os dias às 00:05 para garantir sincronismo permanente no banco
+cronAdd('daily_invoice_overdue_check', '5 0 * * *', () => {
+  try {
+    var todayStr = new Date().toISOString().slice(0, 10)
+    var overdue = $app.findRecordsByFilter(
+      'invoices',
+      "status = 'pendente' && due_date != '' && due_date < {:today}",
+      '-created',
+      1000,
+      0,
+      { today: todayStr },
+    )
+    for (var i = 0; i < overdue.length; i++) {
+      try {
+        var inv = overdue[i]
+        inv.set('status', 'em_atraso')
+        $app.save(inv)
+      } catch (err) {
+        console.error(
+          '[daily_invoice_overdue_cron] Erro ao atualizar fatura ' + overdue[i].id + ':',
+          String(err),
+        )
+      }
+    }
+  } catch (err) {
+    console.error('[daily_invoice_overdue_cron] Falha geral:', String(err))
+  }
+})

@@ -19,10 +19,10 @@ routerAdd(
       var paidDate = body.paidDate || ''
       if (!paidDate) paidDate = now.toISOString().slice(0, 10)
 
-      // markAsPaid defaults to true (preserves previous behavior). When false,
-      // invoices are created as "pendente" with no linked transaction and no
-      // paid_date.
-      var markAsPaid = body.markAsPaid !== false
+      // C1: markAsPaid defaults to FALSE (mandatory office rule: "Gerar Faturamento deve
+      // sair com status 'pendente' e paid_date vazio. Status 'pago' so via registro de
+      // pagamento real - conciliacao ou baixa manual").
+      var markAsPaid = body.markAsPaid === true
 
       var clients = $app.findRecordsByFilter(
         'users',
@@ -90,9 +90,8 @@ routerAdd(
       var count = 0
 
       // Creates an invoice for the given reference month. When markAsPaid is
-      // true (default) a linked revenue transaction is created and the invoice
-      // is saved as "pago" with paid_date. When false, no transaction is
-      // created and the invoice is saved as "pendente" with no paid_date.
+      // true a linked revenue transaction is created and the invoice is saved
+      // as "pago" with paid_date. Default is false (status "pendente", paid_date vazio).
       // Dedup is based on invoice_number, which encodes the year/month, so
       // re-running for the same month is a no-op.
       var createInvoice = function (clientId, groupId, items, totalAmount, suffix, contractId) {

@@ -92,23 +92,66 @@ export interface Invoice {
   }
 }
 
+/**
+ * C3: Helper para derivar o status da fatura a partir do vencimento e pagamento.
+ * Garante que:
+ * 1) Se tiver paid_date preenchido (ou status pago), é 'pago'.
+ * 2) Se estiver cancelado, é 'cancelado'.
+ * 3) Se não pago: se vencida (due_date < hoje), retorna 'em_atraso' mesmo sem ninguém ter gravado.
+ * 4) Caso contrário, retorna 'pendente'.
+ */
+export function deriveInvoiceStatus(
+  inv: Pick<Invoice, 'status' | 'due_date' | 'paid_date'>,
+  todayStr?: string,
+): Invoice['status'] {
+  if (inv.paid_date && inv.paid_date.trim() !== '') {
+    return 'pago'
+  }
+  if (inv.status === 'pago') {
+    return 'pago'
+  }
+  if (inv.status === 'cancelado') {
+    return 'cancelado'
+  }
+
+  const today = todayStr || new Date().toISOString().slice(0, 10)
+  const rawDue = inv.due_date || ''
+  const dueStr = rawDue.length >= 10 ? rawDue.slice(0, 10) : ''
+
+  if (dueStr && dueStr < today) {
+    return 'em_atraso'
+  }
+
+  return 'pendente'
+}
+
+export function normalizeInvoice<T extends Invoice>(inv: T): T {
+  const derived = deriveInvoiceStatus(inv)
+  if (inv.status !== derived) {
+    return { ...inv, status: derived }
+  }
+  return inv
+}
+
 export const getInvoices = () =>
   dedupeRequest('invoices:fullList', () =>
     withRetry(async () => {
       try {
-        return await pb.collection('invoices').getFullList<Invoice>({
+        const list = await pb.collection('invoices').getFullList<Invoice>({
           sort: '-created',
           expand: 'client_id,group_id,contract_id,transaction_id',
         })
+        return list.map(normalizeInvoice)
       } catch (err) {
         // Se a expansão conjunta de 4 relações falhar ou estourar a resposta,
         // tenta um fallback sem expand de transaction_id ou expand mais leve
         if (typeof err === 'object' && err !== null) {
           try {
-            return await pb.collection('invoices').getFullList<Invoice>({
+            const list = await pb.collection('invoices').getFullList<Invoice>({
               sort: '-created',
               expand: 'client_id,group_id,contract_id',
             })
+            return list.map(normalizeInvoice)
           } catch {
             // Continua propagando o erro para acionar retry/estado de erro defensivo
           }
@@ -122,19 +165,21 @@ export const getInvoicesByContract = (contractId: string) =>
   dedupeRequest(`invoices:contract:${contractId}`, () =>
     withRetry(async () => {
       try {
-        return await pb.collection('invoices').getFullList<Invoice>({
+        const list = await pb.collection('invoices').getFullList<Invoice>({
           filter: `contract_id = "${contractId}"`,
           sort: '-due_date',
           expand: 'client_id,group_id,contract_id,transaction_id',
         })
+        return list.map(normalizeInvoice)
       } catch (err) {
         if (typeof err === 'object' && err !== null) {
           try {
-            return await pb.collection('invoices').getFullList<Invoice>({
+            const list = await pb.collection('invoices').getFullList<Invoice>({
               filter: `contract_id = "${contractId}"`,
               sort: '-due_date',
               expand: 'client_id,group_id,contract_id',
             })
+            return list.map(normalizeInvoice)
           } catch {
             // Continua propagando
           }
@@ -241,8 +286,8 @@ export interface GenerateBillingParams {
   year?: number
   /** ISO date (YYYY-MM-DD). Defaults to today on the backend when omitted. */
   paidDate?: string
-  /** When true (default), invoices are created as "pago" with a linked revenue
-   * transaction and paid_date filled. When false, invoices are created as
+  /** When true, invoices are created as "pago" with a linked revenue
+   * transaction and paid_date filled. When false (default), invoices are created as
    * "pendente" with no transaction and no paid_date. */
   markAsPaid?: boolean
 }

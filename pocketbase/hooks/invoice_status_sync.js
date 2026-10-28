@@ -29,7 +29,35 @@ onRecordCreate((e) => {
 
   var inv = e.record
   var txId = inv.getString('transaction_id')
-  var isPaid = inv.getString('status') === 'pago'
+  var paidDate = inv.getString('paid_date')
+  var status = inv.getString('status')
+
+  // C2: Recalcular status da fatura:
+  // Se tem paid_date preenchido (ou transação ativa vinculada), deve ser 'pago'
+  // Se não foi pago e não está cancelado: se due_date < hoje => 'em_atraso', senão 'pendente'
+  if (paidDate && paidDate.trim() !== '') {
+    if (status !== 'pago') {
+      inv.set('status', 'pago')
+      status = 'pago'
+    }
+  } else if (status !== 'pago' && status !== 'cancelado') {
+    var rawDue = inv.getString('due_date') || ''
+    var todayStr = new Date().toISOString().slice(0, 10)
+    var dueStr = rawDue.length >= 10 ? rawDue.slice(0, 10) : ''
+    if (dueStr && dueStr < todayStr) {
+      if (status !== 'em_atraso') {
+        inv.set('status', 'em_atraso')
+        status = 'em_atraso'
+      }
+    } else {
+      if (status !== 'pendente') {
+        inv.set('status', 'pendente')
+        status = 'pendente'
+      }
+    }
+  }
+
+  var isPaid = status === 'pago'
 
   if (isPaid) {
     if (txId) {
@@ -40,7 +68,6 @@ onRecordCreate((e) => {
           $app.save(tx)
         }
       } catch (_) {
-        // transação desapareceu — segue para o fluxo de criação abaixo
         txId = ''
       }
     }
@@ -48,7 +75,6 @@ onRecordCreate((e) => {
       try {
         var txCol = $app.findCollectionByNameOrId('transactions')
         var newTx = new Record(txCol)
-        var paidDate = inv.getString('paid_date')
         if (!paidDate) {
           var dueDate = inv.getString('due_date')
           if (dueDate && dueDate.length >= 10) {
@@ -107,7 +133,35 @@ onRecordUpdate((e) => {
 
   var inv = e.record
   var txId = inv.getString('transaction_id')
-  var isPaid = inv.getString('status') === 'pago'
+  var paidDate = inv.getString('paid_date')
+  var status = inv.getString('status')
+
+  // C2: Toda baixa de pagamento ou alteração recalcula o status da fatura no mesmo ato:
+  // Se tem paid_date preenchido (ou transação ativa vinculada), status DEVE ser 'pago'
+  // Se não foi pago e não está cancelado: se due_date < hoje => 'em_atraso', senão 'pendente'
+  if (paidDate && paidDate.trim() !== '') {
+    if (status !== 'pago') {
+      inv.set('status', 'pago')
+      status = 'pago'
+    }
+  } else if (status !== 'pago' && status !== 'cancelado') {
+    var rawDue = inv.getString('due_date') || ''
+    var todayStr = new Date().toISOString().slice(0, 10)
+    var dueStr = rawDue.length >= 10 ? rawDue.slice(0, 10) : ''
+    if (dueStr && dueStr < todayStr) {
+      if (status !== 'em_atraso') {
+        inv.set('status', 'em_atraso')
+        status = 'em_atraso'
+      }
+    } else {
+      if (status !== 'pendente') {
+        inv.set('status', 'pendente')
+        status = 'pendente'
+      }
+    }
+  }
+
+  var isPaid = status === 'pago'
 
   if (isPaid) {
     if (txId) {
@@ -125,7 +179,6 @@ onRecordUpdate((e) => {
       try {
         var txCol = $app.findCollectionByNameOrId('transactions')
         var newTx = new Record(txCol)
-        var paidDate = inv.getString('paid_date')
         if (!paidDate) {
           var dueDate = inv.getString('due_date')
           if (dueDate && dueDate.length >= 10) {

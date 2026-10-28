@@ -53,7 +53,8 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [year, setYear] = useState(now.getFullYear())
   const [paidDate, setPaidDate] = useState(todayISO())
-  const [markAsPaid, setMarkAsPaid] = useState(true)
+  // C1: Padrão do escritório é FALSE (faturas nascem pendentes sem data de pagamento)
+  const [markAsPaid, setMarkAsPaid] = useState(false)
   const [generating, setGenerating] = useState(false)
 
   // Reset to sensible defaults each time the dialog opens.
@@ -64,7 +65,7 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
       setMonth(t.getMonth() + 1)
       setYear(t.getFullYear())
       setPaidDate(todayISO())
-      setMarkAsPaid(true)
+      setMarkAsPaid(false)
     }
   }, [open])
 

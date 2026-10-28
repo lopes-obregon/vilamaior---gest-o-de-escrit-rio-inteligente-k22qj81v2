@@ -1,0 +1,262 @@
+{
+  "backup_date": "2026-10-28T16:00:00.000Z",
+  "reason": "Backup obrigatorio antes da aplicacao do pacote de correcoes financeiras C1->C2->C3 e correcao de dados (FAT-202610 e FAT-202608)",
+  "affected_collections": ["invoices", "transactions"],
+  "target_records": {
+    "fat_202608_jakson": {
+      "id": "ne5ae2yic5h6y8u",
+      "invoice_number": "FAT-202608-gflg8s",
+      "client_id": "gflg8sosy8j1hll",
+      "contract_id": "kpk31fata93mjz1",
+      "amount": 250,
+      "due_date": "2026-09-10 00:00:00.000Z",
+      "status": "em_atraso",
+      "paid_date": "2026-09-10 00:00:00.000Z",
+      "transaction_id": "cwvrv5wl4arzffa",
+      "linked_transaction": {
+        "id": "cwvrv5wl4arzffa",
+        "description": "Recebimento - Fatura FAT-202608-gflg8s",
+        "amount": 250,
+        "type": "entrada",
+        "date": "2026-09-10 00:00:00.000Z",
+        "category": "Honorarios",
+        "category_group": "contract_revenue",
+        "account_type": "pj",
+        "is_active": true
+      }
+    },
+    "fat_202610_invoices": [
+      {
+        "id": "91wpxgd7bieyawn",
+        "invoice_number": "FAT-202610-wjibon",
+        "client_id": "kw6cu6wwbsspp7s",
+        "group_id": "wjibonsxolv5l8s",
+        "contract_id": "u1kvho4gpzar9fw",
+        "amount": 5000,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "sbzoe05hv1o4g09",
+        "created": "2026-10-26 13:22:14.002Z"
+      },
+      {
+        "id": "6zlczldellbs9xp",
+        "invoice_number": "FAT-202610-nick6c",
+        "client_id": "nick6c0xwgsvo2q",
+        "contract_id": "iqcbl1uadygeyei",
+        "amount": 250,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "475c3fndiz9nq12",
+        "created": "2026-10-26 13:22:14.004Z"
+      },
+      {
+        "id": "k4xxty8o3b7ngb3",
+        "invoice_number": "FAT-202610-lsmfng",
+        "client_id": "lsmfngjcvrlqnj5",
+        "contract_id": "ysbk1lk38agbxnv",
+        "amount": 250,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "9dqcrxi3gtyrsvh",
+        "created": "2026-10-26 13:22:14.007Z"
+      },
+      {
+        "id": "ehtgp3udlz33eea",
+        "invoice_number": "FAT-202610-uzl49a",
+        "client_id": "uzl49a97ucfb2s2",
+        "contract_id": "y8us8mmtus97rhc",
+        "amount": 300,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "zk28en198qa7tew",
+        "created": "2026-10-26 13:22:14.011Z"
+      },
+      {
+        "id": "zzeaods5exagx7i",
+        "invoice_number": "FAT-202610-185l4r",
+        "client_id": "185l4ruvi3mou45",
+        "contract_id": "pk24w4cu8jhkunv",
+        "amount": 720,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "l2sslq6h7u3qj0i",
+        "created": "2026-10-26 13:22:14.013Z"
+      },
+      {
+        "id": "09db0uqpd77pba8",
+        "invoice_number": "FAT-202610-5zcyj2",
+        "client_id": "5zcyj272k20p9ox",
+        "contract_id": "st0x0xt8gkipbg4",
+        "amount": 300,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "br9bx2emx2w33pf",
+        "created": "2026-10-26 13:22:14.016Z"
+      },
+      {
+        "id": "3u5nuzt2gh78uga",
+        "invoice_number": "FAT-202610-gflg8s",
+        "client_id": "gflg8sosy8j1hll",
+        "contract_id": "kpk31fata93mjz1",
+        "amount": 250,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "qix6p9uopcr9my3",
+        "created": "2026-10-26 13:22:14.018Z"
+      },
+      {
+        "id": "b60snyizegbrsg8",
+        "invoice_number": "FAT-202610-r8pv2i",
+        "client_id": "r8pv2iw47g3t0zs",
+        "contract_id": "mzorqzbd9c0i64o",
+        "amount": 480,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "o71mwrh5gswjwyh",
+        "created": "2026-10-26 13:22:14.021Z"
+      },
+      {
+        "id": "d61unj7zcm28fan",
+        "invoice_number": "FAT-202610-b69x2y",
+        "client_id": "b69x2y6aezess4k",
+        "contract_id": "710ai25my05ly04",
+        "amount": 1600,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "ddfykzfs1m7j115",
+        "created": "2026-10-26 13:22:14.023Z"
+      },
+      {
+        "id": "4gh9rxmm3a69v0n",
+        "invoice_number": "FAT-202610-27hlok",
+        "client_id": "27hlok2n2c5rzef",
+        "contract_id": "gu3qnn7vn3vwblc",
+        "amount": 800,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "bw7y35ffxohjsd8",
+        "created": "2026-10-26 13:22:14.025Z"
+      },
+      {
+        "id": "ojb3avv5lwxtvre",
+        "invoice_number": "FAT-202610-gv95aq",
+        "client_id": "gv95aqwd1ce78dz",
+        "contract_id": "l7mbtsw9q7fb7ow",
+        "amount": 1620,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "ddkoscch4evm31h",
+        "created": "2026-10-26 13:22:14.027Z"
+      },
+      {
+        "id": "ikjucurvgrfqcz4",
+        "invoice_number": "FAT-202610-ezhf3e",
+        "client_id": "ezhf3esqp3j0t0w",
+        "contract_id": "1jizh52f5z0irlt",
+        "amount": 500,
+        "due_date": "2026-11-10 00:00:00.000Z",
+        "paid_date": "2026-10-26 00:00:00.000Z",
+        "status": "pago",
+        "transaction_id": "6owbi1c1s3w466p",
+        "created": "2026-10-26 13:22:14.029Z"
+      }
+    ],
+    "linked_fat_202610_transactions": [
+      {
+        "id": "sbzoe05hv1o4g09",
+        "amount": 5000,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-wjibon",
+        "is_active": true
+      },
+      {
+        "id": "475c3fndiz9nq12",
+        "amount": 250,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-nick6c",
+        "is_active": true
+      },
+      {
+        "id": "9dqcrxi3gtyrsvh",
+        "amount": 250,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-lsmfng",
+        "is_active": true
+      },
+      {
+        "id": "zk28en198qa7tew",
+        "amount": 300,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-uzl49a",
+        "is_active": true
+      },
+      {
+        "id": "l2sslq6h7u3qj0i",
+        "amount": 720,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-185l4r",
+        "is_active": true
+      },
+      {
+        "id": "br9bx2emx2w33pf",
+        "amount": 300,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-5zcyj2",
+        "is_active": true
+      },
+      {
+        "id": "qix6p9uopcr9my3",
+        "amount": 250,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-gflg8s",
+        "is_active": true
+      },
+      {
+        "id": "o71mwrh5gswjwyh",
+        "amount": 480,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-r8pv2i",
+        "is_active": true
+      },
+      {
+        "id": "ddfykzfs1m7j115",
+        "amount": 1600,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-b69x2y",
+        "is_active": true
+      },
+      {
+        "id": "bw7y35ffxohjsd8",
+        "amount": 800,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-27hlok",
+        "is_active": true
+      },
+      {
+        "id": "ddkoscch4evm31h",
+        "amount": 1620,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-gv95aq",
+        "is_active": true
+      },
+      {
+        "id": "6owbi1c1s3w466p",
+        "amount": 500,
+        "date": "2026-10-26 00:00:00.000Z",
+        "description": "Recebimento - Fatura FAT-202610-ezhf3e",
+        "is_active": true
+      }
+    ]
+  }
+}
