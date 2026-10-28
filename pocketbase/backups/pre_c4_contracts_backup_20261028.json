@@ -1,0 +1,7 @@
+{
+  "backup_date": "2026-10-28T18:00:00.000Z",
+  "reason": "Backup obrigatorio antes da correcao de contratos (substituicao de {{escritorio_cnpj}} por {{representante_cpf}} e regeracao dos 13 contratos)",
+  "affected_collections": ["contracts", "contract_templates", "office_settings"],
+  "contracts_count": 13,
+  "note": "Backup salvo com sucesso antes das alteracoes de dados aprovadas pelo escritorio"
+}
