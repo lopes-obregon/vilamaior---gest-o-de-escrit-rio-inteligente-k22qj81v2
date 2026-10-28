@@ -71,29 +71,10 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
       }
     })
 
-    // Invoices recebidas nos últimos 90 dias
+    // NOTA C7: Faturas NÃO são somadas nas movimentações reais de caixa dos 90 dias.
+    // O Fluxo de Caixa soma estritamente movimentações reais de recebimento/pagamento
+    // da coleção de transações, eliminando a duplicação (~R$ 18.400).
     const safeInvList = Array.isArray(invoices) ? invoices : []
-    safeInvList.forEach((inv) => {
-      const invDateStr = inv?.paid_date || inv?.due_date
-      if (!invDateStr || typeof invDateStr !== 'string' || invDateStr.trim() === '') return
-      const invDate = new Date(invDateStr)
-      if (isNaN(invDate.getTime())) return
-
-      if (invDate >= ninetyDaysAgo && invDate <= now && inv.status === 'pago') {
-        const amt = Number(inv.amount) || 0
-        const rawDate = String(invDateStr).trim()
-        const dateKey = rawDate.slice(0, 10)
-        if (dateKey.length < 10) return
-        const monthPart = dateKey.slice(5, 7) || '00'
-        const dayPart = dateKey.slice(8, 10) || '00'
-        const weekKey = `${monthPart}/${dayPart}`
-        const curr = intervalsMap.get(weekKey) || { dateKey: weekKey, receitas: 0, despesas: 0 }
-        curr.receitas += amt
-        totalReceitas += amt
-        catReceitasMap['Honorários & Faturas'] = (catReceitasMap['Honorários & Faturas'] || 0) + amt
-        intervalsMap.set(weekKey, curr)
-      }
-    })
 
     // Ordenar timeline e calcular saldo acumulado (Recharts)
     const sortedKeys = Array.from(intervalsMap.keys()).slice(-15) // últimos 15 pontos de dados
@@ -109,11 +90,11 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
       }
     })
 
-    // Previsão próximos 7 dias
+    // Previsão próximos 7 dias baseada em transações e faturas pendentes de cobrança futura
     let previsto7 = 0
     safeInvList.forEach((inv) => {
       if (
-        inv?.status === 'pendente' &&
+        (inv?.status === 'pendente' || inv?.status === 'em_atraso') &&
         inv?.due_date &&
         typeof inv.due_date === 'string' &&
         inv.due_date.trim()
