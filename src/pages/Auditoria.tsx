@@ -142,6 +142,18 @@ export function Auditoria() {
             Atualização
           </Badge>
         )
+      case 'liquidate':
+        return (
+          <Badge className="bg-teal-100 text-teal-800 hover:bg-teal-100 border-none font-semibold">
+            Baixa / Liquidação
+          </Badge>
+        )
+      case 'unliquidate':
+        return (
+          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-none">
+            Estorno Baixa
+          </Badge>
+        )
       case 'delete':
         return (
           <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 border-none">
@@ -323,6 +335,7 @@ export function Auditoria() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Todas as Entidades</SelectItem>
+                      <SelectItem value="transactions">Transações & Baixas</SelectItem>
                       <SelectItem value="users">Usuários / Clientes</SelectItem>
                       <SelectItem value="contracts">Contratos</SelectItem>
                       <SelectItem value="documents">Documentos</SelectItem>
@@ -342,6 +355,8 @@ export function Auditoria() {
                       <SelectItem value="all">Todas as Ações</SelectItem>
                       <SelectItem value="create">Criação</SelectItem>
                       <SelectItem value="update">Atualização</SelectItem>
+                      <SelectItem value="liquidate">Baixa / Liquidação</SelectItem>
+                      <SelectItem value="unliquidate">Estorno de Baixa</SelectItem>
                       <SelectItem value="delete">Exclusão</SelectItem>
                     </SelectContent>
                   </Select>

@@ -87,8 +87,8 @@ export const auditService = {
         record_id: params.recordId,
         action: params.action,
         actor_id: user?.id || 'system',
-        actor_name: user?.name || user?.email || 'Usuário',
-        origin: params.origin || 'web',
+        actor_name: user?.email || user?.name || (user ? 'Usuário' : 'Sistema (rotina)'),
+        origin: params.origin || (user ? 'web' : 'app'),
         changes: params.changes || {},
         details: params.details,
       })

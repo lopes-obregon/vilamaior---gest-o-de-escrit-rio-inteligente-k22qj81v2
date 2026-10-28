@@ -1,5 +1,6 @@
 import { type Transaction, markTransactionAsPaid, updateTransaction } from '@/services/transactions'
 import { toISODate, toYearMonth } from '@/lib/date-utils'
+import { auditService } from '@/services/audit'
 
 export interface MappedDescriptionResult {
   description: string
@@ -111,6 +112,101 @@ function getRuleKey(description: string): 'agua' | 'energia' | 'veri' | null {
  * threshold the movement is left untouched (better no match than a wrong one).
  */
 export const FUZZY_MATCH_THRESHOLD = 0.6
+
+export interface ProposedLiquidationMatch {
+  fixedExpense: Transaction
+  bankingMovement: Transaction
+  matchedByFuzzy: boolean
+  ruleKey: string | null
+  suggestedPaidDate: string
+}
+
+/**
+ * Mapeia e identifica todos os pares de conciliação entre movimentações bancárias e
+ * despesas fixas pendentes SEM gravar nada no banco. Permite inspeção humana antes da baixa.
+ */
+export function previewLiquidationMatches(transactions: Transaction[]): ProposedLiquidationMatch[] {
+  if (!transactions || transactions.length === 0) return []
+
+  const pjBankingMovements = transactions.filter(
+    (t) =>
+      t.is_active !== false &&
+      t.category_group === 'banking' &&
+      (t.account_type === 'pj' || !t.account_type) &&
+      t.type === 'saida',
+  )
+
+  const pendingFixedExpenses = transactions.filter(
+    (t) =>
+      t.is_active !== false &&
+      t.category_group === 'fixed_expense' &&
+      (t.account_type === 'pj' || !t.account_type) &&
+      !t.paid_date,
+  )
+
+  if (pjBankingMovements.length === 0 || pendingFixedExpenses.length === 0) {
+    return []
+  }
+
+  const matches: ProposedLiquidationMatch[] = []
+  const usedFixedIds = new Set<string>()
+
+  for (const bTx of pjBankingMovements) {
+    const bYearMonth = toYearMonth(bTx.date)
+    const bDate = toISODate(bTx.date) || bTx.date
+
+    const ruleKey = getRuleKey(bTx.description)
+    let matchingFixed: Transaction | undefined
+    let matchedByFuzzy = false
+
+    if (ruleKey) {
+      matchingFixed = pendingFixedExpenses.find((fTx) => {
+        if (usedFixedIds.has(fTx.id)) return false
+        const fYearMonth = toYearMonth(fTx.date)
+        if (fYearMonth !== bYearMonth) return false
+        return getRuleKey(fTx.description) === ruleKey
+      })
+    }
+
+    if (!matchingFixed) {
+      const rawBankDesc = bTx.description
+      if (rawBankDesc && rawBankDesc.trim().length >= 3) {
+        let bestScore = 0
+        let bestFixed: Transaction | undefined
+
+        for (const fTx of pendingFixedExpenses) {
+          if (usedFixedIds.has(fTx.id)) continue
+          if (toYearMonth(fTx.date) !== bYearMonth) continue
+          if (isCoveredByFixedRule(fTx.description)) continue
+
+          const score = fuzzySimilarity(rawBankDesc, fTx.description)
+          if (score > bestScore) {
+            bestScore = score
+            bestFixed = fTx
+          }
+        }
+
+        if (bestFixed && bestScore >= FUZZY_MATCH_THRESHOLD) {
+          matchingFixed = bestFixed
+          matchedByFuzzy = true
+        }
+      }
+    }
+
+    if (matchingFixed) {
+      usedFixedIds.add(matchingFixed.id)
+      matches.push({
+        fixedExpense: matchingFixed,
+        bankingMovement: bTx,
+        matchedByFuzzy,
+        ruleKey,
+        suggestedPaidDate: bDate,
+      })
+    }
+  }
+
+  return matches
+}
 
 /**
  * Normalizes a description for fuzzy comparison:
@@ -405,6 +501,32 @@ export async function autoLiquidateMatchingExpenses(
 
     if (liquidatedCount === 0) {
       return { transactions, liquidatedCount: 0 }
+    }
+
+    // Registrar evento consolidado de auditoria para a conciliação em lote
+    try {
+      const totalAmount = Array.from(updatedFixedMap.keys()).reduce((acc, fId) => {
+        const item = transactions.find((t) => t.id === fId)
+        return acc + (Number(item?.amount) || 0)
+      }, 0)
+
+      await auditService.logCustomAudit({
+        collectionName: 'transactions',
+        recordId: 'batch_' + Date.now(),
+        action: 'liquidate' as any,
+        changes: {
+          liquidated_count: liquidatedCount,
+          total_amount: totalAmount,
+          action_identifier: 'auto_liquidate_matching_expenses',
+          liquidated_ids: Array.from(updatedFixedMap.keys()),
+        },
+        details: `Conciliação em lote concluída: ${liquidatedCount} despesa(s) liquidada(s) totalizando R$ ${totalAmount.toFixed(2)} (Ação: auto_liquidate_matching_expenses)`,
+      })
+    } catch (auditErr) {
+      console.warn(
+        '[autoLiquidateMatchingExpenses] Erro ao gravar log de auditoria em lote:',
+        auditErr,
+      )
     }
 
     // Return transactions with updated paid_date in memory

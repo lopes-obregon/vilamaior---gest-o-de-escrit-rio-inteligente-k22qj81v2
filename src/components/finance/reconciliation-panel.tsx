@@ -14,8 +14,13 @@ import { getTransactions } from '@/services/transactions'
 import {
   autoLiquidateMatchingExpenses,
   applySmartMappingToTransactions,
+  previewLiquidationMatches,
   isReconciliationInProgress,
 } from '@/services/finance-mapping'
+import {
+  BulkLiquidationConfirmDialog,
+  type BulkLiquidationMatchItem,
+} from '@/components/finance/bulk-liquidation-confirm-dialog'
 import { useRealtime } from '@/hooks/use-realtime'
 import { formatBRDate } from '@/lib/date-utils'
 import { CheckCircle2, Clock, AlertTriangle, RefreshCw, Wand2 } from 'lucide-react'
@@ -32,6 +37,9 @@ const statusLabel: Record<string, string> = {
 export function ReconciliationPanel() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [runningAuto, setRunningAuto] = useState(false)
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
+  const [pendingMatches, setPendingMatches] = useState<BulkLiquidationMatchItem[]>([])
+  const [cachedTransactions, setCachedTransactions] = useState<any[]>([])
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const load = useCallback(() => {
@@ -52,14 +60,52 @@ export function ReconciliationPanel() {
     try {
       const txs = await getTransactions()
       const mapped = applySmartMappingToTransactions(txs || [])
-      const { liquidatedCount } = await autoLiquidateMatchingExpenses(mapped)
+      const matches = previewLiquidationMatches(mapped)
+
+      if (matches.length === 0) {
+        toast.info('Nenhuma nova despesa pendente correspondente foi encontrada.')
+        setRunningAuto(false)
+        return
+      }
+
+      // Preparar itens para o modal de confirmação humana obrigatória
+      const items: BulkLiquidationMatchItem[] = matches.map((m) => ({
+        id: `${m.fixedExpense.id}_${m.bankingMovement.id}`,
+        description: m.fixedExpense.description,
+        amount: Math.abs(Number(m.fixedExpense.amount) || Number(m.bankingMovement.amount) || 0),
+        date: m.suggestedPaidDate || m.bankingMovement.date,
+        targetId: m.fixedExpense.id,
+        targetDescription: m.fixedExpense.description,
+        sourceId: m.bankingMovement.id,
+        sourceDescription: m.bankingMovement.description,
+        sourceDate: m.bankingMovement.date,
+        matchType: m.matchedByFuzzy ? 'similaridade_ia' : 'regra_fixa',
+      }))
+
+      setPendingMatches(items)
+      setCachedTransactions(mapped)
+      setConfirmDialogOpen(true)
+    } catch (err: any) {
+      toast.error('Erro ao mapear conciliações: ' + (err.message || 'Falha ao conciliar.'))
+    } finally {
+      setRunningAuto(false)
+    }
+  }
+
+  const handleConfirmBulkLiquidation = async () => {
+    setRunningAuto(true)
+    try {
+      const { liquidatedCount } = await autoLiquidateMatchingExpenses(cachedTransactions)
       if (liquidatedCount > 0) {
         toast.success(
-          `Conciliação concluída: ${liquidatedCount} despesa(s) fixa(s) liquidada(s) com sucesso!`,
+          `Conciliação confirmada! ${liquidatedCount} despesa(s) fixa(s) liquidada(s) com sucesso.`,
         )
       } else {
-        toast.info('Nenhuma nova despesa pendente correspondente foi encontrada.')
+        toast.info('Nenhuma alteração foi realizada.')
       }
+      setConfirmDialogOpen(false)
+      setPendingMatches([])
+      setCachedTransactions([])
       load()
     } catch (err: any) {
       toast.error('Erro ao executar conciliação: ' + (err.message || 'Falha ao conciliar.'))
@@ -190,6 +236,24 @@ export function ReconciliationPanel() {
           </TableBody>
         </Table>
       </div>
+
+      {/* Modal de confirmação humana com lista obrigatória antes de qualquer baixa em lote */}
+      <BulkLiquidationConfirmDialog
+        open={confirmDialogOpen}
+        onOpenChange={(v) => {
+          setConfirmDialogOpen(v)
+          if (!v) {
+            setPendingMatches([])
+            setCachedTransactions([])
+          }
+        }}
+        title="Confirmar Conciliação e Baixa em Lote"
+        description="Abaixo estão listadas as despesas fixas pendentes e as movimentações bancárias correspondentes identificadas. Revise cuidadosamente antes de confirmar."
+        actionOriginLabel="Painel de Conciliação"
+        items={pendingMatches}
+        confirming={runningAuto}
+        onConfirm={handleConfirmBulkLiquidation}
+      />
     </div>
   )
 }

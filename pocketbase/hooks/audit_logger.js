@@ -7,12 +7,12 @@ onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -46,12 +46,12 @@ onRecordAfterUpdateSuccess((e) => {
     const rec = e.record
     const orig = rec.original()
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -105,12 +105,12 @@ onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -136,12 +136,12 @@ onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -173,12 +173,12 @@ onRecordAfterUpdateSuccess((e) => {
     const rec = e.record
     const orig = rec.original()
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -226,12 +226,12 @@ onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -257,12 +257,12 @@ onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -294,12 +294,12 @@ onRecordAfterUpdateSuccess((e) => {
     const rec = e.record
     const orig = rec.original()
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -338,12 +338,12 @@ onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -369,12 +369,12 @@ onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -413,12 +413,12 @@ onRecordAfterUpdateSuccess((e) => {
     const rec = e.record
     const orig = rec.original()
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -471,12 +471,12 @@ onRecordAfterDeleteSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -502,12 +502,12 @@ onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     } else {
       origin = 'webhook'
@@ -550,12 +550,12 @@ onRecordAfterCreateSuccess((e) => {
   try {
     const rec = e.record
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'ai_agent'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -586,12 +586,12 @@ onRecordAfterUpdateSuccess((e) => {
     const rec = e.record
     const orig = rec.original()
     let actorId = 'system'
-    let actorName = 'Sistema'
+    let actorName = 'Sistema (rotina)'
     let origin = 'app'
 
     if (e.auth) {
       actorId = e.auth.id || 'system'
-      actorName = e.auth.getString('name') || e.auth.getString('email') || 'Usuário'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
     }
 
@@ -628,3 +628,194 @@ onRecordAfterUpdateSuccess((e) => {
   }
   return e.next()
 }, 'ai_action_queue')
+
+// 7. Transactions (criação, edição, exclusão, baixas de pagamento e conciliação em lote)
+onRecordAfterCreateSuccess((e) => {
+  try {
+    const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema (rotina)'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
+      origin = 'web'
+    }
+
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const entry = new Record(auditCol)
+    entry.set('collection_name', 'transactions')
+    entry.set('record_id', rec.id)
+    entry.set('action', 'create')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
+
+    const isPaid = !!rec.getString('paid_date')
+    const amountVal = rec.getInt('amount')
+    const typeVal = rec.getString('type')
+    const catGroup = rec.getString('category_group')
+    const desc = rec.getString('description')
+
+    entry.set('changes', {
+      description: desc,
+      amount: amountVal,
+      type: typeVal,
+      category_group: catGroup,
+      date: rec.getString('date'),
+      paid_date: rec.getString('paid_date'),
+      account_type: rec.getString('account_type'),
+    })
+
+    let detailsMsg = 'Transação criada: ' + desc + ' (R$ ' + amountVal + ', ' + typeVal + ')'
+    if (isPaid) {
+      detailsMsg += ' [Baixa realizada em: ' + rec.getString('paid_date') + ']'
+    }
+    entry.set('details', detailsMsg)
+    $app.save(entry)
+  } catch (err) {
+    console.warn('[audit_logger] Erro transactions create:', err)
+  }
+  return e.next()
+}, 'transactions')
+
+onRecordAfterUpdateSuccess((e) => {
+  try {
+    const rec = e.record
+    const orig = rec.original()
+    let actorId = 'system'
+    let actorName = 'Sistema (rotina)'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
+      origin = 'web'
+    }
+
+    const changes = {}
+    const fields = [
+      'description',
+      'amount',
+      'type',
+      'category_id',
+      'category_group',
+      'account_type',
+      'date',
+      'due_date',
+      'paid_date',
+      'payment_method',
+      'is_active',
+      'invoice_id',
+      'notes',
+    ]
+    let hasChange = false
+
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i]
+      if (rec.get(f) !== orig.get(f)) {
+        changes[f] = { old: orig.get(f), new: rec.get(f) }
+        hasChange = true
+      }
+    }
+
+    if (hasChange) {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const entry = new Record(auditCol)
+      entry.set('collection_name', 'transactions')
+      entry.set('record_id', rec.id)
+      entry.set('actor_id', actorId)
+      entry.set('actor_name', actorName)
+      entry.set('origin', origin)
+      entry.set('changes', changes)
+
+      // Detectar se a alteração foi uma baixa de pagamento (liquidação)
+      const oldPaid = orig.getString('paid_date')
+      const newPaid = rec.getString('paid_date')
+      const wasPaidNow = !oldPaid && !!newPaid
+      const wasUnpaidNow = !!oldPaid && !newPaid
+
+      if (wasPaidNow) {
+        entry.set('action', 'liquidate')
+        entry.set(
+          'details',
+          'Baixa efetuada: ' +
+            rec.getString('description') +
+            ' | Valor: R$ ' +
+            rec.getInt('amount') +
+            ' | Data baixa: ' +
+            newPaid,
+        )
+      } else if (wasUnpaidNow) {
+        entry.set('action', 'unliquidate')
+        entry.set(
+          'details',
+          'Estorno de baixa: ' +
+            rec.getString('description') +
+            ' | Valor: R$ ' +
+            rec.getInt('amount'),
+        )
+      } else {
+        entry.set('action', 'update')
+        let detailParts = ['Transação alterada: ' + (rec.getString('description') || rec.id)]
+        if (changes.amount) {
+          detailParts.push('Valor: de R$ ' + changes.amount.old + ' para R$ ' + changes.amount.new)
+        }
+        if (changes.paid_date) {
+          detailParts.push(
+            'Data baixa: de ' + changes.paid_date.old + ' para ' + changes.paid_date.new,
+          )
+        }
+        entry.set('details', detailParts.join(' | '))
+      }
+
+      $app.save(entry)
+    }
+  } catch (err) {
+    console.warn('[audit_logger] Erro transactions update:', err)
+  }
+  return e.next()
+}, 'transactions')
+
+onRecordAfterDeleteSuccess((e) => {
+  try {
+    const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema (rotina)'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
+      origin = 'web'
+    }
+
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const entry = new Record(auditCol)
+    entry.set('collection_name', 'transactions')
+    entry.set('record_id', rec.id)
+    entry.set('action', 'delete')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
+    entry.set('changes', {
+      description: rec.getString('description'),
+      amount: rec.getInt('amount'),
+      type: rec.getString('type'),
+      date: rec.getString('date'),
+      paid_date: rec.getString('paid_date'),
+    })
+    entry.set(
+      'details',
+      'Transação excluída: ' +
+        (rec.getString('description') || rec.id) +
+        ' | R$ ' +
+        rec.getInt('amount'),
+    )
+    $app.save(entry)
+  } catch (err) {
+    console.warn('[audit_logger] Erro transactions delete:', err)
+  }
+  return e.next()
+}, 'transactions')

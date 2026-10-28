@@ -1,0 +1,23 @@
+{
+  "backup_date": "2026-10-28T22:30:00.000Z",
+  "reason": "Backup obrigatorio antes da correcao do modelo fznpgl0rt7w70x0 e regeracao dos 13 contratos existentes substituindo {{escritorio_cnpj}} por {{representante_cpf}}",
+  "affected_collections": ["contracts", "contract_templates", "office_settings"],
+  "contracts_count": 13,
+  "template_id": "fznpgl0rt7w70x0",
+  "contracts_ids": [
+    "yll5leicz1z83kp",
+    "iqcbl1uadygeyei",
+    "ysbk1lk38agbxnv",
+    "kpk31fata93mjz1",
+    "710ai25my05ly04",
+    "pk24w4cu8jhkunv",
+    "y8us8mmtus97rhc",
+    "st0x0xt8gkipbg4",
+    "mzorqzbd9c0i64o",
+    "gu3qnn7vn3vwblc",
+    "l7mbtsw9q7fb7ow",
+    "1jizh52f5z0irlt",
+    "u1kvho4gpzar9fw"
+  ],
+  "note": "Backup salvo com sucesso antes das alteracoes de dados aprovadas pelo escritorio para o faturamento de novembro."
+}
