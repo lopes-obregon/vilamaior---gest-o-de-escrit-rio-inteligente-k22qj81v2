@@ -629,6 +629,122 @@ onRecordAfterUpdateSuccess((e) => {
   return e.next()
 }, 'ai_action_queue')
 
+// 8. Tasks (tarefas, pendências e obrigações)
+onRecordAfterCreateSuccess((e) => {
+  try {
+    const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema (rotina)'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
+      origin = 'web'
+    }
+
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const entry = new Record(auditCol)
+    entry.set('collection_name', 'tasks')
+    entry.set('record_id', rec.id)
+    entry.set('action', 'create')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
+    entry.set('changes', {
+      title: rec.getString('title'),
+      status: rec.getString('status'),
+      client_id: rec.getString('client_id'),
+      due_date: rec.getString('due_date'),
+      assignee_id: rec.getString('assignee_id'),
+    })
+    entry.set('details', 'Tarefa/Obrigação criada: ' + (rec.getString('title') || rec.id))
+    $app.save(entry)
+  } catch (err) {
+    console.warn('[audit_logger] Erro tasks create:', err)
+  }
+  return e.next()
+}, 'tasks')
+
+onRecordAfterUpdateSuccess((e) => {
+  try {
+    const rec = e.record
+    const orig = rec.original()
+    let actorId = 'system'
+    let actorName = 'Sistema (rotina)'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
+      origin = 'web'
+    }
+
+    const changes = {}
+    const fields = ['title', 'status', 'due_date', 'assignee_id', 'column_id', 'priority']
+    let hasChange = false
+
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i]
+      if (rec.get(f) !== orig.get(f)) {
+        changes[f] = { old: orig.get(f), new: rec.get(f) }
+        hasChange = true
+      }
+    }
+
+    if (hasChange) {
+      const auditCol = $app.findCollectionByNameOrId('audit_logs')
+      const entry = new Record(auditCol)
+      entry.set('collection_name', 'tasks')
+      entry.set('record_id', rec.id)
+      entry.set('action', 'update')
+      entry.set('actor_id', actorId)
+      entry.set('actor_name', actorName)
+      entry.set('origin', origin)
+      entry.set('changes', changes)
+      let detailsMsg = 'Tarefa/Obrigação alterada: ' + (rec.getString('title') || rec.id)
+      if (changes.status) {
+        detailsMsg += ' | Status: de "' + changes.status.old + '" para "' + changes.status.new + '"'
+      }
+      entry.set('details', detailsMsg)
+      $app.save(entry)
+    }
+  } catch (err) {
+    console.warn('[audit_logger] Erro tasks update:', err)
+  }
+  return e.next()
+}, 'tasks')
+
+onRecordAfterDeleteSuccess((e) => {
+  try {
+    const rec = e.record
+    let actorId = 'system'
+    let actorName = 'Sistema (rotina)'
+    let origin = 'app'
+
+    if (e.auth) {
+      actorId = e.auth.id || 'system'
+      actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
+      origin = 'web'
+    }
+
+    const auditCol = $app.findCollectionByNameOrId('audit_logs')
+    const entry = new Record(auditCol)
+    entry.set('collection_name', 'tasks')
+    entry.set('record_id', rec.id)
+    entry.set('action', 'delete')
+    entry.set('actor_id', actorId)
+    entry.set('actor_name', actorName)
+    entry.set('origin', origin)
+    entry.set('changes', { title: rec.getString('title') })
+    entry.set('details', 'Tarefa/Obrigação excluída: ' + (rec.getString('title') || rec.id))
+    $app.save(entry)
+  } catch (err) {
+    console.warn('[audit_logger] Erro tasks delete:', err)
+  }
+  return e.next()
+}, 'tasks')
+
 // 7. Transactions (criação, edição, exclusão, baixas de pagamento e conciliação em lote)
 onRecordAfterCreateSuccess((e) => {
   try {
@@ -679,6 +795,11 @@ onRecordAfterCreateSuccess((e) => {
   }
   return e.next()
 }, 'transactions')
+
+// 9. Bloqueio absoluto de edição em audit_logs (imutabilidade garantida em backend)
+onRecordBeforeUpdate((e) => {
+  throw new BadRequestError('Registros de auditoria são imutáveis e não podem ser editados.')
+}, 'audit_logs')
 
 onRecordAfterUpdateSuccess((e) => {
   try {
