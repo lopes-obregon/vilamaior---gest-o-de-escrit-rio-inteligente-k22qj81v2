@@ -1,0 +1,117 @@
+{
+  "backup_date": "2026-10-29T03:00:00.000Z",
+  "reason": "Backup prévio obrigatório antes da migration 0098 (correção de CPF do contador em contratos PJ e saneamento de tarefas de cobrança)",
+  "affected_collections": ["contracts", "contract_templates", "tasks"],
+  "tasks_backup": [
+    {
+      "id": "7tsihr2td0d7mr8",
+      "client_id": "gflg8sosy8j1hll",
+      "title": "Cobrança Pendente: JAKSON KEBER SILVA - MEI CAMINHONEIRO (R$ 250.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z",
+      "invoice_ref": "FAT-202608-gflg8s (paga)",
+      "action_to_take": "concluir_orfa"
+    },
+    {
+      "id": "6b25ezlela1tq0h",
+      "client_id": "gv95aqwd1ce78dz",
+      "title": "Cobrança Pendente: Rafael Henrique - Transportadora (R$ 900.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z",
+      "invoice_ref": "FAT-202608-gv95aq (cancelada)",
+      "action_to_take": "concluir_orfa"
+    },
+    {
+      "id": "uouryfyyemhpnqg",
+      "client_id": "r25ho9ra7ax4q4m",
+      "title": "Cobrança Pendente: VILAMAIOR CONTABILIDADE E ASSESSORIA LTDA (R$ 250.00)",
+      "status": "pendente",
+      "due_date": "2026-11-05 00:00:00.000Z"
+    },
+    {
+      "id": "6t05k5e59t04fxf",
+      "client_id": "kw6cu6wwbsspp7s",
+      "title": "Cobrança Pendente: Camila Lesme Decian Rodrigues (R$ 5000.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "u6mvb6i7y9mfczl",
+      "client_id": "nick6c0xwgsvo2q",
+      "title": "Cobrança Pendente: 49.811.004 ROGERIO MARINHO DA SILVA (R$ 250.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "gjwvbvvzq7ncyq4",
+      "client_id": "lsmfngjcvrlqnj5",
+      "title": "Cobrança Pendente: CLOVIS JOSE ZORZI - MEI Caminhoneiro (R$ 250.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "m00o4v2c8z81qn5",
+      "client_id": "uzl49a97ucfb2s2",
+      "title": "Cobrança Pendente: ESTEVAM & SASSINE ADVOCACIA E CONSULTORIA JURIDICA (R$ 300.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "7ep9oewacjie399",
+      "client_id": "185l4ruvi3mou45",
+      "title": "Cobrança Pendente: Gustavo Morais Pereira - Produtor rural (R$ 720.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "6z1yzrd8nn4qaz5",
+      "client_id": "5zcyj272k20p9ox",
+      "title": "Cobrança Pendente: HENRIQUE A. S. DE OLIVEIRA LTDA (R$ 300.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "d8eu92j5fbg0djx",
+      "client_id": "r8pv2iw47g3t0zs",
+      "title": "Cobrança Pendente: Luiz Felipe - Produtor Rural - Faz Sombra da Serra (R$ 480.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "bjl5bs5bdfao9w9",
+      "client_id": "b69x2y6aezess4k",
+      "title": "Cobrança Pendente: N. P. FERNANDES LTDA (R$ 1600.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "ba52uopmqoktuc0",
+      "client_id": "27hlok2n2c5rzef",
+      "title": "Cobrança Pendente: R T AUTOMECÂNICA LTDA - Raul Buzzat (R$ 800.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    },
+    {
+      "id": "q6k4kna51684x7e",
+      "client_id": "ezhf3esqp3j0t0w",
+      "title": "Cobrança Pendente: SHC RASTREAMENTO VEICULAR LTDA (R$ 500.00)",
+      "status": "pendente",
+      "due_date": "2026-11-10 00:00:00.000Z"
+    }
+  ],
+  "contracts_13_ids": [
+    "yll5leicz1z83kp",
+    "iqcbl1uadygeyei",
+    "ysbk1lk38agbxnv",
+    "kpk31fata93mjz1",
+    "710ai25my05ly04",
+    "pk24w4cu8jhkunv",
+    "y8us8mmtus97rhc",
+    "st0x0xt8gkipbg4",
+    "mzorqzbd9c0i64o",
+    "gu3qnn7vn3vwblc",
+    "l7mbtsw9q7fb7ow",
+    "1jizh52f5z0irlt",
+    "u1kvho4gpzar9fw"
+  ]
+}

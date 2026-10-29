@@ -361,6 +361,30 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       return
     }
 
+    // Regra N2: Bloquear geração quando a minuta exigir representante legal e o dado faltar
+    const selectedTpl = templates.find((t) => t.id === selectedTemplateId)
+    const tplContent = selectedTpl?.extracted_content || ''
+    const templateRequiresRep =
+      tplContent.includes('{{representante_') ||
+      tplContent.includes('Representante Legal') ||
+      tplContent.includes('representad')
+    const cleanTax = (client?.tax_id || '').replace(/\D/g, '')
+    const isPJ = cleanTax.length === 14
+    const hasRepData = Boolean(
+      (repForm.name && repForm.name.trim()) ||
+      (repForm.cpf && repForm.cpf.replace(/\D/g, '').length > 0) ||
+      client?.has_representative ||
+      client?.representative_name ||
+      client?.representative_cpf,
+    )
+
+    if (isPJ && templateRequiresRep && !hasRepData) {
+      toast.error(
+        'Bloqueio de segurança: Este modelo de contrato exige representante legal para Pessoa Jurídica. Cadastre os dados do representante no formulário ou no cadastro do cliente antes de gerar.',
+      )
+      return
+    }
+
     try {
       setIsGenerating(true)
       const serviceObj = servicesCatalog.find((s) => s.id === selectedServiceId)

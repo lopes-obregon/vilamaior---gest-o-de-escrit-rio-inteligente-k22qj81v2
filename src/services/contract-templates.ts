@@ -473,8 +473,8 @@ export function renderContractTemplate(
   result = result.replace(/R\$\s*R\$\s*/g, 'R$ ')
 
   // 4. Preenchimento do titular em clientes MEI/PF sem representante:
-  // Se cliente for MEI ou PF e tiver tax_id/nome mas !hasRep, podemos resolver representante_nome/cpf
-  // apenas se a minuta insistir na tag direta sem o bloco condicional ter capturado.
+  // NUNCA usar CPF/dados do escritório/contador como representante do cliente.
+  // Para PJ sem representante cadastrado: variáveis ficam vazias e a minuta usa o bloco de titular.
   const isPFOrMEI =
     cleanTax.length === 11 ||
     Boolean(
@@ -499,7 +499,7 @@ export function renderContractTemplate(
     '{{cliente_email}}': params.client.email || '-',
     '{{cliente_telefone}}': params.client.phone || '-',
     '{{cliente_endereco}}': clientAddressStr,
-    // Representante Legal (se não houver representante, resolve de forma limpa sem pontuação órfã)
+    // Representante Legal (estritamente do CLIENTE: NUNCA preencher com CPF/dados do escritório/contador)
     '{{representante_nome}}': fallbackTitularNome,
     '{{representante_cpf}}': fallbackTitularCpf,
     '{{representante_cargo}}': hasRep ? repCargo : isPFOrMEI ? 'Titular' : '',
@@ -530,6 +530,17 @@ export function renderContractTemplate(
   if (Array.isArray(params.office?.contract_variables)) {
     for (const cv of params.office.contract_variables) {
       if (cv && cv.name) {
+        // BLINDAGEM N2: Jamais injetar CPF ou nome do contador/escritório em variáveis de representante do cliente
+        const lowerName = cv.name.toLowerCase()
+        if (
+          lowerName === 'representante_cpf' ||
+          lowerName === 'representante_nome' ||
+          lowerName === 'representante_cargo' ||
+          lowerName === 'representante_endereco' ||
+          lowerName === 'representante_endereco_completo'
+        ) {
+          continue
+        }
         customMap[cv.name] = cv.default_value || ''
       }
     }
@@ -537,7 +548,19 @@ export function renderContractTemplate(
 
   if (params.customVariables) {
     for (const [k, v] of Object.entries(params.customVariables)) {
-      if (k) customMap[k] = v ?? ''
+      if (k) {
+        const lowerK = k.toLowerCase()
+        // BLINDAGEM N2: Se o cliente não tem representante próprio, não permitir sobrescrita acidental por variáveis de escritório
+        if (
+          !hasRep &&
+          (lowerK === 'representante_cpf' ||
+            lowerK === 'representante_nome' ||
+            lowerK === 'responsavel_cpf')
+        ) {
+          continue
+        }
+        customMap[k] = v ?? ''
+      }
     }
   }
 

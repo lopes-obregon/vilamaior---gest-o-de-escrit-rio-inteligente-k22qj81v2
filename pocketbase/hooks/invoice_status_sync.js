@@ -228,5 +228,40 @@ onRecordUpdate((e) => {
     }
   }
 
+  // N3 + P3: Encerrar automaticamente a tarefa de cobrança quando a fatura for paga ou cancelada
+  if (status === 'pago' || status === 'cancelado') {
+    try {
+      var clientId = inv.getString('client_id')
+      if (clientId) {
+        var relatedTasks = $app.findRecordsByFilter(
+          'tasks',
+          `client_id = {:cid} && (task_type = 'faturamento_pendente' || title ~ 'Cobrança Pendente') && status != 'concluido'`,
+          '-created',
+          20,
+          0,
+          { cid: clientId },
+        )
+        for (var i = 0; i < relatedTasks.length; i++) {
+          var t = relatedTasks[i]
+          t.set('status', 'concluido')
+          var motivoStr = status === 'pago' ? 'paga' : 'cancelada'
+          var prevDesc = t.getString('description') || ''
+          t.set(
+            'description',
+            prevDesc +
+              '\n[Encerramento Automático] Tarefa encerrada automaticamente pois a fatura correspondente foi ' +
+              motivoStr +
+              '.',
+          )
+          $app.save(t)
+        }
+      }
+    } catch (taskErr) {
+      $app
+        .logger()
+        .error('invoice_status_sync auto-close task failed', 'id', inv.id, 'error', String(taskErr))
+    }
+  }
+
   return e.next()
 }, 'invoices')

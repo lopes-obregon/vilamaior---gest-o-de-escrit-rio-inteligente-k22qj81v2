@@ -308,15 +308,18 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
   }
 
   // ========================================================
-  // CHECK 3: FATURAS / PAGAMENTOS PENDENTES
+  // CHECK 3: FATURAS / COBRANÇAS EM ATRASO (N3 + P3)
+  // Regra única: tarefa de cobrança só nasce APÓS o vencimento da fatura.
+  // SLA contado do VENCIMENTO da fatura (+3 dias / 72h a partir do vencimento).
   // ========================================================
   try {
     const overdueInvoices = $app.findRecordsByFilter(
       'invoices',
-      `status = 'pendente' || status = 'em_atraso'`,
+      `(status = 'pendente' || status = 'em_atraso') && due_date != '' && due_date < {:todayStr}`,
       'due_date',
       100,
       0,
+      { todayStr },
     )
 
     for (let i = 0; i < overdueInvoices.length; i++) {
@@ -337,7 +340,20 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
       const amount = inv.getInt('amount')
       const formattedAmount = `R$ ${Number(amount || 0).toFixed(2)}`
       const taskTitle = `Cobrança Pendente: ${clientName} (${formattedAmount})`
-      const taskDueDate = calcDueDate(inv.getString('due_date'))
+
+      // SLA de 72h contado a partir do VENCIMENTO da fatura (due_date + 3 dias)
+      const rawDueDate = inv.getString('due_date')
+      let taskDueDate = rawDueDate
+      try {
+        const invDueParsed = new Date(rawDueDate)
+        if (!isNaN(invDueParsed.getTime())) {
+          taskDueDate = new Date(invDueParsed.getTime() + 3 * 24 * 60 * 60 * 1000)
+            .toISOString()
+            .slice(0, 10)
+        }
+      } catch (_) {
+        taskDueDate = rawDueDate
+      }
 
       const existing = $app.findRecordsByFilter(
         'tasks',
@@ -359,7 +375,7 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
         t.set('title', taskTitle)
         t.set(
           'description',
-          `Fatura ${invNumber} de ${formattedAmount} com vencimento em ${inv.getString('due_date')} está pendente de quitação.`,
+          `Fatura ${invNumber} de ${formattedAmount} com vencimento em ${inv.getString('due_date')} está vencida e pendente de quitação. SLA de cobrança: até 72h após o vencimento (${taskDueDate}).`,
         )
         t.set('assignee_id', defaultAdminId)
         if (clientId) t.set('client_id', clientId)
