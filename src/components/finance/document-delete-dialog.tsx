@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { Loader2, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { useAuth } from '@/hooks/use-auth'
 
 interface Props {
   open: boolean
@@ -24,10 +25,15 @@ interface Props {
 }
 
 export function DocumentDeleteDialog({ open, onOpenChange, docId, docName, onDeleted }: Props) {
+  const { canDelete } = useAuth()
   const [deleting, setDeleting] = useState(false)
 
   const handleDelete = async () => {
     if (!docId) return
+    if (!canDelete) {
+      toast.error('Apenas o Proprietário tem permissão para excluir documentos.')
+      return
+    }
     setDeleting(true)
     try {
       await pb.collection('documents').delete(docId)

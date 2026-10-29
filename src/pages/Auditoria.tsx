@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { auditService, AuditLog } from '@/services/audit'
 import { aiGovernanceService, AIUsageLog } from '@/services/ai-governance'
 import { useAuth } from '@/hooks/use-auth'
+import { exportAllTablesToCsv } from '@/services/global-backup'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,7 +32,9 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
+  Download,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { formatBRDateTime } from '@/lib/date-utils'
 
 export function Auditoria() {
@@ -62,6 +65,11 @@ export function Auditoria() {
   // Modal / Detalhe de log
   const [selectedAuditLog, setSelectedAuditLog] = useState<AuditLog | null>(null)
   const [selectedAiLog, setSelectedAiLog] = useState<AIUsageLog | null>(null)
+
+  // Backup CSV global (Proprietário)
+  const { isProprietario } = useAuth()
+  const [exportingBackup, setExportingBackup] = useState(false)
+  const [backupProgress, setBackupProgress] = useState<string>('')
 
   // Carregar audit_logs
   const loadSystemLogs = useCallback(async () => {
@@ -248,6 +256,40 @@ export function Auditoria() {
             <RefreshCw className="w-4 h-4" />
             Atualizar
           </Button>
+
+          {isProprietario && (
+            <Button
+              size="sm"
+              disabled={exportingBackup}
+              onClick={async () => {
+                try {
+                  setExportingBackup(true)
+                  toast.info('Iniciando exportação CSV de todas as tabelas para backup...')
+                  await exportAllTablesToCsv((curr, total, name) => {
+                    setBackupProgress(`${curr}/${total}: ${name}`)
+                  })
+                  toast.success('Backup CSV completo gerado com sucesso!')
+                } catch (e: any) {
+                  toast.error('Erro ao gerar backup CSV: ' + (e?.message || 'Falha'))
+                } finally {
+                  setExportingBackup(false)
+                  setBackupProgress('')
+                }
+              }}
+              className="bg-emerald-700 hover:bg-emerald-800 text-white gap-2 font-medium"
+              title="Exportação de todas as tabelas em CSV (Acesso exclusivo Proprietário)"
+            >
+              <Download className="w-4 h-4" />
+              {exportingBackup ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1" />
+                  {backupProgress || 'Exportando tabelas...'}
+                </>
+              ) : (
+                'Exportar Backup CSV Completo'
+              )}
+            </Button>
+          )}
         </div>
       </div>
 

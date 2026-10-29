@@ -17,6 +17,7 @@ import {
 } from '@/services/transactions'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { useAuth } from '@/hooks/use-auth'
 
 interface Props {
   open: boolean
@@ -33,11 +34,16 @@ export function TransactionDeleteDialog({
   transactions,
   onDeleted,
 }: Props) {
+  const { canDelete } = useAuth()
   const [deleting, setDeleting] = useState(false)
   const isBulk = !!transactions && transactions.length > 0
   const count = isBulk ? transactions!.length : 0
 
   const handleDelete = async () => {
+    if (!canDelete) {
+      toast.error('Exclusão restrita exclusivamente ao Proprietário do escritório.')
+      return
+    }
     if (deleting) return
     setDeleting(true)
     try {

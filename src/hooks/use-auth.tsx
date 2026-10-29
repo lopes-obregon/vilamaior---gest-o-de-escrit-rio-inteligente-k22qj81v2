@@ -3,6 +3,9 @@ import pb from '@/lib/pocketbase/client'
 
 export type UserRole =
   | 'admin'
+  | 'desenvolvedor'
+  | 'ovila_marketing'
+  | 'ovila_operacional'
   | 'staff'
   | 'viewer'
   | 'employee'
@@ -25,6 +28,10 @@ interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
   isAdmin: boolean
+  isProprietario: boolean
+  isDesenvolvedor: boolean
+  isMarketing: boolean
+  isOperacional: boolean
   isContador: boolean
   isAssistente: boolean
   isClient: boolean
@@ -32,6 +39,10 @@ interface AuthContextType {
   isViewer: boolean
   canWrite: boolean
   canEditFinancial: boolean
+  canViewFinancial: boolean
+  canViewClients: boolean
+  canViewIntegrations: boolean
+  canDelete: boolean
   signUp: (email: string, password: string, name: string, role?: string) => Promise<any>
   signIn: (email: string, password: string) => Promise<any>
   signOut: () => void
@@ -105,20 +116,48 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }
 
   const isAdmin = user?.role === 'admin'
+  const isProprietario = isAdmin
+  const isDesenvolvedor = user?.role === 'desenvolvedor'
+  const isMarketing = user?.role === 'ovila_marketing'
+  const isOperacional = user?.role === 'ovila_operacional'
   const isContador = user?.role === 'contador'
   const isAssistente = user?.role === 'assistente'
   const isClient = user?.role === 'client'
   const isViewer = user?.role === 'viewer'
 
-  // isStaff cobre membros da equipe operacional/técnica
+  // isStaff cobre membros da equipe operacional/técnica interna
   const isStaff =
-    isAdmin || isContador || isAssistente || user?.role === 'staff' || user?.role === 'employee'
+    isAdmin ||
+    isDesenvolvedor ||
+    isContador ||
+    isAssistente ||
+    user?.role === 'staff' ||
+    user?.role === 'employee'
 
-  // canWrite: clientes e viewers não podem escrever de forma geral
-  const canWrite = !isViewer && !isClient && (isAdmin || isContador || isAssistente || isStaff)
+  // canWrite: clientes, viewers e perfis restritos não têm escrita ampla
+  const canWrite =
+    !isViewer &&
+    !isClient &&
+    !isMarketing &&
+    (isAdmin || isDesenvolvedor || isContador || isAssistente || isStaff || isOperacional)
 
-  // canEditFinancial: assistente NÃO pode editar valores de contrato nem dados fiscais; contador e gestor podem
+  // canEditFinancial: assistente, dev, marketing e operacional NÃO podem editar dados financeiros
   const canEditFinancial = isAdmin || isContador
+
+  // canViewFinancial:
+  // - Desenvolvedor: NÃO vê valores de honorários nem documentos financeiros, salvo liberação
+  // - Marketing e Operacional: NÃO acessam financeiro
+  // - Apenas admin, contador, assistente e staff financeira
+  const canViewFinancial = isAdmin || isContador || isAssistente || user?.role === 'staff'
+
+  // canViewClients: Marketing NÃO acessa o módulo de clientes
+  const canViewClients = !isMarketing && !isClient
+
+  // canViewIntegrations: Apenas admin e desenvolvedor têm acesso técnico a configurações/módulos; marketing e operacional não
+  const canViewIntegrations = isAdmin || isDesenvolvedor
+
+  // canDelete: estritamente restrito ao Proprietário (admin)
+  const canDelete = isProprietario
 
   return (
     <AuthContext.Provider
@@ -126,6 +165,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         user,
         isAuthenticated,
         isAdmin,
+        isProprietario,
+        isDesenvolvedor,
+        isMarketing,
+        isOperacional,
         isContador,
         isAssistente,
         isClient,
@@ -133,6 +176,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isViewer,
         canWrite,
         canEditFinancial,
+        canViewFinancial,
+        canViewClients,
+        canViewIntegrations,
+        canDelete,
         signUp,
         signIn,
         signOut,

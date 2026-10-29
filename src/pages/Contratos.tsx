@@ -74,7 +74,7 @@ import { ContractVariablesManager } from '@/components/contract-variables-manage
 
 export default function Contratos() {
   const navigate = useNavigate()
-  const { user: currentUser, canWrite } = useAuth()
+  const { user: currentUser, canWrite, canDelete } = useAuth()
   const [contracts, setContracts] = useState<Contract[]>([])
   const [clients, setClients] = useState<any[]>([])
   const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null)
@@ -644,15 +644,17 @@ export default function Contratos() {
 
                     <div className="p-4 pt-0 border-t border-slate-100 mt-auto flex items-center justify-between gap-2 bg-slate-50/40 rounded-b-xl">
                       <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setContractToDelete(contract)}
-                          className="text-slate-400 hover:text-red-600 hover:bg-red-50 h-8 px-2"
-                          title="Excluir contrato"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setContractToDelete(contract)}
+                            className="text-slate-400 hover:text-red-600 hover:bg-red-50 h-8 px-2"
+                            title="Excluir contrato (Proprietário)"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"

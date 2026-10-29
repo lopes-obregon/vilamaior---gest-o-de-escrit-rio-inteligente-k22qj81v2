@@ -99,7 +99,7 @@ const isPlaceholderEmail = (email?: string) =>
   !email || /^client_[0-9a-f-]+@placeholder\.com$/.test(email)
 
 export default function Usuarios() {
-  const { user: currentUser, canWrite, isAdmin } = useAuth()
+  const { user: currentUser, canWrite, isAdmin, canDelete, isProprietario } = useAuth()
   const [users, setUsers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -679,15 +679,18 @@ export default function Usuarios() {
                                       Acessar Portal do Cliente
                                     </DropdownMenuItem>
 
-                                    <DropdownMenuSeparator />
-
-                                    <DropdownMenuItem
-                                      onClick={() => openDelete(u)}
-                                      className="text-xs cursor-pointer gap-2 text-rose-600 focus:text-rose-700 focus:bg-rose-50"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                                      Excluir Cliente
-                                    </DropdownMenuItem>
+                                    {canDelete && (
+                                      <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                          onClick={() => openDelete(u)}
+                                          className="text-xs cursor-pointer gap-2 text-rose-600 focus:text-rose-700 focus:bg-rose-50"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                                          Excluir Cliente
+                                        </DropdownMenuItem>
+                                      </>
+                                    )}
                                   </DropdownMenuContent>
                                 </DropdownMenu>
                               </div>
@@ -766,7 +769,7 @@ export default function Usuarios() {
                                     <Pencil className="w-3.5 h-3.5" />
                                   </Button>
                                 )}
-                                {isAdmin && (
+                                {canDelete && (
                                   <Button
                                     variant="ghost"
                                     size="icon"

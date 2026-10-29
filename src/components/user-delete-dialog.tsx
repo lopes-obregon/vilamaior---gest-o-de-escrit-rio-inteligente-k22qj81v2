@@ -11,9 +11,10 @@ import {
 } from '@/components/ui/alert-dialog'
 import { api } from '@/services/api'
 import { toast } from 'sonner'
-import { getErrorMessage } from '@/lib/pocketbase/errors'
-import { Loader2, Trash2, AlertTriangle } from 'lucide-react'
 import pb from '@/lib/pocketbase/client'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { AlertTriangle, Loader2, Trash2 } from 'lucide-react'
+import { useAuth } from '@/hooks/use-auth'
 
 interface Props {
   open: boolean
@@ -70,12 +71,18 @@ export function UserDeleteDialog({
     run()
   }, [open, user, checkSafety])
 
+  const { canDelete } = useAuth()
+
   const handleDelete = async () => {
     if (!user) return
+    if (!canDelete) {
+      toast.error('Apenas o Proprietário tem permissão para excluir usuários/clientes.')
+      return
+    }
     setDeleting(true)
     try {
       await api.deleteUser(user.id)
-      toast.success('Registro excluído')
+      toast.success('Registro excluído com sucesso')
       onOpenChange(false)
       onDeleted()
     } catch (err) {

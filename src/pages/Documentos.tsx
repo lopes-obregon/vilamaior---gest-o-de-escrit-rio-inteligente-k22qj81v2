@@ -63,7 +63,7 @@ import {
 import pb from '@/lib/pocketbase/client'
 
 export default function Documentos() {
-  const { user, canWrite, isAdmin } = useAuth()
+  const { user, canWrite, isAdmin, canDelete } = useAuth()
   const [docs, setDocs] = useState<any[]>([])
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ name: '', file: null as File | null, exp: '' })
@@ -439,13 +439,13 @@ export default function Documentos() {
                     >
                       <Download className="w-4 h-4 text-slate-500" />
                     </Button>
-                    {isAdmin && (
+                    {canDelete && (
                       <Button
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8"
                         onClick={() => setDeleteDoc(doc)}
-                        title="Excluir"
+                        title="Excluir Documento (Proprietário)"
                       >
                         <Trash2 className="w-4 h-4 text-red-500" />
                       </Button>

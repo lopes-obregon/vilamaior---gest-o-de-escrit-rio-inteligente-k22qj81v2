@@ -22,6 +22,7 @@ import { TaskColumn } from '@/services/task-columns'
 import { api } from '@/services/api'
 import { toast } from 'sonner'
 import { Trash2, DollarSign, Calendar, User, Building2 } from 'lucide-react'
+import { useAuth } from '@/hooks/use-auth'
 
 interface TaskDialogProps {
   open: boolean
@@ -41,10 +42,12 @@ export function TaskDialog({
   onSaved,
 }: TaskDialogProps) {
   const isEdit = !!task
+  const { isOperacional, canDelete } = useAuth()
   const [users, setUsers] = useState<any[]>([])
   const [clients, setClients] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const [form, setForm] = useState({
     title: '',
@@ -136,6 +139,16 @@ export function TaskDialog({
       return
     }
 
+    if (isOperacional) {
+      const targetCol = columns.find((c) => c.id === form.column_id)
+      if (targetCol?.slug === 'concluido' || targetCol?.title?.toLowerCase().includes('conclu')) {
+        toast.error(
+          'Ô Vila Operacional só pode criar rascunhos e não pode definir status como Concluído/Entregue.',
+        )
+        return
+      }
+    }
+
     try {
       setLoading(true)
 
@@ -180,12 +193,16 @@ export function TaskDialog({
 
   const handleDelete = async () => {
     if (!task) return
-    if (!confirm('Tem certeza que deseja excluir esta tarefa?')) return
+    if (!canDelete) {
+      toast.error('Apenas o Proprietário tem permissão para excluir registros.')
+      return
+    }
 
     try {
       setDeleting(true)
       await deleteTask(task.id)
-      toast.success('Tarefa excluída')
+      toast.success('Tarefa excluída com sucesso')
+      setConfirmDeleteOpen(false)
       onOpenChange(false)
       onSaved()
     } catch (err: any) {
@@ -273,9 +290,11 @@ export function TaskDialog({
                   <SelectItem value="none">Nenhum (avulso)</SelectItem>
                   {clients.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
-                      {c.name || c.email}
+                      {isOperacional
+                        ? `Cliente #${c.id.slice(0, 8).toUpperCase()}`
+                        : c.name || c.email}
                     </SelectItem>
-                  ))}
+                  ))}{' '}
                 </SelectContent>
               </Select>
             </div>
@@ -388,11 +407,11 @@ export function TaskDialog({
           )}
 
           <DialogFooter className="gap-2 sm:gap-0 pt-4 border-t">
-            {isEdit && (
+            {isEdit && canDelete && (
               <Button
                 type="button"
                 variant="destructive"
-                onClick={handleDelete}
+                onClick={() => setConfirmDeleteOpen(true)}
                 disabled={deleting || loading}
                 className="mr-auto"
               >
@@ -416,6 +435,34 @@ export function TaskDialog({
             </Button>
           </DialogFooter>
         </form>
+
+        {/* Modal de confirmação de exclusão para o Proprietário */}
+        <Dialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="text-red-700 flex items-center gap-2">
+                <Trash2 className="w-5 h-5 text-red-600" /> Confirmar Exclusão (Proprietário)
+              </DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-slate-600 py-2">
+              Tem certeza que deseja excluir permanentemente a tarefa{' '}
+              <strong>"{form.title}"</strong>? Esta ação é irreversível e ficará registrada na
+              auditoria.
+            </p>
+            <DialogFooter className="gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setConfirmDeleteOpen(false)}
+                disabled={deleting}
+              >
+                Cancelar
+              </Button>
+              <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+                {deleting ? 'Excluindo...' : 'Confirmar e Excluir'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   )

@@ -34,7 +34,17 @@ import { ErrorBoundary } from '@/components/error-boundary'
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed'
 
 export default function Layout() {
-  const { user, isAuthenticated, signOut, loading } = useAuth()
+  const {
+    user,
+    isAuthenticated,
+    signOut,
+    loading,
+    canViewClients,
+    canViewFinancial,
+    canViewIntegrations,
+    isMarketing,
+    isOperacional,
+  } = useAuth()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [notifs, setNotifs] = useState(0)
@@ -123,26 +133,37 @@ export default function Layout() {
       name: 'Dashboard',
       href: '/',
       icon: LayoutDashboard,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
+      roles: ['admin', 'desenvolvedor', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
     },
     { name: 'Meu Portal', href: '/portal', icon: LayoutDashboard, roles: ['client'] },
     {
       name: 'Agenda',
       href: '/agenda',
       icon: Calendar,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
+      roles: ['admin', 'desenvolvedor', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
     },
     {
       name: 'Documentos',
       href: '/documentos',
       icon: FileText,
+      // Desenvolvedor NÃO vê documentos de clientes; Marketing não vê clientes/documentos
       roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
     },
     {
       name: 'Tarefas',
       href: '/tarefas',
       icon: CheckSquare,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee', 'viewer'],
+      // Ô Vila Operacional tem acesso a Tarefas/Obrigações
+      roles: [
+        'admin',
+        'desenvolvedor',
+        'ovila_operacional',
+        'contador',
+        'assistente',
+        'staff',
+        'employee',
+        'viewer',
+      ],
     },
     {
       name: 'Checklist do Gestor',
@@ -155,13 +176,14 @@ export default function Layout() {
       name: 'Auditoria & IA',
       href: '/auditoria',
       icon: ShieldCheck,
-      roles: ['admin', 'contador'],
+      roles: ['admin', 'desenvolvedor', 'contador'],
     },
     {
       name: 'Clientes & Equipe',
       href: '/usuarios',
       icon: Users,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+      // Marketing e Operacional NÃO acessam módulo de clientes (Operacional vê pendências só por código)
+      roles: ['admin', 'desenvolvedor', 'contador', 'assistente', 'staff', 'employee'],
     },
     {
       name: 'Contratos',
@@ -173,24 +195,66 @@ export default function Layout() {
       name: 'Financeiro',
       href: '/financeiro',
       icon: DollarSign,
+      // Desenvolvedor, Marketing e Operacional NÃO acessam Financeiro
       roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
     },
     {
       name: 'WhatsApp',
       href: '/whatsapp',
       icon: MessageSquare,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+      // WhatsApp / Atendimento
+      roles: ['admin', 'desenvolvedor', 'contador', 'assistente', 'staff', 'employee'],
     },
     {
-      name: 'Ô Vila!',
+      name: isMarketing ? 'Módulo Marketing (Ô Vila!)' : 'Ô Vila!',
       href: '/assistente',
       icon: Bot,
-      roles: ['admin', 'contador', 'assistente', 'staff', 'employee'],
+      // Marketing e Operacional acessam a IA Ô Vila
+      roles: [
+        'admin',
+        'desenvolvedor',
+        'ovila_marketing',
+        'ovila_operacional',
+        'contador',
+        'assistente',
+        'staff',
+        'employee',
+      ],
     },
-    { name: 'Integrações', href: '/integracoes', icon: Plug, roles: ['admin'] },
+    {
+      name: 'Integrações',
+      href: '/integracoes',
+      icon: Plug,
+      // Desenvolvedor configura módulos e integrações; Marketing e Operacional NÃO têm acesso
+      roles: ['admin', 'desenvolvedor'],
+    },
   ]
 
-  const filteredNav = nav.filter((item) => item.roles.includes(user?.role || 'client'))
+  const filteredNav = nav.filter((item) => {
+    if (!item.roles.includes(user?.role || 'client')) return false
+    // Regra explícita: Marketing não vê clientes nem documentos nem financeiro
+    if (
+      isMarketing &&
+      (item.href === '/usuarios' ||
+        item.href === '/financeiro' ||
+        item.href === '/documentos' ||
+        item.href === '/contratos' ||
+        item.href === '/integracoes')
+    ) {
+      return false
+    }
+    // Regra explícita: Operacional não vê financeiro nem clientes nem integrações
+    if (
+      isOperacional &&
+      (item.href === '/financeiro' ||
+        item.href === '/usuarios' ||
+        item.href === '/integracoes' ||
+        item.href === '/contratos')
+    ) {
+      return false
+    }
+    return true
+  })
   const currentName = filteredNav.find((n) => n.href === location.pathname)?.name || ''
 
   const sidebarWidth = collapsed ? 'w-16' : 'w-64'

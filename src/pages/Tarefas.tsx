@@ -89,7 +89,7 @@ const COLUMN_COLOR_MAP: Record<
 }
 
 export default function Tarefas() {
-  const { canWrite } = useAuth()
+  const { canWrite, isOperacional, canDelete } = useAuth()
   const [columns, setColumns] = useState<TaskColumn[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [loading, setLoading] = useState(true)
@@ -246,6 +246,17 @@ export default function Tarefas() {
 
     if (!targetColumn || !task) return
 
+    // Se perfil for Ô Vila Operacional: não pode mover para "concluido" nem status "entregue"
+    if (
+      isOperacional &&
+      (targetColumn.slug === 'concluido' || targetColumn.title.toLowerCase().includes('conclu'))
+    ) {
+      toast.error(
+        'Ô Vila Operacional não tem permissão para alterar status para "Entregue" ou "Concluído". Apenas rascunhos.',
+      )
+      return
+    }
+
     // Calculate updated status for compatibility
     let newStatus = task.status
     if (targetColumn.slug === 'em_progresso') newStatus = 'em_progresso'
@@ -302,6 +313,10 @@ export default function Tarefas() {
 
   // Quick Column Delete
   const handleDeleteColumn = async (column: TaskColumn) => {
+    if (!canDelete) {
+      toast.error('Apenas o Proprietário tem permissão para excluir quadros.')
+      return
+    }
     if (column.is_default) {
       toast.error('Colunas padrão do sistema não podem ser excluídas.')
       return
@@ -586,7 +601,7 @@ export default function Tarefas() {
                                   <Edit2 className="w-3.5 h-3.5 mr-2" />
                                   Renomear
                                 </DropdownMenuItem>
-                                {!column.is_default && (
+                                {!column.is_default && canDelete && (
                                   <DropdownMenuItem
                                     onClick={() => handleDeleteColumn(column)}
                                     className="text-red-600 focus:text-red-700"
@@ -719,15 +734,17 @@ export default function Tarefas() {
                                                       task.expand.assignee_id.email}
                                                   </span>
                                                 </span>
-                                                <div
-                                                  onClick={(e) => e.stopPropagation()}
-                                                  className="shrink-0"
-                                                >
-                                                  <WhatsAppButton
-                                                    client={task.expand.assignee_id}
-                                                    variant="icon"
-                                                  />
-                                                </div>
+                                                {!isOperacional && (
+                                                  <div
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    className="shrink-0"
+                                                  >
+                                                    <WhatsAppButton
+                                                      client={task.expand.assignee_id}
+                                                      variant="icon"
+                                                    />
+                                                  </div>
+                                                )}
                                               </div>
                                             )}
 
@@ -740,19 +757,23 @@ export default function Tarefas() {
                                                     <span className="font-medium text-slate-700">
                                                       Cliente:
                                                     </span>
-                                                    <span className="truncate">
-                                                      {task.expand.client_id.name}
+                                                    <span className="truncate font-mono">
+                                                      {isOperacional
+                                                        ? `COD-${task.expand.client_id.id.slice(0, 8).toUpperCase()}`
+                                                        : task.expand.client_id.name}
                                                     </span>
                                                   </span>
-                                                  <div
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    className="shrink-0"
-                                                  >
-                                                    <WhatsAppButton
-                                                      client={task.expand.client_id}
-                                                      variant="icon"
-                                                    />
-                                                  </div>
+                                                  {!isOperacional && (
+                                                    <div
+                                                      onClick={(e) => e.stopPropagation()}
+                                                      className="shrink-0"
+                                                    >
+                                                      <WhatsAppButton
+                                                        client={task.expand.client_id}
+                                                        variant="icon"
+                                                      />
+                                                    </div>
+                                                  )}
                                                 </div>
                                               )}
                                           </div>

@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-10-29T03:58:12.943Z",
+  "generatedAt": "2026-10-29T04:25:09.772Z",
   "collections": [
     {
       "name": "users",
       "type": "auth",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'viewer' || id = @request.auth.id)",
         "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee') && role != 'admin') || id = @request.auth.id)",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
@@ -45,6 +45,9 @@
           "system": false,
           "selectValues": [
             "admin",
+            "desenvolvedor",
+            "ovila_marketing",
+            "ovila_operacional",
             "contador",
             "assistente",
             "staff",
@@ -580,7 +583,7 @@
         "view": "@request.auth.id != '' && user_id = @request.auth.id",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != '' && user_id = @request.auth.id",
-        "delete": "@request.auth.id != '' && user_id = @request.auth.id"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -654,7 +657,7 @@
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != '' && @request.auth.role != 'client'",
         "update": "@request.auth.id != '' && @request.auth.role != 'client'",
-        "delete": "@request.auth.id != '' && @request.auth.role != 'client'"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1007,11 +1010,11 @@
       "name": "transactions",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != ''",
-        "view": "@request.auth.id != ''",
-        "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1135,7 +1138,7 @@
         "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
         "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
         "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
-        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1175,7 +1178,7 @@
         "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
         "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
         "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
-        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1266,7 +1269,7 @@
         "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
         "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
         "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')",
-        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'employee')"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1307,8 +1310,8 @@
       "name": "invoices",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
-        "view": "@request.auth.id != '' && (@request.auth.role != 'client' || client_id = @request.auth.id)",
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || (@request.auth.role = 'client' && client_id = @request.auth.id))",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'assistente' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || (@request.auth.role = 'client' && client_id = @request.auth.id))",
         "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
@@ -1832,7 +1835,7 @@
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -1939,7 +1942,7 @@
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != ''",
         "update": "@request.auth.id != ''",
-        "delete": "@request.auth.id != ''"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -2335,7 +2338,7 @@
         "view": "@request.auth.id != '' && user_id = @request.auth.id",
         "create": "@request.auth.id != '' && @request.body.user_id = @request.auth.id",
         "update": "@request.auth.id != '' && user_id = @request.auth.id",
-        "delete": "@request.auth.id != '' && user_id = @request.auth.id"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
@@ -2384,10 +2387,10 @@
       "name": "integrations",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && @request.auth.role = 'admin'",
-        "view": "@request.auth.id != '' && @request.auth.role = 'admin'",
-        "create": "@request.auth.id != '' && @request.auth.role = 'admin'",
-        "update": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
         "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
@@ -2551,7 +2554,7 @@
         "view": "@request.auth.id != ''",
         "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
         "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
-        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')"
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
       },
       "fields": [
         {
