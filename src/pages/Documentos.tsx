@@ -39,6 +39,7 @@ import {
   MAX_FILE_SIZE,
 } from '@/lib/document-utils'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import { formatBRDate } from '@/lib/date-utils'
 import {
   Search,
   Eye,

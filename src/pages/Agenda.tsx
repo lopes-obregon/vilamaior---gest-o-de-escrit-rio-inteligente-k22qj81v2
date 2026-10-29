@@ -30,6 +30,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { AppointmentContextDialog } from '@/components/agenda/appointment-context-dialog'
 import { googleCalendarService, type GoogleCalendarStatus } from '@/services/google-calendar'
+import { auditService } from '@/services/audit'
 import { Link } from 'react-router-dom'
 import {
   checkScheduleConflictWithBuffer,
@@ -229,12 +230,12 @@ export default function Agenda() {
 
       // G2: Auditoria de criação de compromisso
       try {
-        await auditService.log({
+        await auditService.logCustomAudit({
+          collectionName: 'appointments',
+          recordId: created?.id || '',
           action: 'create',
-          entity_type: 'appointments',
-          entity_id: created?.id,
           details: `Compromisso agendado: "${form.title}" de ${startDate.toLocaleString('pt-BR')} a ${endDate.toLocaleString('pt-BR')}`,
-          new_value: payload,
+          changes: payload,
         })
       } catch {
         /* intentionally ignored */
