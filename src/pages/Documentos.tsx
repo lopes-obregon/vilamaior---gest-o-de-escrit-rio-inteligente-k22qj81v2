@@ -405,10 +405,10 @@ export default function Documentos() {
                   {getFileExtension(doc.name) || '-'}
                 </TableCell>
                 <TableCell className="text-slate-500">
-                  {doc.created ? new Date(doc.created).toLocaleDateString('pt-BR') : '-'}
+                  {doc.created ? formatBRDate(doc.created) : '-'}
                 </TableCell>
                 <TableCell className="text-slate-500">
-                  {doc.expiry_date ? new Date(doc.expiry_date).toLocaleDateString('pt-BR') : '-'}
+                  {doc.expiry_date ? formatBRDate(doc.expiry_date) : '-'}
                 </TableCell>
                 <TableCell>
                   <span

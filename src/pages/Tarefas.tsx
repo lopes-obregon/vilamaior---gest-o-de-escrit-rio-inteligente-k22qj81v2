@@ -399,9 +399,14 @@ export default function Tarefas() {
   const formatDueDate = (dateStr?: string) => {
     if (!dateStr) return null
     try {
-      const d = new Date(dateStr)
-      if (isNaN(d.getTime())) return null
-      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+      // Extrair data pura YYYY-MM-DD sem conversão UTC para evitar perda de 1 dia em fusos negativos
+      const iso = toISODate(dateStr)
+      if (!iso) return null
+      const parts = iso.split('-')
+      if (parts.length >= 3) {
+        return `${parts[2]}/${parts[1]}`
+      }
+      return null
     } catch {
       return null
     }

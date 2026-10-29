@@ -94,9 +94,9 @@ export function UserFormDialog({
     representative_address_uf: '',
     representative_address_zip: '',
   })
-  const [autoTask, setAutoTask] = useState(true)
+  const [autoTask, setAutoTask] = useState(false)
   const [hasGroup, setHasGroup] = useState(false)
-  const [autoRevenue, setAutoRevenue] = useState(true)
+  const [autoRevenue, setAutoRevenue] = useState(false)
   const [autoRenew, setAutoRenew] = useState(false)
   const [representativeOpen, setRepresentativeOpen] = useState(false)
   const [searchingCnpj, setSearchingCnpj] = useState(false)
@@ -337,6 +337,11 @@ export function UserFormDialog({
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
+      if (form.role === 'client' && form.contract_value && Number(form.contract_value) < 0) {
+        toast.error('O valor do contrato não pode ser negativo.')
+        return
+      }
+
       const cleanDoc = cleanDocument(form.tax_id)
       if (cleanDoc) {
         const val = validateTaxId(cleanDoc)
@@ -452,41 +457,31 @@ export function UserFormDialog({
         savedUser = await api.createUser(data)
         toast.success('Usuário criado')
 
-        if (form.role === 'client' && form.contract_value) {
+        if (form.role === 'client' && form.contract_value && Number(form.contract_value) > 0) {
           if (autoTask) {
             try {
+              const now = new Date()
+              const dueDay = Number(form.contract_billing_day) || 5
+              // Se o dia já passou neste mês, joga para o próximo mês para não nascer vencida
+              let dueYear = now.getFullYear()
+              let dueMonth = now.getMonth()
+              if (now.getDate() > dueDay) {
+                dueMonth += 1
+              }
+              const targetDate = new Date(dueYear, dueMonth, dueDay)
               await api.createTask({
                 title: `Faturamento — ${form.name}`,
                 assignee_id: currentUserId,
                 status: 'pendente',
                 recurrence: 'mensal',
-                due_date: new Date(
-                  new Date().getFullYear(),
-                  new Date().getMonth(),
-                  Number(form.contract_billing_day) || 5,
-                )
-                  .toISOString()
-                  .slice(0, 10),
+                due_date: targetDate.toISOString().slice(0, 10),
               })
             } catch {
               /* intentionally ignored */
             }
           }
-          if (autoRevenue) {
-            try {
-              await createTransaction({
-                description: `Honorários — ${form.name}`,
-                amount: Number(form.contract_value),
-                type: 'entrada',
-                date: new Date().toISOString().slice(0, 10),
-                category: 'Contrato',
-                category_group: 'contract_revenue',
-                created_by: currentUserId || '',
-              })
-            } catch {
-              /* intentionally ignored */
-            }
-          }
+          // E2: Não criar "receita fixa" no onboarding. A receita só nasce da baixa da fatura
+          // para evitar contagem dupla confirmada na avaliação.
         }
       }
       onOpenChange(false)
@@ -659,6 +654,7 @@ export function UserFormDialog({
                   <Label>Valor do Contrato (R$)</Label>
                   <Input
                     type="number"
+                    min="0"
                     step="0.01"
                     disabled={!canEditFinancial}
                     value={form.contract_value}
@@ -1177,7 +1173,7 @@ export function UserFormDialog({
                   </Button>
                 </div>
               )}
-              {!isEdit && form.contract_value && (
+              {!isEdit && form.contract_value && Number(form.contract_value) > 0 && (
                 <div className="space-y-2 rounded-lg border border-slate-200 p-3 bg-slate-50">
                   <p className="text-sm font-medium text-slate-700">Automação de Onboarding</p>
                   <div className="flex items-center space-x-2">
@@ -1187,19 +1183,12 @@ export function UserFormDialog({
                       onCheckedChange={(v) => setAutoTask(v === true)}
                     />
                     <Label htmlFor="auto-task" className="text-sm cursor-pointer">
-                      Criar tarefa mensal recorrente
+                      Criar tarefa mensal recorrente (com vencimento futuro)
                     </Label>
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="auto-rev"
-                      checked={autoRevenue}
-                      onCheckedChange={(v) => setAutoRevenue(v === true)}
-                    />
-                    <Label htmlFor="auto-rev" className="text-sm cursor-pointer">
-                      Criar receita fixa (transação de entrada)
-                    </Label>
-                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    A receita só é lançada no fluxo de caixa mediante emissão e baixa de faturas.
+                  </p>
                 </div>
               )}
             </>

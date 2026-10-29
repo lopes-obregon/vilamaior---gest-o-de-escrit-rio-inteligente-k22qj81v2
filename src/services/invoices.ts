@@ -278,8 +278,18 @@ export const updateOpenInvoicesAmountForContract = async (
 export const markOverdueInvoices = () =>
   pb.send('/backend/v1/billing/mark-overdue', { method: 'POST' })
 
-export const payInvoice = (id: string) =>
-  pb.send(`/backend/v1/billing/invoices/${id}/pay`, { method: 'POST' })
+export interface PayInvoiceParams {
+  paidDate?: string
+  amount?: number
+  paymentMethod?: 'Pix' | 'Boleto' | 'Transferência' | 'Dinheiro' | 'Cartão' | 'Outro'
+}
+
+export const payInvoice = (id: string, params?: PayInvoiceParams) =>
+  pb.send(`/backend/v1/billing/invoices/${id}/pay`, {
+    method: 'POST',
+    body: JSON.stringify(params || {}),
+    headers: { 'Content-Type': 'application/json' },
+  })
 
 export interface GenerateBillingParams {
   month?: number

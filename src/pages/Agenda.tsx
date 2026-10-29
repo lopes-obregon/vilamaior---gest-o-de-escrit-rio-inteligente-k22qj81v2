@@ -192,6 +192,17 @@ export default function Agenda() {
       return
     }
 
+    const startDate = new Date(form.start)
+    const endDate = new Date(form.end)
+    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+      toast.error('Informe datas de início e término válidas.')
+      return
+    }
+    if (endDate <= startDate) {
+      toast.error('O horário de término deve ser posterior ao horário de início.')
+      return
+    }
+
     const conflict = checkConflict(form.start, form.end)
     if (conflict) {
       setConflictWarning(conflict)
@@ -206,15 +217,29 @@ export default function Agenda() {
         title: form.title,
         description: form.description.trim(),
         pauta: form.description.trim(),
-        start_date: new Date(form.start).toISOString(),
-        end_date: new Date(form.end).toISOString(),
+        start_date: startDate.toISOString(),
+        end_date: endDate.toISOString(),
         status: 'agendado',
       }
       if (form.client_id) {
         payload.client_id = form.client_id
       }
 
-      await api.createAppointment(payload)
+      const created = await api.createAppointment(payload)
+
+      // G2: Auditoria de criação de compromisso
+      try {
+        await auditService.log({
+          action: 'create',
+          entity_type: 'appointments',
+          entity_id: created?.id,
+          details: `Compromisso agendado: "${form.title}" de ${startDate.toLocaleString('pt-BR')} a ${endDate.toLocaleString('pt-BR')}`,
+          new_value: payload,
+        })
+      } catch {
+        /* intentionally ignored */
+      }
+
       toast.success('Agendado com sucesso!')
       setOpen(false)
       setForm({ title: '', description: '', start: '', end: '', client_id: '' })
@@ -469,7 +494,9 @@ export default function Agenda() {
               if (app.start_date) {
                 const startDateObj = new Date(app.start_date)
                 if (!isNaN(startDateObj.getTime())) {
-                  startStr = startDateObj.toLocaleString('pt-BR')
+                  startStr = startDateObj.toLocaleString('pt-BR', {
+                    timeZone: 'America/Campo_Grande',
+                  })
                 }
               }
             } catch {
@@ -480,7 +507,11 @@ export default function Agenda() {
               if (app.end_date) {
                 const endDateObj = new Date(app.end_date)
                 if (!isNaN(endDateObj.getTime())) {
-                  endStr = endDateObj.toLocaleTimeString('pt-BR')
+                  endStr = endDateObj.toLocaleTimeString('pt-BR', {
+                    timeZone: 'America/Campo_Grande',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
                 }
               }
             } catch {

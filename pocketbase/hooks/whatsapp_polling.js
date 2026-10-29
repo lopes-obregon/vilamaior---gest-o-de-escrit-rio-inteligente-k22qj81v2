@@ -464,6 +464,36 @@ routerAdd(
           continue
         }
 
+        // DEDUPLICAÇÃO VIA processed_messages PARA TODAS AS MENSAGENS (INBOUND E OUTBOUND)
+        if (msgId) {
+          try {
+            const pmCol = $app.findCollectionByNameOrId('processed_messages')
+            const pmExists = $app.findRecordsByFilter(
+              'processed_messages',
+              `message_id = '${msgId}'`,
+              '',
+              1,
+              0,
+            )
+            if (pmExists && pmExists.length > 0) {
+              duplicatesCount++
+              existingKeys[dupKeyId] = true
+              continue
+            }
+            const pmRec = new Record(pmCol)
+            pmRec.set('message_id', msgId)
+            pmRec.set('remote_jid', remoteJid || phoneDigits)
+            pmRec.set('event', 'polling_import_' + direction)
+            pmRec.set('processed_at', new Date().toISOString())
+            $app.save(pmRec)
+          } catch (_) {
+            // Em caso de chave única violada em processed_messages, ignorar como duplicada
+            duplicatesCount++
+            existingKeys[dupKeyId] = true
+            continue
+          }
+        }
+
         // 1. GUARD DE ECO:
         // Verificar se já existe mensagem no banco com o MESMO conteúdo (ou conteúdo equivalente normalizado)
         // e mesma direção (outbound/bot) para o MESMO contato, criada nos últimos ~10 minutos.
@@ -1621,6 +1651,35 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       if ((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey2] || existingKeys[dupKey1]) {
         duplicatesCount++
         continue
+      }
+
+      // DEDUPLICAÇÃO VIA processed_messages PARA TODAS AS MENSAGENS NO CRON (INBOUND E OUTBOUND)
+      if (msgId) {
+        try {
+          const pmCol = $app.findCollectionByNameOrId('processed_messages')
+          const pmExists = $app.findRecordsByFilter(
+            'processed_messages',
+            `message_id = '${msgId}'`,
+            '',
+            1,
+            0,
+          )
+          if (pmExists && pmExists.length > 0) {
+            duplicatesCount++
+            existingKeys[dupKeyId] = true
+            continue
+          }
+          const pmRec = new Record(pmCol)
+          pmRec.set('message_id', msgId)
+          pmRec.set('remote_jid', remoteJid || phoneDigits)
+          pmRec.set('event', 'cron_import_' + direction)
+          pmRec.set('processed_at', new Date().toISOString())
+          $app.save(pmRec)
+        } catch (_) {
+          duplicatesCount++
+          existingKeys[dupKeyId] = true
+          continue
+        }
       }
 
       let matchedClient = null

@@ -12,40 +12,36 @@ routerAdd(
       } catch (_) {}
 
       var paidDate = body.paid_date || body.paidDate || new Date().toISOString().slice(0, 10)
-      var amount = invoice.get('amount') || 0
-      var existingTxId = invoice.getString('transaction_id')
+      var totalInvoiceAmount = invoice.get('amount') || 0
+      var paidAmount = body.amount !== undefined ? Number(body.amount) : totalInvoiceAmount
+      if (isNaN(paidAmount) || paidAmount <= 0) paidAmount = totalInvoiceAmount
+      var paymentMethod = body.payment_method || body.paymentMethod || 'Pix'
 
-      var txId = existingTxId
-      if (txId) {
-        try {
-          var existingTx = $app.findRecordById('transactions', txId)
-          existingTx.set('is_active', true)
-          existingTx.set('date', paidDate)
-          $app.save(existingTx)
-        } catch (_) {
-          txId = ''
-        }
-      }
+      var isPartial = paidAmount < totalInvoiceAmount
+      var newStatus = isPartial ? 'parcial' : 'pago'
 
-      if (!txId) {
-        var txCol = $app.findCollectionByNameOrId('transactions')
-        var tx = new Record(txCol)
-        tx.set('description', 'Recebimento - Fatura ' + invoice.getString('invoice_number'))
-        tx.set('amount', amount)
-        tx.set('type', 'entrada')
-        tx.set('date', paidDate)
-        tx.set('category', 'Honorarios')
-        tx.set('category_group', 'contract_revenue')
-        tx.set('account_type', 'pj')
-        tx.set('created_by', e.auth ? e.auth.id : '')
-        tx.set('is_active', true)
-        $app.save(tx)
-        txId = tx.id
-      }
+      var txCol = $app.findCollectionByNameOrId('transactions')
+      var tx = new Record(txCol)
+      tx.set(
+        'description',
+        'Recebimento (' +
+          paymentMethod +
+          ') - Fatura ' +
+          invoice.getString('invoice_number') +
+          (isPartial ? ' (Parcial)' : ''),
+      )
+      tx.set('amount', paidAmount)
+      tx.set('type', 'entrada')
+      tx.set('date', paidDate)
+      tx.set('category', 'Honorarios')
+      tx.set('category_group', 'contract_revenue')
+      tx.set('account_type', 'pj')
+      tx.set('created_by', e.auth ? e.auth.id : '')
+      tx.set('is_active', true)
+      $app.save(tx)
+      var txId = tx.id
 
-      // C2: Recalcula o status da fatura no mesmo ato:
-      // Se há pagamento registrado, status DEVE ser "pago"
-      invoice.set('status', 'pago')
+      invoice.set('status', newStatus)
       invoice.set('paid_date', paidDate)
       invoice.set('transaction_id', txId)
       $app.save(invoice)
@@ -53,9 +49,15 @@ routerAdd(
       return e.json(200, {
         invoice_id: invoice.id,
         transaction_id: txId,
-        status: 'pago',
+        status: newStatus,
         paid_date: paidDate,
-        message: 'Fatura paga e receita registrada no contexto PJ',
+        paid_amount: paidAmount,
+        payment_method: paymentMethod,
+        message: isPartial
+          ? 'Pagamento parcial de R$ ' +
+            paidAmount.toFixed(2) +
+            ' registrado. Fatura mantida em aberto parcial.'
+          : 'Fatura quitada integralmente e receita registrada.',
       })
     } catch (err) {
       return e.json(500, { error: 'Erro ao processar pagamento: ' + String(err) })

@@ -86,6 +86,82 @@ routerAdd(
 
     const cleanDigits = sanitizePhoneDigits(targetPhone)
 
+    // A3: LIMITE DE ENVIO OUTBOUND POR CONTATO POR HORA (DEFAULT 10) E TRAVA DE REPETIÇÃO
+    try {
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString()
+
+      // 1. Verificar volume outbound para o contato na última hora
+      const hourlyOutbounds = $app.findRecordsByFilter(
+        'whatsapp_messages',
+        `phone = '${cleanDigits}' && direction = 'outbound' && created >= '${oneHourAgo}'`,
+        '-created',
+        50,
+        0,
+      )
+
+      const MAX_OUTBOUND_PER_HOUR = 10
+      if (hourlyOutbounds && hourlyOutbounds.length >= MAX_OUTBOUND_PER_HOUR) {
+        // Bloquear envio e registrar em audit_logs
+        try {
+          const auditCol = $app.findCollectionByNameOrId('audit_logs')
+          const aRec = new Record(auditCol)
+          aRec.set('action', 'system_alert')
+          aRec.set('entity_type', 'whatsapp_messages')
+          aRec.set('author_name', 'Sistema')
+          aRec.set('origin', 'system')
+          aRec.set(
+            'details',
+            `Envio bloqueado para ${cleanDigits}: limite de ${MAX_OUTBOUND_PER_HOUR} mensagens outbound/hora excedido (${hourlyOutbounds.length} enviadas nos últimos 60 minutos).`,
+          )
+          $app.save(aRec)
+        } catch (_) {}
+
+        return e.json(429, {
+          success: false,
+          error: `Limite de segurança atingido: máximo de ${MAX_OUTBOUND_PER_HOUR} mensagens por hora para o contato ${cleanDigits}. Disparo bloqueado.`,
+          status: 'erro',
+        })
+      }
+
+      // 2. Trava de repetição do mesmo conteúdo em janela curta (5 minutos)
+      if (rawContent && rawContent.length > 3) {
+        const recentDuplicate = $app.findRecordsByFilter(
+          'whatsapp_messages',
+          `phone = '${cleanDigits}' && direction = 'outbound' && created >= '${fiveMinutesAgo}' && content = {:cnt}`,
+          '-created',
+          1,
+          0,
+          { cnt: rawContent.slice(0, 500) },
+        )
+
+        if (recentDuplicate && recentDuplicate.length > 0) {
+          try {
+            const auditCol = $app.findCollectionByNameOrId('audit_logs')
+            const aRec = new Record(auditCol)
+            aRec.set('action', 'system_alert')
+            aRec.set('entity_type', 'whatsapp_messages')
+            aRec.set('author_name', 'Sistema')
+            aRec.set('origin', 'system')
+            aRec.set(
+              'details',
+              `Envio repetido bloqueado para ${cleanDigits}: mensagem idêntica disparada nos últimos 5 minutos.`,
+            )
+            $app.save(aRec)
+          } catch (_) {}
+
+          return e.json(400, {
+            success: false,
+            error:
+              'Mensagem com mesmo conteúdo já enviada a este contato nos últimos 5 minutos. Disparo bloqueado para evitar repetição.',
+            status: 'erro',
+          })
+        }
+      }
+    } catch (limitErr) {
+      console.warn('[whatsapp_send_proxy] Erro na validação de limites:', limitErr)
+    }
+
     // Se temos phone mas não temos client_id, tentar identificar
     if (!clientId) {
       try {

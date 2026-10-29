@@ -120,6 +120,13 @@ export function InvoicesSection({
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
   const [payConfirmInv, setPayConfirmInv] = useState<Invoice | null>(null)
   const [applyLateFeeOnPay, setApplyLateFeeOnPay] = useState<boolean>(true)
+  const [payDateInput, setPayDateInput] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10),
+  )
+  const [payAmountInput, setPayAmountInput] = useState<string>('')
+  const [payMethodInput, setPayMethodInput] = useState<
+    'Pix' | 'Boleto' | 'Transferência' | 'Dinheiro' | 'Cartão' | 'Outro'
+  >('Pix')
   const [asaasModalInv, setAsaasModalInv] = useState<Invoice | null>(null)
   const [asaasModalOpen, setAsaasModalOpen] = useState(false)
 
@@ -194,27 +201,34 @@ export function InvoicesSection({
 
   const handlePayClick = (inv: Invoice) => {
     const calc = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
-    if (calc.isOverdue && calc.feeAmount > 0) {
-      setApplyLateFeeOnPay(true)
-      setPayConfirmInv(inv)
-      return
-    }
-    // Se não for vencida com multa, paga direto
-    executePay(inv.id, false)
+    const initialAmount = calc.isOverdue && calc.feeAmount > 0 ? calc.totalWithFee : inv.amount
+    setApplyLateFeeOnPay(calc.isOverdue && calc.feeAmount > 0)
+    setPayDateInput(new Date().toISOString().slice(0, 10))
+    setPayAmountInput(String(initialAmount || 0))
+    setPayMethodInput('Pix')
+    setPayConfirmInv(inv)
   }
 
-  const executePay = async (invId: string, withLateFee: boolean) => {
+  const executePay = async (invId: string) => {
     setPaying(invId)
     try {
       const inv = invoices.find((i) => i.id === invId)
-      if (withLateFee && inv) {
+      const parsedAmount = parseFloat(payAmountInput)
+      const finalAmount = isNaN(parsedAmount) || parsedAmount <= 0 ? inv?.amount || 0 : parsedAmount
+
+      if (applyLateFeeOnPay && inv) {
         const calc = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
-        if (calc.feeAmount > 0) {
+        if (calc.feeAmount > 0 && calc.totalWithFee !== inv.amount) {
           await updateInvoice(inv.id, { amount: calc.totalWithFee })
         }
       }
-      await payInvoice(invId)
-      toast.success('Fatura paga! Receita liquidada e registrada em movimentações.')
+
+      await payInvoice(invId, {
+        paidDate: payDateInput,
+        amount: finalAmount,
+        paymentMethod: payMethodInput,
+      })
+      toast.success('Baixa de pagamento registrada com sucesso!')
       setPayConfirmInv(null)
       load()
       onReload()
@@ -1338,7 +1352,13 @@ export function InvoicesSection({
                         <Checkbox
                           id="apply-late-fee"
                           checked={applyLateFeeOnPay}
-                          onCheckedChange={(checked) => setApplyLateFeeOnPay(Boolean(checked))}
+                          onCheckedChange={(checked) => {
+                            const isChecked = Boolean(checked)
+                            setApplyLateFeeOnPay(isChecked)
+                            setPayAmountInput(
+                              String(isChecked ? calc.totalWithFee : calc.originalAmount),
+                            )
+                          }}
                           className="mt-0.5"
                         />
                         <Label
@@ -1346,17 +1366,82 @@ export function InvoicesSection({
                           className="text-xs text-slate-800 leading-snug cursor-pointer select-none"
                         >
                           Incluir multa por atraso de <strong>{calc.percent}%</strong> (
-                          {fmt(calc.feeAmount)}) — Total a receber:{' '}
+                          {fmt(calc.feeAmount)}) — Total sugerido:{' '}
                           <strong>{fmt(calc.totalWithFee)}</strong>
                         </Label>
                       </div>
                     </div>
                   )}
 
+                  {/* Campos mínimos de confirmação de baixa */}
+                  <div className="grid grid-cols-2 gap-3 pt-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="pay-date" className="text-xs font-semibold text-slate-700">
+                        Data do Pagamento *
+                      </Label>
+                      <Input
+                        id="pay-date"
+                        type="date"
+                        value={payDateInput}
+                        onChange={(e) => setPayDateInput(e.target.value)}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="pay-method" className="text-xs font-semibold text-slate-700">
+                        Forma de Pagamento *
+                      </Label>
+                      <Select
+                        value={payMethodInput}
+                        onValueChange={(v: any) => setPayMethodInput(v)}
+                      >
+                        <SelectTrigger id="pay-method" className="h-9 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Pix">Pix</SelectItem>
+                          <SelectItem value="Boleto">Boleto</SelectItem>
+                          <SelectItem value="Transferência">Transferência</SelectItem>
+                          <SelectItem value="Dinheiro">Dinheiro</SelectItem>
+                          <SelectItem value="Cartão">Cartão</SelectItem>
+                          <SelectItem value="Outro">Outro</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between items-center">
+                      <Label htmlFor="pay-amount" className="text-xs font-semibold text-slate-700">
+                        Valor Recebido (R$) *
+                      </Label>
+                      {parseFloat(payAmountInput) <
+                        (applyLateFeeOnPay ? calc.totalWithFee : calc.originalAmount) && (
+                        <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+                          Pagamento Parcial
+                        </span>
+                      )}
+                    </div>
+                    <Input
+                      id="pay-amount"
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={payAmountInput}
+                      onChange={(e) => setPayAmountInput(e.target.value)}
+                      placeholder="0,00"
+                      className="h-9 text-xs font-semibold"
+                    />
+                    <p className="text-[11px] text-slate-500">
+                      Se o valor recebido for menor que o valor da fatura, a fatura permanecerá com
+                      status parcial em aberto.
+                    </p>
+                  </div>
+
                   <div className="flex justify-between items-center border-t border-slate-200 pt-3">
                     <span className="font-bold text-sm text-slate-800">Total a liquidar:</span>
                     <span className="font-bold text-xl text-emerald-700">
-                      {fmt(finalReceiving)}
+                      {fmt(parseFloat(payAmountInput) || 0)}
                     </span>
                   </div>
 
@@ -1374,8 +1459,8 @@ export function InvoicesSection({
                       type="button"
                       size="sm"
                       className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                      onClick={() => executePay(payConfirmInv.id, applyLateFeeOnPay)}
-                      disabled={paying === payConfirmInv.id}
+                      onClick={() => executePay(payConfirmInv.id)}
+                      disabled={paying === payConfirmInv.id || !payDateInput || !payAmountInput}
                     >
                       {paying === payConfirmInv.id ? (
                         <>
