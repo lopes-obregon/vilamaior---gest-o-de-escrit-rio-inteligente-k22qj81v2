@@ -200,7 +200,7 @@ export default function Agenda() {
       return
     }
     if (endDate <= startDate) {
-      toast.error('O horário de término deve ser posterior ao horário de início.')
+      toast.error('A hora de fim deve ser depois do início.')
       return
     }
 

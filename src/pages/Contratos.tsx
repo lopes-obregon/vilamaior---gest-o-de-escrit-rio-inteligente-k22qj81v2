@@ -190,6 +190,11 @@ export default function Contratos() {
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const parsedFee = Number(newMonthlyFee)
+    if (isNaN(parsedFee) || parsedFee < 0) {
+      toast.error('O valor não pode ser negativo.')
+      return
+    }
     if (!newClientId) {
       toast.error('Selecione um cliente para vincular ao contrato')
       return

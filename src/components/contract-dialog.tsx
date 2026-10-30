@@ -356,6 +356,11 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
   // Create contract from template
   const handleGenerateSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const parsedGenVal = Number(genValue)
+    if (isNaN(parsedGenVal) || parsedGenVal < 0) {
+      toast.error('O valor não pode ser negativo.')
+      return
+    }
     if (!selectedServiceId && servicesCatalog.length > 0) {
       toast.error('Selecione ao menos um serviço para vincular ao contrato')
       return
@@ -462,6 +467,11 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editContract) return
+    const parsedEditVal = Number(form.value)
+    if (isNaN(parsedEditVal) || parsedEditVal < 0) {
+      toast.error('O valor não pode ser negativo.')
+      return
+    }
 
     if (form.status === 'ativo' && editingContractServices.length === 0) {
       toast.error('Contrato não pode ser ativado sem ao menos um serviço vinculado.')
