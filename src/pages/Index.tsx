@@ -36,6 +36,8 @@ interface DashboardData {
   pendingTransactions: any[]
   pendingTransactionsCount: number
   pendingTransactionsTotal: number
+  futureTransactionsCount: number
+  futureTransactionsTotal: number
   todayAppointmentsCount: number
   pendingTasksCount: number
   recentActivity: any[]
@@ -82,6 +84,8 @@ export default function Index() {
     pendingTransactions: [],
     pendingTransactionsCount: 0,
     pendingTransactionsTotal: 0,
+    futureTransactionsCount: 0,
+    futureTransactionsTotal: 0,
     todayAppointmentsCount: 0,
     pendingTasksCount: 0,
     recentActivity: [],
@@ -114,6 +118,7 @@ export default function Index() {
         usersContractsRes,
         docsRes,
         pendingTransRes,
+        futureTransRes,
         todayApptsRes,
         tasksRes,
         recentDocsRes,
@@ -152,14 +157,25 @@ export default function Index() {
             }),
           emptyList,
         ),
-        // 3. Transações vencidas (ativas, não pagas com data no passado)
+        // 3a. Transações vencidas (ativas, não pagas com data <= hoje)
         safeQuery(
           () =>
             pb.collection('transactions').getList(1, 100, {
-              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && date != '' && date < '${todayStr}'`,
+              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && date != '' && date <= '${todayStr}'`,
               sort: '-date',
               fields: 'id,description,amount,type,date,category,category_group,is_active,paid_date',
               requestKey: 'dash_trans_overdue',
+            }),
+          emptyList,
+        ),
+        // 3b. Parcelas futuras agendadas (não pagas com data > hoje)
+        safeQuery(
+          () =>
+            pb.collection('transactions').getList(1, 200, {
+              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && date != '' && date > '${todayStr}'`,
+              sort: 'date',
+              fields: 'id,amount,date',
+              requestKey: 'dash_trans_future',
             }),
           emptyList,
         ),
@@ -303,7 +319,7 @@ export default function Index() {
       }, 0)
       const upcomingInvoices = openInvoicesItems.slice(0, 3)
 
-      // Transações vencidas
+      // Transações vencidas (due_date / date <= hoje)
       const rawPendingTrans = Array.isArray(pendingTransRes?.items)
         ? pendingTransRes.items.filter(Boolean)
         : []
@@ -313,13 +329,23 @@ export default function Index() {
         if (tx.paid_date) return false
         if (!tx.date) return false
         const txDateStr = String(tx.date).slice(0, 10)
-        return txDateStr < todayStr
+        return txDateStr <= todayStr
       })
       const overdueTransTotal = overdueTransFiltered.reduce((sum, tx) => {
         const amt = Number(tx?.amount)
         return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
       }, 0)
       const overdueTransCount = Number(pendingTransRes?.totalItems) || overdueTransFiltered.length
+
+      // Parcelas futuras agendadas (date > hoje)
+      const rawFutureTrans = Array.isArray(futureTransRes?.items)
+        ? futureTransRes.items.filter(Boolean)
+        : []
+      const futureTransCount = Number(futureTransRes?.totalItems) || rawFutureTrans.length
+      const futureTransTotal = rawFutureTrans.reduce((sum, tx) => {
+        const amt = Number(tx?.amount)
+        return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
+      }, 0)
 
       setData({
         openInvoicesCount: Number(openInvoicesRes?.totalItems) || 0,
@@ -335,6 +361,8 @@ export default function Index() {
         pendingTransactions: overdueTransFiltered.slice(0, 5),
         pendingTransactionsCount: overdueTransCount,
         pendingTransactionsTotal: !isNaN(overdueTransTotal) ? overdueTransTotal : 0,
+        futureTransactionsCount: futureTransCount,
+        futureTransactionsTotal: !isNaN(futureTransTotal) ? futureTransTotal : 0,
         todayAppointmentsCount: Number(todayApptsRes?.totalItems) || 0,
         pendingTasksCount: Number(tasksRes?.totalItems) || 0,
         recentActivity: mergedActivity,
@@ -427,6 +455,8 @@ export default function Index() {
           <PendingTransactionsSummaryCard
             count={data.pendingTransactionsCount}
             total={data.pendingTransactionsTotal}
+            futureCount={data.futureTransactionsCount}
+            futureTotal={data.futureTransactionsTotal}
             loading={loading}
             formatCurrency={formatCurrencySafe}
           />

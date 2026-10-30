@@ -7,6 +7,8 @@ interface PendingTransactionsWidgetProps {
   loading: boolean
   count: number
   total: number
+  futureCount?: number
+  futureTotal?: number
   pendingTransactions: any[]
   formatCurrency: (val: unknown) => string
   hasError?: boolean
@@ -16,11 +18,13 @@ export function PendingTransactionsSummaryCard({
   loading,
   count,
   total,
+  futureCount = 0,
+  futureTotal = 0,
   formatCurrency,
   hasError = false,
 }: Pick<
   PendingTransactionsWidgetProps,
-  'loading' | 'count' | 'total' | 'formatCurrency' | 'hasError'
+  'loading' | 'count' | 'total' | 'futureCount' | 'futureTotal' | 'formatCurrency' | 'hasError'
 >) {
   if (hasError) {
     return (
@@ -68,6 +72,16 @@ export function PendingTransactionsSummaryCard({
             </span>
           )}
         </div>
+        {/* Linha discreta para parcelas futuras agendadas */}
+        {futureCount > 0 && (
+          <div className="mt-2 text-[11px] text-slate-400 flex items-center justify-between font-normal">
+            <span>Parcelas futuras agendadas:</span>
+            <span className="text-slate-500 font-medium">
+              {futureCount} ({formatCurrency(futureTotal)})
+            </span>
+          </div>
+        )}
+
         <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
           <span>Vencidas aguardando pagamento</span>
           <Link
