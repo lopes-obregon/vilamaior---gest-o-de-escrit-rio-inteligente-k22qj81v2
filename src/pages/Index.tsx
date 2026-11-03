@@ -15,10 +15,7 @@ import {
   ExpiringDocsSummaryCard,
   ExpiringDocsDetailedList,
 } from '@/components/dashboard/expiring-docs-widget'
-import {
-  PendingTransactionsSummaryCard,
-  PendingTransactionsDetailedList,
-} from '@/components/dashboard/pending-transactions-widget'
+import { PendingTransactionsDetailedList } from '@/components/dashboard/pending-transactions-widget'
 import { QuickStatusStrip } from '@/components/dashboard/quick-status-strip'
 import { RecentActivityWidget } from '@/components/dashboard/recent-activity-widget'
 
@@ -34,10 +31,6 @@ interface DashboardData {
   expiringDocsCount: number
   expiringDocs: any[]
   pendingTransactions: any[]
-  pendingTransactionsCount: number
-  pendingTransactionsTotal: number
-  futureTransactionsCount: number
-  futureTransactionsTotal: number
   todayAppointmentsCount: number
   pendingTasksCount: number
   recentActivity: any[]
@@ -82,10 +75,6 @@ export default function Index() {
     expiringDocsCount: 0,
     expiringDocs: [],
     pendingTransactions: [],
-    pendingTransactionsCount: 0,
-    pendingTransactionsTotal: 0,
-    futureTransactionsCount: 0,
-    futureTransactionsTotal: 0,
     todayAppointmentsCount: 0,
     pendingTasksCount: 0,
     recentActivity: [],
@@ -118,7 +107,6 @@ export default function Index() {
         usersContractsRes,
         docsRes,
         pendingTransRes,
-        futureTransRes,
         todayApptsRes,
         tasksRes,
         recentDocsRes,
@@ -157,7 +145,7 @@ export default function Index() {
             }),
           emptyList,
         ),
-        // 3a. Contas vencidas (apenas saídas/despesas ativas não pagas com data <= hoje)
+        // 3. Contas vencidas (apenas saídas/despesas ativas não pagas com data <= hoje) — alimenta a lista detalhada
         safeQuery(
           () =>
             pb.collection('transactions').getList(1, 200, {
@@ -166,17 +154,6 @@ export default function Index() {
               fields:
                 'id,description,amount,type,date,category,category_group,account_type,is_active,paid_date',
               requestKey: 'dash_trans_overdue',
-            }),
-          emptyList,
-        ),
-        // 3b. Parcelas futuras agendadas (apenas saídas/despesas ativas não pagas com data > hoje)
-        safeQuery(
-          () =>
-            pb.collection('transactions').getList(1, 200, {
-              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && account_type = 'pj' && date != '' && date > '${todayStr}'`,
-              sort: 'date',
-              fields: 'id,amount,date,type,account_type',
-              requestKey: 'dash_trans_future',
             }),
           emptyList,
         ),
@@ -336,40 +313,6 @@ export default function Index() {
         return txDateStr <= todayStr
       })
 
-      // Se houver exatamente 1 conta vencida, o total DEVE ser exatamente o valor específico dela
-      const overdueTransCount = Number(pendingTransRes?.totalItems) || overdueTransFiltered.length
-      const overdueTransTotal =
-        overdueTransFiltered.length === 1
-          ? Number(overdueTransFiltered[0]?.amount) || 0
-          : overdueTransFiltered.reduce((sum, tx) => {
-              const amt = Number(tx?.amount)
-              return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
-            }, 0)
-
-      // Parcelas futuras agendadas (type = saida, date > hoje, não pagas, ativas)
-      const rawFutureTrans = Array.isArray(futureTransRes?.items)
-        ? futureTransRes.items.filter(Boolean)
-        : []
-      const futureTransFiltered = rawFutureTrans.filter((tx) => {
-        if (!tx || typeof tx !== 'object') return false
-        if (tx.is_active === false) return false
-        if (tx.paid_date) return false
-        if (tx.type && tx.type !== 'saida') return false
-        // SOMENTE conta PJ (decisão do usuário); pessoal e sem account_type ficam fora.
-        if (tx.account_type !== 'pj') return false
-        if (!tx.date) return false
-        const txDateStr = String(tx.date).slice(0, 10)
-        return txDateStr > todayStr
-      })
-      const futureTransCount = Number(futureTransRes?.totalItems) || futureTransFiltered.length
-      const futureTransTotal =
-        futureTransFiltered.length === 1
-          ? Number(futureTransFiltered[0]?.amount) || 0
-          : futureTransFiltered.reduce((sum, tx) => {
-              const amt = Number(tx?.amount)
-              return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
-            }, 0)
-
       setData({
         openInvoicesCount: Number(openInvoicesRes?.totalItems) || 0,
         openInvoicesTotal: !isNaN(openInvoicesTotal) ? openInvoicesTotal : 0,
@@ -382,10 +325,6 @@ export default function Index() {
         expiringDocsCount: Number(docsRes?.totalItems) || 0,
         expiringDocs: Array.isArray(docsRes?.items) ? docsRes.items.filter(Boolean) : [],
         pendingTransactions: overdueTransFiltered.slice(0, 5),
-        pendingTransactionsCount: overdueTransCount,
-        pendingTransactionsTotal: !isNaN(overdueTransTotal) ? overdueTransTotal : 0,
-        futureTransactionsCount: futureTransCount,
-        futureTransactionsTotal: !isNaN(futureTransTotal) ? futureTransTotal : 0,
         todayAppointmentsCount: Number(todayApptsRes?.totalItems) || 0,
         pendingTasksCount: Number(tasksRes?.totalItems) || 0,
         recentActivity: mergedActivity,
@@ -459,8 +398,8 @@ export default function Index() {
         </ErrorBoundary>
       </div>
 
-      {/* Widgets Existentes Integrados (MRR, Docs Expirando, Transações Pendentes) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* Widgets Existentes Integrados (MRR, Docs Expirando) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <ErrorBoundary inline fallbackTitle="MRR indisponível">
           <MrrWidget
             mrr={data.mrr}
@@ -472,17 +411,6 @@ export default function Index() {
 
         <ErrorBoundary inline fallbackTitle="Documentos a expirar indisponível">
           <ExpiringDocsSummaryCard count={data.expiringDocsCount} loading={loading} />
-        </ErrorBoundary>
-
-        <ErrorBoundary inline fallbackTitle="Transações Pendentes indisponível">
-          <PendingTransactionsSummaryCard
-            count={data.pendingTransactionsCount}
-            total={data.pendingTransactionsTotal}
-            futureCount={data.futureTransactionsCount}
-            futureTotal={data.futureTransactionsTotal}
-            loading={loading}
-            formatCurrency={formatCurrencySafe}
-          />
         </ErrorBoundary>
       </div>
 
