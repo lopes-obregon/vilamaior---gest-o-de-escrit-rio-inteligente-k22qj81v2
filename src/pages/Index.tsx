@@ -157,24 +157,24 @@ export default function Index() {
             }),
           emptyList,
         ),
-        // 3a. Transações vencidas (ativas, não pagas com data <= hoje)
+        // 3a. Contas vencidas (apenas saídas/despesas ativas não pagas com data <= hoje)
         safeQuery(
           () =>
-            pb.collection('transactions').getList(1, 100, {
-              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && date != '' && date <= '${todayStr}'`,
+            pb.collection('transactions').getList(1, 200, {
+              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && date != '' && date <= '${todayStr}'`,
               sort: '-date',
               fields: 'id,description,amount,type,date,category,category_group,is_active,paid_date',
               requestKey: 'dash_trans_overdue',
             }),
           emptyList,
         ),
-        // 3b. Parcelas futuras agendadas (não pagas com data > hoje)
+        // 3b. Parcelas futuras agendadas (apenas saídas/despesas ativas não pagas com data > hoje)
         safeQuery(
           () =>
             pb.collection('transactions').getList(1, 200, {
-              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && date != '' && date > '${todayStr}'`,
+              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && date != '' && date > '${todayStr}'`,
               sort: 'date',
-              fields: 'id,amount,date',
+              fields: 'id,amount,date,type',
               requestKey: 'dash_trans_future',
             }),
           emptyList,
@@ -319,7 +319,7 @@ export default function Index() {
       }, 0)
       const upcomingInvoices = openInvoicesItems.slice(0, 3)
 
-      // Transações vencidas (due_date / date <= hoje)
+      // Contas vencidas (type = saida, date <= hoje, não pagas, ativas)
       const rawPendingTrans = Array.isArray(pendingTransRes?.items)
         ? pendingTransRes.items.filter(Boolean)
         : []
@@ -327,25 +327,43 @@ export default function Index() {
         if (!tx || typeof tx !== 'object') return false
         if (tx.is_active === false) return false
         if (tx.paid_date) return false
+        if (tx.type && tx.type !== 'saida') return false
         if (!tx.date) return false
         const txDateStr = String(tx.date).slice(0, 10)
         return txDateStr <= todayStr
       })
-      const overdueTransTotal = overdueTransFiltered.reduce((sum, tx) => {
-        const amt = Number(tx?.amount)
-        return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
-      }, 0)
-      const overdueTransCount = Number(pendingTransRes?.totalItems) || overdueTransFiltered.length
 
-      // Parcelas futuras agendadas (date > hoje)
+      // Se houver exatamente 1 conta vencida, o total DEVE ser exatamente o valor específico dela
+      const overdueTransCount = Number(pendingTransRes?.totalItems) || overdueTransFiltered.length
+      const overdueTransTotal =
+        overdueTransFiltered.length === 1
+          ? Number(overdueTransFiltered[0]?.amount) || 0
+          : overdueTransFiltered.reduce((sum, tx) => {
+              const amt = Number(tx?.amount)
+              return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
+            }, 0)
+
+      // Parcelas futuras agendadas (type = saida, date > hoje, não pagas, ativas)
       const rawFutureTrans = Array.isArray(futureTransRes?.items)
         ? futureTransRes.items.filter(Boolean)
         : []
-      const futureTransCount = Number(futureTransRes?.totalItems) || rawFutureTrans.length
-      const futureTransTotal = rawFutureTrans.reduce((sum, tx) => {
-        const amt = Number(tx?.amount)
-        return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
-      }, 0)
+      const futureTransFiltered = rawFutureTrans.filter((tx) => {
+        if (!tx || typeof tx !== 'object') return false
+        if (tx.is_active === false) return false
+        if (tx.paid_date) return false
+        if (tx.type && tx.type !== 'saida') return false
+        if (!tx.date) return false
+        const txDateStr = String(tx.date).slice(0, 10)
+        return txDateStr > todayStr
+      })
+      const futureTransCount = Number(futureTransRes?.totalItems) || futureTransFiltered.length
+      const futureTransTotal =
+        futureTransFiltered.length === 1
+          ? Number(futureTransFiltered[0]?.amount) || 0
+          : futureTransFiltered.reduce((sum, tx) => {
+              const amt = Number(tx?.amount)
+              return sum + (!isNaN(amt) && isFinite(amt) ? amt : 0)
+            }, 0)
 
       setData({
         openInvoicesCount: Number(openInvoicesRes?.totalItems) || 0,

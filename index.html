@@ -4,11 +4,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <title>Gestor Office</title>
-    <meta name="description" content="Projeto gerado usando Skip (https://goskip.dev)" />
-    <meta name="author" content="Skip (https://goskip.dev)" />
+    <meta name="description" content="Sistema de gestão para escritório de contabilidade — Vilamaior" />
+    <meta name="author" content="Vilamaior Contabilidade" />
     <meta property="og:image" content="/og-image.png" />
     <meta name="google" content="notranslate" />
+    <script>
+      // Desregistra qualquer Service Worker legado e limpa caches HTTP locais para evitar servir bundles defasados
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (registrations) {
+          for (var i = 0; i < registrations.length; i++) {
+            registrations[i].unregister();
+          }
+        }).catch(function () {});
+      }
+      if ('caches' in window) {
+        caches.keys().then(function (names) {
+          for (var i = 0; i < names.length; i++) {
+            caches.delete(names[i]);
+          }
+        }).catch(function () {});
+      }
+    </script>
   </head>
 
   <body>

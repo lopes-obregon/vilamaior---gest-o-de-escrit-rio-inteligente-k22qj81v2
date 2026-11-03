@@ -42,19 +42,20 @@ export function PendingTransactionsSummaryCard({
 
   const safeCount = typeof count === 'number' && !isNaN(count) ? Math.max(0, count) : 0
   const safeTotal = typeof total === 'number' && !isNaN(total) && isFinite(total) ? total : 0
+  const safeFutureCount =
+    typeof futureCount === 'number' && !isNaN(futureCount) ? Math.max(0, futureCount) : 0
+  const safeFutureTotal =
+    typeof futureTotal === 'number' && !isNaN(futureTotal) && isFinite(futureTotal)
+      ? futureTotal
+      : 0
 
   return (
     <Card className="border-l-4 border-l-emerald-600 shadow-sm hover:shadow-md transition-shadow bg-white h-full flex flex-col justify-between">
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <div>
-          <CardTitle className="text-sm font-semibold text-slate-700">
-            Transações Pendentes
-          </CardTitle>
-          <p
-            className="text-xs text-slate-400 mt-0.5"
-            title="Transações ativas não pagas com vencimento no passado"
-          >
-            Contas vencidas e recebimentos em atraso
+          <CardTitle className="text-sm font-semibold text-slate-700">Contas Pendentes</CardTitle>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Vencidas e parcelas futuras — contagem do momento
           </p>
         </div>
         <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -62,28 +63,48 @@ export function PendingTransactionsSummaryCard({
         </div>
       </CardHeader>
       <CardContent className="pt-2">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="text-3xl font-extrabold text-emerald-950 tracking-tight">
-            {loading ? '...' : safeCount}
+        <div className="space-y-2">
+          <div className="rounded-lg border border-rose-100 bg-rose-50/50 px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-rose-800 leading-tight">
+                Qtd. Contas Vencidas
+              </span>
+              <span className="text-lg font-extrabold text-rose-900 shrink-0 leading-none">
+                {loading ? '…' : safeCount}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 mt-1">
+              <span className="text-[11px] font-medium text-rose-700 leading-tight">
+                Valor Total Vencido
+              </span>
+              <span className="text-sm font-bold text-rose-900 shrink-0 leading-none">
+                {loading ? '…' : formatCurrency(safeTotal)}
+              </span>
+            </div>
           </div>
-          {safeTotal > 0 && (
-            <span className="text-xs font-semibold text-emerald-800">
-              {loading ? '' : formatCurrency(safeTotal)}
-            </span>
-          )}
+
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-slate-600 leading-tight">
+                Qtd. Parcelas Futuras
+              </span>
+              <span className="text-lg font-extrabold text-slate-800 shrink-0 leading-none">
+                {loading ? '…' : safeFutureCount}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 mt-1">
+              <span className="text-[11px] font-medium text-slate-500 leading-tight">
+                Valor Total Futuro
+              </span>
+              <span className="text-sm font-bold text-slate-800 shrink-0 leading-none">
+                {loading ? '…' : formatCurrency(safeFutureTotal)}
+              </span>
+            </div>
+          </div>
         </div>
-        {/* Linha discreta para parcelas futuras agendadas */}
-        {futureCount > 0 && (
-          <div className="mt-2 text-[11px] text-slate-400 flex items-center justify-between font-normal">
-            <span>Parcelas futuras agendadas:</span>
-            <span className="text-slate-500 font-medium">
-              {futureCount} ({formatCurrency(futureTotal)})
-            </span>
-          </div>
-        )}
 
         <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
-          <span>Vencidas aguardando pagamento</span>
+          <span>Contagem do momento — sem histórico</span>
           <Link
             to="/financeiro"
             className="font-medium text-emerald-800 hover:text-emerald-950 flex items-center gap-0.5"
