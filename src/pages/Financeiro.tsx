@@ -118,6 +118,7 @@ export default function Financeiro() {
   const tipoParam = searchParams.get('tipo') || undefined
   const periodoParam = searchParams.get('periodo') || undefined
   const statusParam = searchParams.get('status') || undefined
+  const contaParam = searchParams.get('conta') || undefined
 
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [activeSection, setActiveSection] = useState<NavSection>(() => {
@@ -371,6 +372,7 @@ export default function Financeiro() {
                   initialType={tipoParam}
                   initialPeriod={periodoParam}
                   initialStatus={statusParam}
+                  initialAccount={contaParam}
                 />
               </FinanceErrorBoundary>
             )}

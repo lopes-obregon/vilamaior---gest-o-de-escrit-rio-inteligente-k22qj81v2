@@ -157,7 +157,7 @@ export function PendingTransactionsSummaryCard({
           <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
             <span>Clique nos blocos para conferir</span>
             <Link
-              to="/financeiro"
+              to="/financeiro?tab=movimentacoes&status=pendente&tipo=saida&conta=pj"
               className="font-medium text-emerald-800 hover:text-emerald-950 flex items-center gap-0.5"
             >
               Ir para financeiro <ChevronRight className="w-3.5 h-3.5" />

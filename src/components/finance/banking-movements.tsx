@@ -43,6 +43,7 @@ interface Props {
   initialType?: string
   initialPeriod?: string
   initialStatus?: string
+  initialAccount?: string
 }
 
 export function BankingMovements({
@@ -52,12 +53,15 @@ export function BankingMovements({
   initialType,
   initialPeriod,
   initialStatus,
+  initialAccount,
 }: Props) {
   const [createOpen, setCreateOpen] = useState(false)
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
   const [csvOpen, setCsvOpen] = useState(false)
-  const [filterAccount, setFilterAccount] = useState('all')
+  const [filterAccount, setFilterAccount] = useState(() =>
+    initialAccount === 'pessoal' || initialAccount === 'pj' ? initialAccount : 'all',
+  )
   const [filterType, setFilterType] = useState(() =>
     initialType === 'entrada' || initialType === 'saida' ? initialType : 'all',
   )
@@ -84,7 +88,10 @@ export function BankingMovements({
     if (initialPeriod === 'vencidas' || initialPeriod === 'futuras') {
       setFilterPeriod(initialPeriod)
     }
-  }, [initialType, initialPeriod, initialStatus])
+    if (initialAccount === 'pessoal' || initialAccount === 'pj') {
+      setFilterAccount(initialAccount)
+    }
+  }, [initialType, initialPeriod, initialStatus, initialAccount])
 
   const filtered = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10)

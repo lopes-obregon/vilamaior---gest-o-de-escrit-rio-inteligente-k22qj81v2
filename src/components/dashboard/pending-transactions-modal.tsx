@@ -90,9 +90,10 @@ export function PendingTransactionsModal({
 
   const buildFilter = useCallback(() => {
     const todayStr = new Date().toISOString().slice(0, 10)
+    // Mesmo critério do card: SOMENTE conta PJ (pessoal e sem account_type ficam fora).
     const baseFilter = isOverdue
-      ? `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && date != '' && date <= '${todayStr}'`
-      : `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && date != '' && date > '${todayStr}'`
+      ? `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && account_type = 'pj' && date != '' && date <= '${todayStr}'`
+      : `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && account_type = 'pj' && date != '' && date > '${todayStr}'`
 
     if (debouncedSearch) {
       // Escape safe pocketbase filter string
@@ -178,7 +179,7 @@ export function PendingTransactionsModal({
     onOpenChange(false)
     const periodoParam = isOverdue ? 'vencidas' : 'futuras'
     navigate(
-      `/financeiro?tab=movimentacoes&status=pendente&tipo=saida&periodo=${periodoParam}&origem=dashboard`,
+      `/financeiro?tab=movimentacoes&status=pendente&tipo=saida&periodo=${periodoParam}&conta=pj&origem=dashboard`,
     )
   }
 
@@ -324,6 +325,8 @@ export function PendingTransactionsModal({
               const desc = tx?.description?.trim() || 'Sem descrição'
               const dateFormatted = tx?.date ? formatBRDate(tx.date) : 'Data não informada'
               const category = tx?.category || tx?.category_group || 'Geral'
+              // Todo o conjunto listado é PJ (filtro PJ aplicado na consulta);
+              // mostra "PJ" também para registros legados sem account_type preenchido.
               const accountType = tx?.account_type === 'pessoal' ? 'PF' : 'PJ'
 
               const cleanDesc = desc.toLowerCase()

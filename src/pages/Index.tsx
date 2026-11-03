@@ -161,9 +161,10 @@ export default function Index() {
         safeQuery(
           () =>
             pb.collection('transactions').getList(1, 200, {
-              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && date != '' && date <= '${todayStr}'`,
+              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && account_type = 'pj' && date != '' && date <= '${todayStr}'`,
               sort: '-date',
-              fields: 'id,description,amount,type,date,category,category_group,is_active,paid_date',
+              fields:
+                'id,description,amount,type,date,category,category_group,account_type,is_active,paid_date',
               requestKey: 'dash_trans_overdue',
             }),
           emptyList,
@@ -172,9 +173,9 @@ export default function Index() {
         safeQuery(
           () =>
             pb.collection('transactions').getList(1, 200, {
-              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && date != '' && date > '${todayStr}'`,
+              filter: `(is_active = true || is_active = null) && (paid_date = '' || paid_date = null) && type = 'saida' && account_type = 'pj' && date != '' && date > '${todayStr}'`,
               sort: 'date',
-              fields: 'id,amount,date,type',
+              fields: 'id,amount,date,type,account_type',
               requestKey: 'dash_trans_future',
             }),
           emptyList,
@@ -328,6 +329,8 @@ export default function Index() {
         if (tx.is_active === false) return false
         if (tx.paid_date) return false
         if (tx.type && tx.type !== 'saida') return false
+        // SOMENTE conta PJ (decisão do usuário); pessoal e sem account_type ficam fora.
+        if (tx.account_type !== 'pj') return false
         if (!tx.date) return false
         const txDateStr = String(tx.date).slice(0, 10)
         return txDateStr <= todayStr
@@ -352,6 +355,8 @@ export default function Index() {
         if (tx.is_active === false) return false
         if (tx.paid_date) return false
         if (tx.type && tx.type !== 'saida') return false
+        // SOMENTE conta PJ (decisão do usuário); pessoal e sem account_type ficam fora.
+        if (tx.account_type !== 'pj') return false
         if (!tx.date) return false
         const txDateStr = String(tx.date).slice(0, 10)
         return txDateStr > todayStr
