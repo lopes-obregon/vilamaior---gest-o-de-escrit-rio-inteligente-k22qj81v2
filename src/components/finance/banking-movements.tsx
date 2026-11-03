@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -40,30 +40,79 @@ interface Props {
   transactions: Transaction[]
   userId?: string
   onReload: () => void
+  initialType?: string
+  initialPeriod?: string
+  initialStatus?: string
 }
 
-export function BankingMovements({ transactions, userId, onReload }: Props) {
+export function BankingMovements({
+  transactions,
+  userId,
+  onReload,
+  initialType,
+  initialPeriod,
+  initialStatus,
+}: Props) {
   const [createOpen, setCreateOpen] = useState(false)
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
   const [csvOpen, setCsvOpen] = useState(false)
   const [filterAccount, setFilterAccount] = useState('all')
-  const [filterType, setFilterType] = useState('all')
+  const [filterType, setFilterType] = useState(() =>
+    initialType === 'entrada' || initialType === 'saida' ? initialType : 'all',
+  )
+  const [filterStatus, setFilterStatus] = useState(() =>
+    initialStatus === 'pendente' || initialStatus === 'pago' ? initialStatus : 'all',
+  )
+  const [filterPeriod, setFilterPeriod] = useState<string>(() =>
+    initialPeriod === 'vencidas' || initialPeriod === 'futuras' ? initialPeriod : 'all',
+  )
   const [filterStart, setFilterStart] = useState('')
   const [filterEnd, setFilterEnd] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkAccountTypeOpen, setBulkAccountTypeOpen] = useState(false)
 
+  // Atualiza filtros se os initialProps mudarem
+  useEffect(() => {
+    if (initialType === 'entrada' || initialType === 'saida') {
+      setFilterType(initialType)
+    }
+    if (initialStatus === 'pendente' || initialStatus === 'pago') {
+      setFilterStatus(initialStatus)
+    }
+    if (initialPeriod === 'vencidas' || initialPeriod === 'futuras') {
+      setFilterPeriod(initialPeriod)
+    }
+  }, [initialType, initialPeriod, initialStatus])
+
   const filtered = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10)
     const safeTx = Array.isArray(transactions) ? transactions : []
     const mappedList = applySmartMappingToTransactions(safeTx)
     const baseFiltered = mappedList.filter((t) => {
       if (!t || typeof t !== 'object') return false
-      if (t.category_group !== 'banking') return false
       if (t.is_active === false) return false
+      // Se não tem período especial selecionado, foca em banking
+      // Se tem período vindo de Contas Pendentes ('vencidas' ou 'futuras'), inclui qualquer grupo pendente
+      if (filterPeriod === 'all' && t.category_group !== 'banking') return false
+
       if (filterAccount !== 'all' && t.account_type !== filterAccount) return false
       if (filterType !== 'all' && t.type !== filterType) return false
+
+      // Status pago/pendente
+      if (filterStatus === 'pendente' && t.paid_date) return false
+      if (filterStatus === 'pago' && !t.paid_date) return false
+
+      // Período relativo (vencidas até hoje vs futuras)
+      if (filterPeriod === 'vencidas') {
+        const tDateStr = t.date ? String(t.date).slice(0, 10) : ''
+        if (!tDateStr || tDateStr > todayStr) return false
+      } else if (filterPeriod === 'futuras') {
+        const tDateStr = t.date ? String(t.date).slice(0, 10) : ''
+        if (!tDateStr || tDateStr <= todayStr) return false
+      }
+
       if (filterStart) {
         const tDate = t.date ? new Date(t.date) : null
         const sDate = new Date(filterStart)
@@ -81,7 +130,7 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
       return true
     })
     return deduplicateTransactions(baseFiltered)
-  }, [transactions, filterAccount, filterType, filterStart, filterEnd])
+  }, [transactions, filterAccount, filterType, filterStatus, filterPeriod, filterStart, filterEnd])
 
   const fmt = (v: number) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v)
@@ -219,6 +268,32 @@ export function BankingMovements({ transactions, userId, onReload }: Props) {
                 <SelectItem value="all">Todos</SelectItem>
                 <SelectItem value="entrada">Entradas</SelectItem>
                 <SelectItem value="saida">Saídas</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Status</Label>
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <SelectTrigger className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                <SelectItem value="pendente">Pendentes</SelectItem>
+                <SelectItem value="pago">Pagas/Liquidadas</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs text-slate-500">Vencimento</Label>
+            <Select value={filterPeriod} onValueChange={setFilterPeriod}>
+              <SelectTrigger className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                <SelectItem value="vencidas">Vencidas (até hoje)</SelectItem>
+                <SelectItem value="futuras">Parcelas Futuras</SelectItem>
               </SelectContent>
             </Select>
           </div>

@@ -47,6 +47,8 @@ interface Props {
   transactions: Transaction[]
   userId?: string
   onReload: () => void
+  initialStatus?: string
+  initialPeriod?: string
 }
 
 const FREQ_LABELS: Record<string, string> = {
@@ -76,16 +78,30 @@ function currentYearMonth(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-export function FixedExpenses({ transactions, userId, onReload }: Props) {
+export function FixedExpenses({
+  transactions,
+  userId,
+  onReload,
+  initialStatus,
+  initialPeriod,
+}: Props) {
   const [createOpen, setCreateOpen] = useState(false)
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [deleteTx, setDeleteTx] = useState<Transaction | null>(null)
   const [payTx, setPayTx] = useState<Transaction | null>(null)
   const [filterFreq, setFilterFreq] = useState('all')
-  const [filterStatus, setFilterStatus] = useState('all')
+  const [filterStatus, setFilterStatus] = useState(() =>
+    initialStatus === 'pendente' || initialStatus === 'pago' ? initialStatus : 'all',
+  )
   const [filterMonth, setFilterMonth] = useState<string>('') // '' => current month
   const [editAmountId, setEditAmountId] = useState<string | null>(null)
   const [editAmountValue, setEditAmountValue] = useState('')
+
+  useEffect(() => {
+    if (initialStatus === 'pendente' || initialStatus === 'pago') {
+      setFilterStatus(initialStatus)
+    }
+  }, [initialStatus])
 
   useRealtime('transactions', onReload)
 

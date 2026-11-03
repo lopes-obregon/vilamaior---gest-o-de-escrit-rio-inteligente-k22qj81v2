@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
 import { getTransactions, type Transaction } from '@/services/transactions'
@@ -112,15 +113,43 @@ const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category:
 
 export default function Financeiro() {
   const { user } = useAuth()
+  const [searchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab') as NavSection | null
+  const tipoParam = searchParams.get('tipo') || undefined
+  const periodoParam = searchParams.get('periodo') || undefined
+  const statusParam = searchParams.get('status') || undefined
+
   const [invoices, setInvoices] = useState<Invoice[]>([])
-  const [activeSection, setActiveSection] = useState<NavSection>('resumo')
+  const [activeSection, setActiveSection] = useState<NavSection>(() => {
+    if (tabParam && ALL_NAV_ITEMS.some((it) => it.id === tabParam)) {
+      return tabParam
+    }
+    return 'resumo'
+  })
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [users, setUsers] = useState<any[]>([])
   const [resetOpen, setResetOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [visibility, setVisibility] = useState<FinanceVisibility>(() => getVisibility())
+  const [visibility, setVisibility] = useState<FinanceVisibility>(() => {
+    const current = getVisibility()
+    // Se o usuário veio direcionado para a aba movimentações, habilitamos para esta sessão
+    if (tabParam === 'movimentacoes' && !current.movimentacoes) {
+      return { ...current, movimentacoes: true }
+    }
+    return current
+  })
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  // Atualiza activeSection caso a URL mude com searchParams
+  useEffect(() => {
+    if (tabParam && ALL_NAV_ITEMS.some((it) => it.id === tabParam)) {
+      if (tabParam === 'movimentacoes' && !visibility.movimentacoes) {
+        updateVisibility({ ...visibility, movimentacoes: true })
+      }
+      setActiveSection(tabParam)
+    }
+  }, [tabParam])
 
   // Movimentações tab is hidden by default; admin can re-enable from settings.
   const navItems = useMemo(
@@ -335,13 +364,26 @@ export default function Financeiro() {
 
             {activeSection === 'movimentacoes' && (
               <FinanceErrorBoundary>
-                <BankingMovements transactions={transactions} userId={user?.id} onReload={load} />
+                <BankingMovements
+                  transactions={transactions}
+                  userId={user?.id}
+                  onReload={load}
+                  initialType={tipoParam}
+                  initialPeriod={periodoParam}
+                  initialStatus={statusParam}
+                />
               </FinanceErrorBoundary>
             )}
 
             {activeSection === 'contas-fixas' && (
               <FinanceErrorBoundary>
-                <FixedExpenses transactions={transactions} userId={user?.id} onReload={load} />
+                <FixedExpenses
+                  transactions={transactions}
+                  userId={user?.id}
+                  onReload={load}
+                  initialStatus={statusParam}
+                  initialPeriod={periodoParam}
+                />
               </FinanceErrorBoundary>
             )}
 

@@ -1,7 +1,16 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ShieldAlert, Clock, ArrowDownLeft, ArrowUpRight, AlertCircle } from 'lucide-react'
+import {
+  ShieldAlert,
+  Clock,
+  ArrowDownLeft,
+  ArrowUpRight,
+  AlertCircle,
+  ChevronRight as LucideChevronRight,
+} from 'lucide-react'
 import { formatBRDate } from '@/lib/date-utils'
+import { PendingTransactionsModal, type PendingModalMode } from './pending-transactions-modal'
 
 interface PendingTransactionsWidgetProps {
   loading: boolean
@@ -26,6 +35,9 @@ export function PendingTransactionsSummaryCard({
   PendingTransactionsWidgetProps,
   'loading' | 'count' | 'total' | 'futureCount' | 'futureTotal' | 'formatCurrency' | 'hasError'
 >) {
+  const [modalOpen, setModalOpen] = useState(false)
+  const [modalMode, setModalMode] = useState<PendingModalMode>('overdue')
+
   if (hasError) {
     return (
       <Card className="border-l-4 border-l-emerald-400 bg-white shadow-xs p-4 flex flex-col justify-between h-full">
@@ -49,71 +61,120 @@ export function PendingTransactionsSummaryCard({
       ? futureTotal
       : 0
 
+  const handleOpenOverdue = () => {
+    setModalMode('overdue')
+    setModalOpen(true)
+  }
+
+  const handleOpenFuture = () => {
+    setModalMode('future')
+    setModalOpen(true)
+  }
+
   return (
-    <Card className="border-l-4 border-l-emerald-600 shadow-sm hover:shadow-md transition-shadow bg-white h-full flex flex-col justify-between">
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <div>
-          <CardTitle className="text-sm font-semibold text-slate-700">Contas Pendentes</CardTitle>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Vencidas e parcelas futuras — contagem do momento
-          </p>
-        </div>
-        <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-          <ShieldAlert className="w-5 h-5" />
-        </div>
-      </CardHeader>
-      <CardContent className="pt-2">
-        <div className="space-y-2">
-          <div className="rounded-lg border border-rose-100 bg-rose-50/50 px-3 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-rose-800 leading-tight">
-                Qtd. Contas Vencidas
-              </span>
-              <span className="text-lg font-extrabold text-rose-900 shrink-0 leading-none">
-                {loading ? '…' : safeCount}
-              </span>
+    <>
+      <Card className="border-l-4 border-l-emerald-600 shadow-sm hover:shadow-md transition-shadow bg-white h-full flex flex-col justify-between">
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <div>
+            <CardTitle className="text-sm font-semibold text-slate-700">Contas Pendentes</CardTitle>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Vencidas e parcelas futuras — contagem do momento
+            </p>
+          </div>
+          <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+        </CardHeader>
+        <CardContent className="pt-2">
+          <div className="space-y-2">
+            {/* Bloco 1: Contas Vencidas (clicável) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleOpenOverdue}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  handleOpenOverdue()
+                }
+              }}
+              title="Clique para conferir a listagem de contas vencidas"
+              className="group relative rounded-lg border border-rose-100 bg-rose-50/50 hover:bg-rose-100/60 hover:border-rose-300 px-3 py-2 cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-rose-400"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-rose-800 leading-tight flex items-center gap-1">
+                  Qtd. Contas Vencidas
+                  <LucideChevronRight className="w-3 h-3 text-rose-600 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </span>
+                <span className="text-lg font-extrabold text-rose-900 shrink-0 leading-none">
+                  {loading ? '…' : safeCount}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <span className="text-[11px] font-medium text-rose-700 leading-tight">
+                  Valor Total Vencido
+                </span>
+                <span className="text-sm font-bold text-rose-900 shrink-0 leading-none">
+                  {loading ? '…' : formatCurrency(safeTotal)}
+                </span>
+              </div>
             </div>
-            <div className="flex items-center justify-between gap-2 mt-1">
-              <span className="text-[11px] font-medium text-rose-700 leading-tight">
-                Valor Total Vencido
-              </span>
-              <span className="text-sm font-bold text-rose-900 shrink-0 leading-none">
-                {loading ? '…' : formatCurrency(safeTotal)}
-              </span>
+
+            {/* Bloco 2: Parcelas Futuras (clicável) */}
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={handleOpenFuture}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  handleOpenFuture()
+                }
+              }}
+              title="Clique para conferir a listagem de parcelas futuras"
+              className="group relative rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100/80 hover:border-slate-300 px-3 py-2 cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-slate-400"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-600 leading-tight flex items-center gap-1">
+                  Qtd. Parcelas Futuras
+                  <LucideChevronRight className="w-3 h-3 text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                </span>
+                <span className="text-lg font-extrabold text-slate-800 shrink-0 leading-none">
+                  {loading ? '…' : safeFutureCount}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <span className="text-[11px] font-medium text-slate-500 leading-tight">
+                  Valor Total Futuro
+                </span>
+                <span className="text-sm font-bold text-slate-800 shrink-0 leading-none">
+                  {loading ? '…' : formatCurrency(safeFutureTotal)}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-slate-600 leading-tight">
-                Qtd. Parcelas Futuras
-              </span>
-              <span className="text-lg font-extrabold text-slate-800 shrink-0 leading-none">
-                {loading ? '…' : safeFutureCount}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 mt-1">
-              <span className="text-[11px] font-medium text-slate-500 leading-tight">
-                Valor Total Futuro
-              </span>
-              <span className="text-sm font-bold text-slate-800 shrink-0 leading-none">
-                {loading ? '…' : formatCurrency(safeFutureTotal)}
-              </span>
-            </div>
+          <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
+            <span>Clique nos blocos para conferir</span>
+            <Link
+              to="/financeiro"
+              className="font-medium text-emerald-800 hover:text-emerald-950 flex items-center gap-0.5"
+            >
+              Ir para financeiro <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
-        </div>
+        </CardContent>
+      </Card>
 
-        <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
-          <span>Contagem do momento — sem histórico</span>
-          <Link
-            to="/financeiro"
-            className="font-medium text-emerald-800 hover:text-emerald-950 flex items-center gap-0.5"
-          >
-            Ir para financeiro <ChevronRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-      </CardContent>
-    </Card>
+      <PendingTransactionsModal
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        mode={modalMode}
+        initialCount={modalMode === 'overdue' ? safeCount : safeFutureCount}
+        initialTotal={modalMode === 'overdue' ? safeTotal : safeFutureTotal}
+        formatCurrency={formatCurrency}
+      />
+    </>
   )
 }
 
