@@ -91,6 +91,8 @@ import {
   applySmartMappingToTransactions,
   deduplicateTransactions,
 } from '@/services/finance-mapping'
+import { DuplicatesSection } from '@/components/finance/duplicates-section'
+import { Copy } from 'lucide-react'
 
 type NavSection =
   | 'resumo'
@@ -100,6 +102,7 @@ type NavSection =
   | 'movimentacoes'
   | 'contas-fixas'
   | 'contratos'
+  | 'duplicatas'
 
 const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category: string }> = [
   { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard, category: 'Visão Geral' },
@@ -109,6 +112,7 @@ const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category:
   { id: 'movimentacoes', label: 'Movimentações', icon: ArrowRightLeft, category: 'Bancário' },
   { id: 'contas-fixas', label: 'Contas Fixas', icon: CalendarClock, category: 'Despesas' },
   { id: 'contratos', label: 'Contratos & Receitas', icon: FileText, category: 'Contratos' },
+  { id: 'duplicatas', label: 'Duplicatas', icon: Copy, category: 'Manutenção' },
 ]
 
 export default function Financeiro() {
@@ -397,6 +401,12 @@ export default function Financeiro() {
                   userId={user?.id}
                   onReload={load}
                 />
+              </FinanceErrorBoundary>
+            )}
+
+            {activeSection === 'duplicatas' && (
+              <FinanceErrorBoundary>
+                <DuplicatesSection transactions={transactions} onReload={load} />
               </FinanceErrorBoundary>
             )}
           </div>
