@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-17T14:22:27.574Z",
+  "generatedAt": "2026-11-17T20:02:10.299Z",
   "collections": [
     {
       "name": "users",
@@ -3288,6 +3288,141 @@
         "CREATE INDEX idx_audit_archive_original_id ON audit_logs_archive (original_id)",
         "CREATE INDEX idx_audit_archive_created ON audit_logs_archive (created)",
         "CREATE INDEX idx_audit_archive_collection_record ON audit_logs_archive (collection_name, record_id)"
+      ]
+    },
+    {
+      "name": "ovila_faq",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'assistente')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee' || @request.auth.role = 'assistente')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "question",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "answer",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["rascunho_pendente_aprovacao", "aprovada", "descartada"]
+        },
+        {
+          "name": "category",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "approved_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "approved_at",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_ovila_faq_status ON ovila_faq (status)",
+        "CREATE INDEX idx_ovila_faq_category ON ovila_faq (category)"
+      ]
+    },
+    {
+      "name": "ovila_prompt_history",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'desenvolvedor')",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "agent_slug",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "effective_date",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source_document",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "system_prompt",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_ovila_prompt_hist_slug_ver ON ovila_prompt_history (agent_slug, version)"
       ]
     }
   ]
