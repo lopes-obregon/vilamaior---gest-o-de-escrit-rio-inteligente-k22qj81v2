@@ -68,12 +68,13 @@ onRecordAfterUpdateSuccess((e) => {
       'classification',
       'is_active',
     ]
+    const norm = (v) => (v === null || v === undefined ? '' : String(v))
     let hasChange = false
 
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]
-      if (rec.get(f) !== orig.get(f)) {
-        changes[f] = { old: orig.get(f), new: rec.get(f) }
+      if (norm(rec.get(f)) !== norm(orig.get(f))) {
+        changes[f] = { old: norm(orig.get(f)), new: norm(rec.get(f)) }
         hasChange = true
       }
     }
@@ -182,6 +183,9 @@ onRecordAfterUpdateSuccess((e) => {
       origin = 'web'
     }
 
+    // Comparação normalizada (String) — campos de data/relação chegam como
+    // objetos no JSVM e "!== direto" via toda gravação como mudança.
+    const norm = (v) => (v === null || v === undefined ? '' : String(v))
     const changes = {}
     const fields = [
       'title',
@@ -197,8 +201,8 @@ onRecordAfterUpdateSuccess((e) => {
 
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]
-      if (rec.get(f) !== orig.get(f)) {
-        changes[f] = { old: orig.get(f), new: rec.get(f) }
+      if (norm(rec.get(f)) !== norm(orig.get(f))) {
+        changes[f] = { old: norm(orig.get(f)), new: norm(rec.get(f)) }
         hasChange = true
       }
     }
@@ -303,14 +307,16 @@ onRecordAfterUpdateSuccess((e) => {
       origin = 'web'
     }
 
+    // Comparação normalizada (String) — evita registro de alteração nula.
+    const norm = (v) => (v === null || v === undefined ? '' : String(v))
     const changes = {}
     const fields = ['name', 'type', 'expiry_date', 'status']
     let hasChange = false
 
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]
-      if (rec.get(f) !== orig.get(f)) {
-        changes[f] = { old: orig.get(f), new: rec.get(f) }
+      if (norm(rec.get(f)) !== norm(orig.get(f))) {
+        changes[f] = { old: norm(orig.get(f)), new: norm(rec.get(f)) }
         hasChange = true
       }
     }
@@ -422,6 +428,8 @@ onRecordAfterUpdateSuccess((e) => {
       origin = 'web'
     }
 
+    // Comparação normalizada (String) — evita registro de alteração nula.
+    const norm = (v) => (v === null || v === undefined ? '' : String(v))
     const changes = {}
     const fields = [
       'status',
@@ -435,8 +443,8 @@ onRecordAfterUpdateSuccess((e) => {
 
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]
-      if (rec.get(f) !== orig.get(f)) {
-        changes[f] = { old: orig.get(f), new: rec.get(f) }
+      if (norm(rec.get(f)) !== norm(orig.get(f))) {
+        changes[f] = { old: norm(orig.get(f)), new: norm(rec.get(f)) }
         hasChange = true
       }
     }
@@ -595,14 +603,16 @@ onRecordAfterUpdateSuccess((e) => {
       origin = 'web'
     }
 
+    // Comparação normalizada (String) — evita registro de alteração nula.
+    const norm = (v) => (v === null || v === undefined ? '' : String(v))
     const changes = {}
     const fields = ['status', 'reviewed_by', 'reviewed_at', 'review_notes']
     let hasChange = false
 
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]
-      if (rec.get(f) !== orig.get(f)) {
-        changes[f] = { old: orig.get(f), new: rec.get(f) }
+      if (norm(rec.get(f)) !== norm(orig.get(f))) {
+        changes[f] = { old: norm(orig.get(f)), new: norm(rec.get(f)) }
         hasChange = true
       }
     }
@@ -680,14 +690,18 @@ onRecordAfterUpdateSuccess((e) => {
       origin = 'web'
     }
 
+    // Comparação normalizada: campos de data/relação chegam como objetos no JSVM,
+    // então "!== direto" considerava toda gravação como mudança (ruído na auditoria,
+    // ex.: scheduler de 6h regravando tarefas sem alteração real).
+    const norm = (v) => (v === null || v === undefined ? '' : String(v))
     const changes = {}
     const fields = ['title', 'status', 'due_date', 'assignee_id', 'column_id', 'priority']
     let hasChange = false
 
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]
-      if (rec.get(f) !== orig.get(f)) {
-        changes[f] = { old: orig.get(f), new: rec.get(f) }
+      if (norm(rec.get(f)) !== norm(orig.get(f))) {
+        changes[f] = { old: norm(orig.get(f)), new: norm(rec.get(f)) }
         hasChange = true
       }
     }
@@ -815,6 +829,8 @@ onRecordAfterUpdateSuccess((e) => {
       origin = 'web'
     }
 
+    // Comparação normalizada (String) — evita registro de alteração nula.
+    const norm = (v) => (v === null || v === undefined ? '' : String(v))
     const changes = {}
     const fields = [
       'description',
@@ -835,8 +851,8 @@ onRecordAfterUpdateSuccess((e) => {
 
     for (let i = 0; i < fields.length; i++) {
       const f = fields[i]
-      if (rec.get(f) !== orig.get(f)) {
-        changes[f] = { old: orig.get(f), new: rec.get(f) }
+      if (norm(rec.get(f)) !== norm(orig.get(f))) {
+        changes[f] = { old: norm(orig.get(f)), new: norm(rec.get(f)) }
         hasChange = true
       }
     }

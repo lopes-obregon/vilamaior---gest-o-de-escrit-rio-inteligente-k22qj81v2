@@ -11,7 +11,19 @@
 
 cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
   const now = new Date()
-  const todayStr = now.toISOString().slice(0, 10)
+
+  // Fuso do escritório: America/Campo_Grande (UTC-4). "Hoje" é o dia LOCAL,
+  // não o dia UTC (que troca às 20h locais e deslocava vencidas/futuras).
+  const localDateStr = (d) => {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Campo_Grande',
+      }).format(d)
+    } catch (_) {
+      return d.toISOString().slice(0, 10)
+    }
+  }
+  const todayStr = localDateStr(now)
 
   // 1. Find default admin user for task owner
   let defaultAdminId = ''
@@ -49,13 +61,13 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
   const calcDueDate = (targetDateStr) => {
     const minDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
     if (!targetDateStr) {
-      return minDate.toISOString().slice(0, 10)
+      return localDateStr(minDate)
     }
     const target = new Date(targetDateStr)
     if (isNaN(target.getTime()) || target < minDate) {
-      return minDate.toISOString().slice(0, 10)
+      return localDateStr(minDate)
     }
-    return target.toISOString().slice(0, 10)
+    return String(targetDateStr).slice(0, 10)
   }
 
   // Helper to send email template
@@ -126,7 +138,7 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
   // CHECK 1: CONTRATOS PRÓXIMOS DE VENCER (nos próximos 30 dias)
   // ========================================================
   try {
-    const limitDate = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const limitDate = localDateStr(new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000))
     const expiringContracts = $app.findRecordsByFilter(
       'contracts',
       `status = 'ativo' && end_date != '' && end_date <= {:limitDate} && end_date >= {:todayStr}`,
@@ -164,15 +176,18 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
       )
 
       if (existing.length > 0) {
-        // Update existing task
+        // Update existing task — grava SOMENTE se algo mudou de fato
+        // (evita regenerar "Tarefa alterada" na auditoria a cada 6h sem mudança real)
         const t = existing[0]
-        t.set('due_date', taskDueDate)
-        t.set(
-          'description',
-          `Contrato vence em ${contract.getString('end_date')}. Atualizado automaticamente pelo agendador.`,
-        )
-        $app.save(t)
-        tasksCreatedOrUpdated++
+        const newDesc = `Contrato vence em ${contract.getString('end_date')}. Atualizado automaticamente pelo agendador.`
+        const dueChanged = t.getString('due_date') !== taskDueDate
+        const descChanged = t.getString('description') !== newDesc
+        if (dueChanged) t.set('due_date', taskDueDate)
+        if (descChanged) t.set('description', newDesc)
+        if (dueChanged || descChanged) {
+          $app.save(t)
+          tasksCreatedOrUpdated++
+        }
       } else {
         // Create new task
         const tasksCol = $app.findCollectionByNameOrId('tasks')
@@ -212,7 +227,7 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
   // CHECK 2: DOCUMENTOS PRÓXIMOS DE EXPIRAR (nos próximos 15 dias)
   // ========================================================
   try {
-    const limitDocs = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const limitDocs = localDateStr(new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000))
     const expiringDocs = $app.findRecordsByFilter(
       'documents',
       `status = 'ativo' && expiry_date != '' && expiry_date <= {:limitDocs} && expiry_date >= {:todayStr}`,
@@ -250,14 +265,17 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
       )
 
       if (existing.length > 0) {
+        // Update existing task — grava SOMENTE se algo mudou de fato
         const t = existing[0]
-        t.set('due_date', taskDueDate)
-        t.set(
-          'description',
-          `Documento "${docName}" expira em ${doc.getString('expiry_date')}. Atualizado automaticamente.`,
-        )
-        $app.save(t)
-        tasksCreatedOrUpdated++
+        const newDesc = `Documento "${docName}" expira em ${doc.getString('expiry_date')}. Atualizado automaticamente.`
+        const dueChanged = t.getString('due_date') !== taskDueDate
+        const descChanged = t.getString('description') !== newDesc
+        if (dueChanged) t.set('due_date', taskDueDate)
+        if (descChanged) t.set('description', newDesc)
+        if (dueChanged || descChanged) {
+          $app.save(t)
+          tasksCreatedOrUpdated++
+        }
       } else {
         const tasksCol = $app.findCollectionByNameOrId('tasks')
         const t = new Record(tasksCol)
@@ -347,9 +365,7 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
       try {
         const invDueParsed = new Date(rawDueDate)
         if (!isNaN(invDueParsed.getTime())) {
-          taskDueDate = new Date(invDueParsed.getTime() + 3 * 24 * 60 * 60 * 1000)
-            .toISOString()
-            .slice(0, 10)
+          taskDueDate = localDateStr(new Date(invDueParsed.getTime() + 3 * 24 * 60 * 60 * 1000))
         }
       } catch (_) {
         taskDueDate = rawDueDate
@@ -365,10 +381,13 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
       )
 
       if (existing.length > 0) {
+        // Update existing task — grava SOMENTE se a data de vencimento mudou de fato
         const t = existing[0]
-        t.set('due_date', taskDueDate)
-        $app.save(t)
-        tasksCreatedOrUpdated++
+        if (t.getString('due_date') !== taskDueDate) {
+          t.set('due_date', taskDueDate)
+          $app.save(t)
+          tasksCreatedOrUpdated++
+        }
       } else {
         const tasksCol = $app.findCollectionByNameOrId('tasks')
         const t = new Record(tasksCol)

@@ -4,6 +4,7 @@ import { Calendar, CheckSquare, ChevronRight, AlertCircle } from 'lucide-react'
 interface QuickStatusStripProps {
   todayAppointmentsCount: number
   pendingTasksCount: number
+  loading?: boolean
   hasErrorAppts?: boolean
   hasErrorTasks?: boolean
 }
@@ -11,6 +12,7 @@ interface QuickStatusStripProps {
 export function QuickStatusStrip({
   todayAppointmentsCount,
   pendingTasksCount,
+  loading = false,
   hasErrorAppts = false,
   hasErrorTasks = false,
 }: QuickStatusStripProps) {
@@ -37,7 +39,15 @@ export function QuickStatusStrip({
           </div>
           <div>
             <p className="text-xs text-slate-500">Compromissos para hoje</p>
-            <p className="text-lg font-bold text-slate-800">{hasErrorAppts ? '—' : safeAppts}</p>
+            <p
+              className={`text-lg font-bold ${
+                loading || hasErrorAppts
+                  ? 'text-slate-400 animate-pulse text-base font-semibold'
+                  : 'text-slate-800'
+              }`}
+            >
+              {hasErrorAppts ? '—' : loading ? 'Carregando…' : safeAppts}
+            </p>
           </div>
         </div>
         <Link
@@ -60,7 +70,15 @@ export function QuickStatusStrip({
           </div>
           <div>
             <p className="text-xs text-slate-500">Tarefas em aberto</p>
-            <p className="text-lg font-bold text-slate-800">{hasErrorTasks ? '—' : safeTasks}</p>
+            <p
+              className={`text-lg font-bold ${
+                loading || hasErrorTasks
+                  ? 'text-slate-400 animate-pulse text-base font-semibold'
+                  : 'text-slate-800'
+              }`}
+            >
+              {hasErrorTasks ? '—' : loading ? 'Carregando…' : safeTasks}
+            </p>
           </div>
         </div>
         <Link

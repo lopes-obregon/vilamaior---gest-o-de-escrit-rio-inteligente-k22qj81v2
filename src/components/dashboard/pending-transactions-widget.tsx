@@ -5,12 +5,14 @@ import { formatBRDate } from '@/lib/date-utils'
 interface PendingTransactionsListProps {
   pendingTransactions: any[]
   formatCurrency: (val: unknown) => string
+  loading?: boolean
   hasError?: boolean
 }
 
 export function PendingTransactionsDetailedList({
   pendingTransactions = [],
   formatCurrency,
+  loading = false,
   hasError = false,
 }: PendingTransactionsListProps) {
   if (hasError) {
@@ -47,7 +49,11 @@ export function PendingTransactionsDetailedList({
       </div>
 
       <div className="space-y-2.5">
-        {safeList.length === 0 ? (
+        {loading ? (
+          <p className="text-xs text-slate-400 py-6 text-center animate-pulse">
+            Carregando transações vencidas…
+          </p>
+        ) : safeList.length === 0 ? (
           <p className="text-xs text-slate-400 py-6 text-center">
             Nenhuma transação vencida no momento. Tudo em dia!
           </p>

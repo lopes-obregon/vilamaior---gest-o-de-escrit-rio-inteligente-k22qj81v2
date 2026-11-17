@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-03T18:33:50.348Z",
+  "generatedAt": "2026-11-17T13:30:06.959Z",
   "collections": [
     {
       "name": "users",
@@ -282,7 +282,8 @@
         "CREATE UNIQUE INDEX `idx_tokenKey__pb_users_auth_` ON `users` (`tokenKey`)",
         "CREATE UNIQUE INDEX `idx_email__pb_users_auth_` ON `users` (`email`) WHERE `email` != ''",
         "CREATE INDEX `idx_users_grupo_id` ON `users` (grupo_id)",
-        "CREATE UNIQUE INDEX `idx_users_tax_id_unique` ON `users` (tax_id) WHERE tax_id != ''"
+        "CREATE UNIQUE INDEX `idx_users_tax_id_unique` ON `users` (tax_id) WHERE tax_id != ''",
+        "CREATE INDEX idx_users_role_contract ON users (role, contract_status)"
       ]
     },
     {
@@ -474,7 +475,10 @@
           "collectionRef": "users"
         }
       ],
-      "indexes": ["CREATE INDEX `idx_documents_client` ON `documents` (client_id)"]
+      "indexes": [
+        "CREATE INDEX `idx_documents_client` ON `documents` (client_id)",
+        "CREATE INDEX idx_documents_status_expiry ON documents (status, expiry_date)"
+      ]
     },
     {
       "name": "tasks",
@@ -573,7 +577,10 @@
           "system": false
         }
       ],
-      "indexes": ["CREATE INDEX `idx_tasks_assignee` ON `tasks` (assignee_id)"]
+      "indexes": [
+        "CREATE INDEX `idx_tasks_assignee` ON `tasks` (assignee_id)",
+        "CREATE INDEX idx_tasks_status_due ON tasks (status, due_date)"
+      ]
     },
     {
       "name": "notifications",
@@ -1127,7 +1134,9 @@
         "CREATE INDEX idx_transactions_type ON transactions (type)",
         "CREATE UNIQUE INDEX `idx_transactions_source_hash` ON `transactions` (source_hash) WHERE source_hash != ''",
         "CREATE INDEX `idx_transactions_paid_date` ON `transactions` (paid_date)",
-        "CREATE INDEX `idx_transactions_parent` ON `transactions` (parent_transaction_id)"
+        "CREATE INDEX `idx_transactions_parent` ON `transactions` (parent_transaction_id)",
+        "CREATE INDEX idx_transactions_pj_pending ON transactions (account_type, type, paid_date, date)",
+        "CREATE INDEX idx_transactions_active ON transactions (is_active)"
       ]
     },
     {
@@ -1623,7 +1632,8 @@
         "CREATE INDEX `idx_invoices_asaas_payment_id` ON `invoices` (asaas_payment_id)",
         "CREATE INDEX `idx_invoices_inter_nosso_numero` ON `invoices` (inter_nosso_numero)",
         "CREATE INDEX `idx_invoices_nfse_numero` ON `invoices` (nfse_numero)",
-        "CREATE INDEX `idx_invoices_nfse_status` ON `invoices` (nfse_status)"
+        "CREATE INDEX `idx_invoices_nfse_status` ON `invoices` (nfse_status)",
+        "CREATE INDEX idx_invoices_status_due ON invoices (status, due_date)"
       ]
     },
     {
@@ -1770,7 +1780,8 @@
       ],
       "indexes": [
         "CREATE INDEX idx_contracts_client ON contracts (client_id)",
-        "CREATE INDEX idx_contracts_group ON contracts (group_id)"
+        "CREATE INDEX idx_contracts_group ON contracts (group_id)",
+        "CREATE INDEX idx_contracts_status_end ON contracts (status, end_date)"
       ]
     },
     {
@@ -3180,6 +3191,104 @@
         }
       ],
       "indexes": []
+    },
+    {
+      "name": "audit_logs_archive",
+      "type": "base",
+      "apiRules": {
+        "list": "id != \"\"",
+        "view": "id != \"\"",
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "original_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "collection_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "record_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "actor_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "actor_name",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "origin",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "changes",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "details",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "original_created",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "purge_reason",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_audit_archive_original_id ON audit_logs_archive (original_id)",
+        "CREATE INDEX idx_audit_archive_created ON audit_logs_archive (created)",
+        "CREATE INDEX idx_audit_archive_collection_record ON audit_logs_archive (collection_name, record_id)"
+      ]
     }
   ]
 }

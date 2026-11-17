@@ -68,8 +68,9 @@ export function ExpiringDocsSummaryCard({
 
 export function ExpiringDocsDetailedList({
   expiringDocs = [],
+  loading = false,
   hasError = false,
-}: Pick<ExpiringDocsWidgetProps, 'expiringDocs' | 'hasError'>) {
+}: Pick<ExpiringDocsWidgetProps, 'expiringDocs' | 'loading' | 'hasError'>) {
   if (hasError) {
     return (
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-2">
@@ -101,7 +102,11 @@ export function ExpiringDocsDetailedList({
       </div>
 
       <div className="space-y-2.5">
-        {safeDocs.length === 0 ? (
+        {loading ? (
+          <p className="text-xs text-slate-400 py-6 text-center animate-pulse">
+            Carregando documentos a vencer…
+          </p>
+        ) : safeDocs.length === 0 ? (
           <p className="text-xs text-slate-400 py-6 text-center">
             Nenhum documento expirando nos próximos 7 dias. Tudo em dia!
           </p>

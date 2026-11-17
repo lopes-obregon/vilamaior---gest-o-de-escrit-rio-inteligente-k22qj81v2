@@ -83,11 +83,16 @@ export default function Index() {
 
   const loadDashboardData = useCallback(async () => {
     try {
+      // Fuso do escritório: America/Campo_Grande (UTC-4). Comparações de "hoje"
+      // e "+7 dias" passam a usar o dia LOCAL, não o dia UTC (que muda às 20h
+      // de Campo_Grande e deslocava "vencidas/futuras" por 4 horas à noite).
       const now = new Date()
-      const todayStr = now.toISOString().slice(0, 10)
-      const sevenDaysAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10)
+      const todayStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Campo_Grande',
+      }).format(now)
+      const sevenDaysAhead = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Campo_Grande',
+      }).format(new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000))
 
       // Wrapper defensivo: nunca deixa a falha de uma coleção derrubar o resto
       const safeQuery = async <T,>(fn: () => Promise<T>, fallback: T): Promise<T> => {
@@ -141,6 +146,7 @@ export default function Index() {
               filter: `status = 'ativo' && expiry_date != '' && expiry_date <= '${sevenDaysAhead}' && expiry_date >= '${todayStr}'`,
               sort: 'expiry_date',
               expand: 'client_id',
+              fields: 'id,name,type,expiry_date,expand.client_id.name',
               requestKey: 'dash_docs_expiring',
             }),
           emptyList,
@@ -157,20 +163,22 @@ export default function Index() {
             }),
           emptyList,
         ),
-        // 4. Compromissos de hoje (se a coleção existir)
+        // 4. Compromissos de hoje (só o total; fields enxuto)
         safeQuery(
           () =>
             pb.collection('appointments').getList(1, 1, {
               filter: `start_date >= '${todayStr} 00:00:00' && start_date <= '${todayStr} 23:59:59'`,
+              fields: 'id,start_date',
               requestKey: 'dash_appts_today',
             }),
           emptyList,
         ),
-        // 5. Tarefas pendentes
+        // 5. Tarefas pendentes (só o total; fields enxuto)
         safeQuery(
           () =>
             pb.collection('tasks').getList(1, 1, {
               filter: "status = 'pendente'",
+              fields: 'id,status',
               requestKey: 'dash_tasks_pending',
             }),
           emptyList,
@@ -195,22 +203,26 @@ export default function Index() {
             }),
           emptyList,
         ),
-        // 8. Faturas em aberto
+        // 8. Faturas em aberto (só os campos que os widgets usam; pageSize 5
+        //    para as "mais próximas do vencimento", sem carregar 50 registros
+        //    de ~50 campos)
         safeQuery(
           () =>
-            pb.collection('invoices').getList(1, 50, {
+            pb.collection('invoices').getList(1, 5, {
               filter: "status = 'pendente' || status = 'em_atraso'",
               sort: 'due_date',
               expand: 'client_id',
+              fields: 'id,amount,due_date,invoice_number,expand.client_id.name',
               requestKey: 'dash_open_invoices',
             }),
           emptyList,
         ),
-        // 9. Tarefas vencidas
+        // 9. Tarefas vencidas (só o total; fields enxuto)
         safeQuery(
           () =>
             pb.collection('tasks').getList(1, 1, {
               filter: `status != 'concluido' && due_date != '' && due_date < '${todayStr}'`,
+              fields: 'id,status',
               requestKey: 'dash_tasks_overdue',
             }),
           emptyList,
@@ -425,7 +437,7 @@ export default function Index() {
       {/* Seções Detalhadas: Listas de Documentos e Transações Vencidas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <ErrorBoundary inline fallbackTitle="Lista de documentos a expirar indisponível">
-          <ExpiringDocsDetailedList expiringDocs={data.expiringDocs} />
+          <ExpiringDocsDetailedList expiringDocs={data.expiringDocs} loading={loading} />
         </ErrorBoundary>
 
         <ErrorBoundary inline fallbackTitle="Lista de transações vencidas indisponível">
