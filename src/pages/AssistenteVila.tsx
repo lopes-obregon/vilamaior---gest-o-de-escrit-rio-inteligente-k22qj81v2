@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { Ban } from 'lucide-react'
 import {
   Bot,
   User,
@@ -27,7 +28,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MarkdownRenderer } from '@/components/markdown-renderer'
 import { useAuth } from '@/hooks/use-auth'
 import { oVilaAgentService, type AgentConversation, type AgentTarget } from '@/services/agent'
-import { type DisplayMessage } from '@/lib/skipAi'
+import { type DisplayMessage, type AgentActionProposal } from '@/lib/skipAi'
+import { ActionProposalCard } from '@/components/assistant/action-proposal-card'
 import {
   extractVilaReport,
   cleanMessageContent,
@@ -64,6 +66,8 @@ export default function AssistenteVila() {
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [generatingPdf, setGeneratingPdf] = useState(false)
   const [errorNotice, setErrorNotice] = useState<string | null>(null)
+  // Gate de confirmação (Fase 1.1): proposta de ação de gravação aguardando decisão humana.
+  const [activeProposal, setActiveProposal] = useState<AgentActionProposal | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
 
@@ -146,11 +150,35 @@ export default function AssistenteVila() {
     }
   }, [activeAgent, loadConversations, loadMessages])
 
+  // Proposta do gate resolvida (executada ou cancelada) → vira mensagem no chat e libera o envio
+  const handleProposalResolved = useCallback(
+    (outcome: 'executed' | 'cancelled', message: string) => {
+      setActiveProposal(null)
+      setMessages((prev) => {
+        const safe = Array.isArray(prev) ? prev : []
+        return [
+          ...safe,
+          {
+            id: `gate-${Date.now()}`,
+            role: 'assistant' as const,
+            content:
+              outcome === 'executed'
+                ? `✅ **Ação executada com sucesso**\n\n${message}`
+                : `🚫 **Ação cancelada pelo usuário** — nada foi gravado no sistema.`,
+            created: new Date().toISOString(),
+          },
+        ]
+      })
+    },
+    [],
+  )
+
   // Iniciar nova conversa limpa
   const handleNewConversation = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
     }
+    setActiveProposal(null)
     setActiveConvId(null)
     setMessages([])
     setErrorNotice(null)
@@ -171,6 +199,11 @@ export default function AssistenteVila() {
     const rawText = typeof textToSend === 'string' ? textToSend : input
     const cleanText = (rawText || '').trim()
     if (!cleanText || loading) return
+    // Gate de confirmação: enquanto houver proposta de ação aguardando decisão, o envio é bloqueado
+    if (activeProposal) {
+      toast.warning('Confirme ou cancele a ação pendente antes de enviar uma nova mensagem.')
+      return
+    }
 
     const currentAgent = activeAgent
     setInput('')
@@ -194,14 +227,13 @@ export default function AssistenteVila() {
     }
 
     setMessages((prev) => {
-      const safePrev = Array.isArray(prev) ? prev : []
-      return [...safePrev, userMsg, initialBotMsg]
+      const safe = Array.isArray(prev) ? prev : []
+      return [...safe, userMsg, initialBotMsg]
     })
     setLoading(true)
 
     const controller = new AbortController()
     abortControllerRef.current = controller
-
     try {
       const result = await oVilaAgentService.sendMessage({
         message: cleanText,
@@ -215,6 +247,10 @@ export default function AssistenteVila() {
               m.id === botMsgId ? { ...m, content: accumulated, role: 'assistant' as const } : m,
             )
           })
+        },
+        onActionProposal: (proposal) => {
+          console.log('[AssistenteVila] Proposta de ação recebida do gate:', proposal)
+          setActiveProposal(proposal)
         },
       })
 
@@ -755,6 +791,20 @@ export default function AssistenteVila() {
             <div ref={bottomRef} />
           </div>
         </ScrollArea>
+
+        {/* Card de Confirmação do Gate de Ações (Fase 1.1) */}
+        {activeProposal && (
+          <div className="border-t-2 border-amber-300 bg-amber-50/60 px-4 md:px-6 py-3 flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-[11px] text-amber-800">
+              <Ban className="w-3.5 h-3.5" />
+              <span className="font-semibold">
+                Há uma ação de gravação aguardando sua decisão — o envio de novas mensagens está
+                suspenso até você confirmar ou cancelar.
+              </span>
+            </div>
+            <ActionProposalCard proposal={activeProposal} onResolved={handleProposalResolved} />
+          </div>
+        )}
 
         {/* Campo de Envio de Mensagem */}
         <form

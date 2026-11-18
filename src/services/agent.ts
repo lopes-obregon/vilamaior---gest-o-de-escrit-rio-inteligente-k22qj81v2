@@ -4,6 +4,7 @@ import {
   displayableMessages,
   type DisplayMessage,
   type AgentMessage,
+  type AgentActionProposal,
 } from '@/lib/skipAi'
 
 export interface AgentConversation {
@@ -26,6 +27,8 @@ export interface SendMessageOptions {
   onToolCallStart?: (toolCall: { id?: string; name: string }) => void
   onToolCallDone?: (toolCall: { id?: string; ok: boolean }) => void
   onCitations?: (citations: any[]) => void
+  /** Proposta de ação de gravação emitida pelo gate do Ô Vila (aguardando confirmação humana). */
+  onActionProposal?: (proposal: AgentActionProposal) => void
 }
 
 export interface SendMessageResult {
@@ -55,6 +58,7 @@ export const oVilaAgentService = {
       onToolCallStart,
       onToolCallDone,
       onCitations,
+      onActionProposal,
       agentTarget = 'operacional',
     } = options
 
@@ -83,6 +87,7 @@ export const oVilaAgentService = {
       onToolCallStart,
       onToolCallDone,
       onCitations,
+      onActionProposal,
       signal,
     })
 
