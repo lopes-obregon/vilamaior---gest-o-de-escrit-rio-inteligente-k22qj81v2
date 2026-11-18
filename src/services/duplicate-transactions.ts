@@ -10,6 +10,8 @@ export interface DuplicateGroup {
   description: string
   amount: number
   type: 'entrada' | 'saida'
+  /** Competência (mês de referência, YYYY-MM) — o grupo NUNCA mistura meses. */
+  competency: string
   accountLabel: DuplicateAccountLabel
   records: Transaction[]
   totalAmount: number
@@ -17,6 +19,25 @@ export interface DuplicateGroup {
   keepId: string
   /** Demais cópias — sugeridas como candidatas a descarte. */
   suggestedDiscardIds: string[]
+}
+
+/**
+ * Competência (mês de referência) da transação: prefixo YYYY-MM do campo date
+ * (vencimento). Registros sem data viram 'sem-competencia' e nunca se misturam
+ * aos datados.
+ */
+export function getTransactionCompetency(t: Pick<Transaction, 'date'>): string {
+  const raw = (t.date || '').trim()
+  return raw.length >= 7 ? raw.slice(0, 7) : 'sem-competencia'
+}
+
+/** '2026-03' -> '03/2026'; 'sem-competencia' -> 'Sem competência'. */
+export function formatCompetencyLabel(competency: string): string {
+  if (competency === 'sem-competencia') return 'Sem competência'
+  const [y, m] = competency.split('-')
+  const mi = Number(m)
+  if (!y || !Number.isFinite(mi) || mi < 1 || mi > 12) return competency
+  return `${String(mi).padStart(2, '0')}/${y}`
 }
 
 /**
@@ -34,7 +55,9 @@ export function normalizeDuplicateDescription(description: string): string {
 
 /**
  * Busca TODAS as transações pendentes (paid_date vazio), ativas e desativadas,
- * e agrupa as repetidas por descrição normalizada + valor + tipo.
+ * e agrupa as repetidas por conta + competência (mês de referência) +
+ * descrição normalizada + valor + tipo. Assim, parcelas legítimas de meses
+ * diferentes (ex.: "Aluguel" de jan/2026 x fev/2026) NUNCA caem no mesmo grupo.
  * Grupos só entram quando há mais de uma cópia.
  */
 export async function getPendingDuplicateGroups(): Promise<DuplicateGroup[]> {
@@ -53,7 +76,9 @@ export async function getPendingDuplicateGroups(): Promise<DuplicateGroup[]> {
     if (!normDesc) continue
     const amount = Math.abs(Number(t.amount) || 0).toFixed(2)
     const type = t.type || ''
-    const key = `${normDesc}|${amount}|${type}`
+    const account = t.account_type ? String(t.account_type) : ''
+    const competency = getTransactionCompetency(t)
+    const key = `${account}|${competency}|${normDesc}|${amount}|${type}`
     const list = map.get(key)
     if (list) {
       list.push(t)
@@ -92,6 +117,7 @@ export async function getPendingDuplicateGroups(): Promise<DuplicateGroup[]> {
       description: first.description,
       amount: Math.abs(Number(first.amount) || 0),
       type: first.type === 'entrada' ? 'entrada' : 'saida',
+      competency: getTransactionCompetency(first),
       accountLabel,
       records: sorted,
       totalAmount: sorted.reduce((acc, r) => acc + (Math.abs(Number(r.amount)) || 0), 0),

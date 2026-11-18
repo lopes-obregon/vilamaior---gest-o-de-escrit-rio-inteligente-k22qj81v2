@@ -17,6 +17,7 @@ import { ListLoading, ListError, ListEmpty } from '@/components/list-state'
 import {
   getPendingDuplicateGroups,
   discardDuplicateTransactions,
+  formatCompetencyLabel,
   type DuplicateGroup,
 } from '@/services/duplicate-transactions'
 import type { Transaction } from '@/services/transactions'
@@ -80,6 +81,8 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
   const [confirmAllText, setConfirmAllText] = useState('')
   /** ids já exportados em backup nesta sessão */
   const [backedUpIds, setBackedUpIds] = useState<Set<string>>(new Set())
+  /** Filtro opcional de competência (YYYY-MM); vazio = todas. */
+  const [competencyFilter, setCompetencyFilter] = useState('')
 
   // Regra M0: apenas Proprietário (admin) e Contador executam descartes;
   // Operacional e demais perfis só visualizam.
@@ -137,6 +140,17 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
   const groupsWithSelection = useMemo(
     () => groups.filter((g) => (selected[g.key]?.size || 0) > 0),
     [groups, selected],
+  )
+  const availableCompetencies = useMemo(
+    () =>
+      Array.from(new Set(groups.map((g) => g.competency)))
+        .sort()
+        .reverse(),
+    [groups],
+  )
+  const visibleGroups = useMemo(
+    () => (competencyFilter ? groups.filter((g) => g.competency === competencyFilter) : groups),
+    [groups, competencyFilter],
   )
   const totalSelectedAmount = useMemo(() => {
     let sum = 0
@@ -255,6 +269,8 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
     return <ListEmpty message="Nenhum grupo de duplicatas pendentes encontrado. Tudo limpo!" />
   }
 
+  const competenciesWithSelection = new Set(groupsWithSelection.map((g) => g.competency))
+
   const allSelectedIds = groupsWithSelection.flatMap((g) => selectedIdsIn(g))
   const totalBackupPending = allSelectedIds.filter((id) => !backedUpIds.has(id)).length
 
@@ -264,13 +280,31 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <div className="text-sm text-slate-700">
           <p className="font-semibold">
-            {groups.length} grupo(s) de duplicatas • {totalSelected} selecionada(s) para descarte
+            {visibleGroups.length} grupo(s) de duplicatas
+            {competencyFilter ? ` (competência ${formatCompetencyLabel(competencyFilter)})` : ''}
+            {' • '}
+            {totalSelected} selecionada(s) para descarte
           </p>
           <p className="text-xs text-slate-500">
-            Nada é excluído — os registros ficam apenas desativados e saem do quadro de pendências.
+            Grupos agrupados por conta + competência (mês de referência) — nenhum grupo mistura
+            meses diferentes. Nada é excluído: os registros ficam apenas desativados e saem do
+            quadro de pendências.
           </p>
         </div>
         <div className="flex gap-2">
+          <select
+            value={competencyFilter}
+            onChange={(e) => setCompetencyFilter(e.target.value)}
+            className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm"
+            aria-label="Filtrar por competência"
+          >
+            <option value="">Todas as competências</option>
+            {availableCompetencies.map((c) => (
+              <option key={c} value={c}>
+                {formatCompetencyLabel(c)}
+              </option>
+            ))}
+          </select>
           <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
             <RefreshCw className="w-4 h-4 mr-1" /> Atualizar
           </Button>
@@ -309,7 +343,7 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
 
       {/* Lista de grupos */}
       <div className="space-y-3">
-        {groups.map((g) => {
+        {visibleGroups.map((g) => {
           const sel = selectedIdsIn(g)
           const hasBackup = backedUpIds.has(g.key)
           return (
@@ -328,6 +362,16 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
                           {g.type === 'saida' ? 'Saída' : 'Entrada'}
                         </Badge>
                         <Badge variant="outline">{g.records.length} cópias</Badge>
+                        <Badge
+                          variant="outline"
+                          className={
+                            competenciesWithSelection.has(g.competency)
+                              ? 'border-sky-300 text-sky-700'
+                              : ''
+                          }
+                        >
+                          Competência: {formatCompetencyLabel(g.competency)}
+                        </Badge>
                       </div>
                       <p className="text-xs text-slate-500 mt-1">
                         Valor unitário: <strong>{fmtBRL(g.amount)}</strong> • Soma do grupo:{' '}
@@ -437,7 +481,8 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
             <DialogDescription>
               {confirmGroup && (
                 <>
-                  Serão marcadas como <strong>inativas</strong> {selectedIdsIn(confirmGroup).length}{' '}
+                  Competência <strong>{formatCompetencyLabel(confirmGroup.competency)}</strong> —
+                  serão marcadas como <strong>inativas</strong> {selectedIdsIn(confirmGroup).length}{' '}
                   cópia(s) de <strong>{confirmGroup.description}</strong> (
                   {fmtBRL(confirmGroup.amount)} cada). Total liberado do quadro de pendências:{' '}
                   <strong>
