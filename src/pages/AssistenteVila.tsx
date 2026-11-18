@@ -669,7 +669,14 @@ export default function AssistenteVila() {
             {safeMessages.map((msg, idx) => {
               const isUser = msg.role === 'user'
               const content = msg.content || ''
-              const report = !isUser ? extractVilaReport(content) : null
+              let report: VilaReportData | null = null
+              if (!isUser) {
+                try {
+                  report = extractVilaReport(content)
+                } catch {
+                  report = null
+                }
+              }
               // Gate: o fence ```o-vila-acao``` nunca aparece como texto bruto.
               const cleanText = !isUser
                 ? cleanOvilaActionContent(cleanMessageContent(content))

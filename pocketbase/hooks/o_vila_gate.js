@@ -131,9 +131,29 @@ routerAdd(
         })
       }
 
-      const wrapper = proposal.get('proposed_payload') || {}
+      // Campos "json" no JSVM podem voltar como string crua em record.get()
+      // (ex.: '{"action":"invoice_pay",...}'), o que fazia wrapper.action vir
+      // vazio e execute-action responder 400 "ação não suportada". Normaliza
+      // aceitando objeto OU string JSON em ambos os níveis.
+      let wrapper = proposal.get('proposed_payload') || {}
+      if (typeof wrapper === 'string') {
+        try {
+          wrapper = JSON.parse(wrapper)
+        } catch (_) {
+          wrapper = {}
+        }
+      }
+      if (!wrapper || typeof wrapper !== 'object') wrapper = {}
       const action = String(wrapper.action || '')
-      const payload = wrapper.payload && typeof wrapper.payload === 'object' ? wrapper.payload : {}
+      let payload = wrapper.payload
+      if (typeof payload === 'string') {
+        try {
+          payload = JSON.parse(payload)
+        } catch (_) {
+          payload = {}
+        }
+      }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) payload = {}
 
       const todayIso = new Date().toISOString().slice(0, 10)
       let resultSummary = ''
