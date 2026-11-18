@@ -3,7 +3,17 @@
  * de relatórios estruturados gerados pelo assistente nativo Ô Vila!
  */
 import { getOfficeSettings } from '@/services/office-settings'
-import html2pdf from 'html2pdf.js'
+
+// html2pdf.js é carregado sob demanda (dynamic import): um módulo pesado com
+// efeitos no escopo global não pode derrubar a montagem inteira da página
+// /assistente quando falha ao inicializar (causa do ErrorBoundary).
+let html2pdfModule: any = null
+async function loadHtml2pdf(): Promise<any> {
+  if (!html2pdfModule) {
+    html2pdfModule = (await import('html2pdf.js')).default
+  }
+  return html2pdfModule
+}
 
 export interface VilaReportData {
   title: string
@@ -514,6 +524,10 @@ export async function downloadVilaReportPdf(report: VilaReportData): Promise<str
     }
 
     // Executa o html2pdf para gerar e salvar diretamente o PDF
+    const html2pdf = await loadHtml2pdf()
+    if (typeof html2pdf !== 'function') {
+      throw new Error('Biblioteca de PDF indisponível neste momento.')
+    }
     await html2pdf().set(opt).from(container).save()
     return filename
   } finally {
