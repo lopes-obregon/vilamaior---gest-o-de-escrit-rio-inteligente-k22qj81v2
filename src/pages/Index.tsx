@@ -203,12 +203,13 @@ export default function Index() {
             }),
           emptyList,
         ),
-        // 8. Faturas em aberto (só os campos que os widgets usam; pageSize 5
-        //    para as "mais próximas do vencimento", sem carregar 50 registros
-        //    de ~50 campos)
+        // 8. Faturas em aberto (só os campos que os widgets usam). getList com
+        //    perPage 500 (máximo do PocketBase) para somar o TOTAL agregado real,
+        //    não apenas uma página — mantém o tipo compatível com o fallback
+        //    emptyList (getFullList devolve array e quebrava o typecheck).
         safeQuery(
           () =>
-            pb.collection('invoices').getFullList({
+            pb.collection('invoices').getList(1, 500, {
               filter: "status = 'pendente' || status = 'em_atraso'",
               sort: 'due_date',
               expand: 'client_id',
