@@ -340,7 +340,7 @@ export default function Financeiro() {
 
             {activeSection === 'fluxo-caixa' && (
               <FinanceErrorBoundary>
-                <CashFlowPanel transactions={transactions} invoices={invoices} />
+                <CashFlowPanel invoices={invoices} />
               </FinanceErrorBoundary>
             )}
 

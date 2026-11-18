@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { AlertTriangle, TrendingUp, ArrowUpRight, ArrowDownRight, Wallet } from 'lucide-react'
 import type { Transaction } from '@/services/transactions'
 import type { Invoice } from '@/services/invoices'
+import { CashFlowDataStatus, useCashFlowData } from '@/components/finance/cashflow-data-status'
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -17,11 +18,14 @@ import {
 } from 'recharts'
 
 interface CashFlowPanelProps {
-  transactions: Transaction[]
   invoices: Invoice[]
 }
 
-export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPanelProps) {
+export function CashFlowPanel({ invoices = [] }: CashFlowPanelProps) {
+  // O painel carrega os próprios dados: busca paginada e server-side por
+  // período (paid_date) — antes, a lista completa da página estourava o
+  // timeout do backend (HTTP 400) e a tela engolia o erro como R$ 0,00.
+  const { transactions, loading, error, reload } = useCashFlowData()
   // 1. Filtrar movimentações dos últimos 90 dias e agrupar por dia / semana
   const { chartData, categoryBreakdown, totals90Days, forecast7Days } = useMemo(() => {
     const now = new Date()
@@ -136,6 +140,9 @@ export function CashFlowPanel({ transactions = [], invoices = [] }: CashFlowPane
 
   return (
     <div className="space-y-4">
+      {/* Estado de carga/falha da busca: nunca renderizar R$ 0,00 como se fosse real */}
+      <CashFlowDataStatus loading={loading} error={error} onRetry={reload} />
+
       {/* Alerta in-app se o saldo previsto dos próximos 7 dias for inferior a R$ 5.000,00 */}
       {forecast7Days < 5000 && (
         <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl flex items-start gap-3 text-amber-900 animate-fade-in shadow-xs">
