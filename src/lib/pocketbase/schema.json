@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-18T22:04:15.431Z",
+  "generatedAt": "2026-11-18T22:49:40.121Z",
   "collections": [
     {
       "name": "users",
@@ -3423,6 +3423,70 @@
       ],
       "indexes": [
         "CREATE UNIQUE INDEX idx_ovila_prompt_hist_slug_ver ON ovila_prompt_history (agent_slug, version)"
+      ]
+    },
+    {
+      "name": "ai_chat_messages",
+      "type": "base",
+      "apiRules": {
+        "list": "user_id = @request.auth.id || @request.auth.role = \"admin\" || @request.auth.role = \"contador\" || @request.auth.role = \"staff\" || @request.auth.role = \"employee\"",
+        "view": "user_id = @request.auth.id || @request.auth.role = \"admin\" || @request.auth.role = \"contador\" || @request.auth.role = \"staff\" || @request.auth.role = \"employee\"",
+        "create": "@request.auth.id != \"\"",
+        "update": null,
+        "delete": "@request.auth.role = \"admin\""
+      },
+      "fields": [
+        {
+          "name": "conversation_id",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "agent_slug",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "role",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["user", "assistant"]
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "user_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_ai_chat_messages_conv ON ai_chat_messages (conversation_id, created)",
+        "CREATE INDEX idx_ai_chat_messages_user ON ai_chat_messages (user_id)",
+        "CREATE INDEX idx_ai_chat_messages_agent ON ai_chat_messages (agent_slug)"
       ]
     }
   ]

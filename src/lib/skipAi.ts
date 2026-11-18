@@ -59,20 +59,11 @@ export interface OpenAIChatStreamChunk {
   }>
 }
 
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params?: Record<string, unknown>
-  created?: string
-}
-
 export type AgentChatStreamEvent =
   | { type: 'chunk'; content: string }
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
-  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -148,22 +139,6 @@ function narrowCitations(v: unknown): AgentCitation[] | undefined {
   if (!Array.isArray(v)) return undefined
   const out = v.filter(isAgentCitation)
   return out.length > 0 ? out : undefined
-}
-
-function narrowActionProposal(v: unknown): AgentActionProposal | undefined {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
-  const p = v as Record<string, unknown>
-  if (typeof p.proposal_id !== 'string' || !p.proposal_id) return undefined
-  return {
-    proposal_id: p.proposal_id,
-    action_type: typeof p.action_type === 'string' ? p.action_type : 'other',
-    summary: typeof p.summary === 'string' ? p.summary : '',
-    params:
-      p.params && typeof p.params === 'object' && !Array.isArray(p.params)
-        ? (p.params as Record<string, unknown>)
-        : undefined,
-    created: typeof p.created === 'string' ? p.created : undefined,
-  }
 }
 
 // Filter `listMessages` to match the streamed view (drops empty-content tool-call assistants and role:'tool' rows).
@@ -258,13 +233,6 @@ export async function* parseAgentChatStream(
         if (items) yield { type: 'citations', items }
         break
       }
-      case 'action_proposal': {
-        // Proposta do gate do Ô Vila (Fase 1.1). Malformado é ignorado —
-        // nunca derruba o stream nem a página.
-        const proposal = narrowActionProposal(parsed)
-        if (proposal) yield { type: 'action_proposal', proposal }
-        break
-      }
       case 'done': {
         const v = parsed as { conversation_id?: unknown; message_id?: unknown }
         if (typeof v?.conversation_id === 'string' && typeof v?.message_id === 'string') {
@@ -287,8 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação de gravação emitida pelo gate do Ô Vila (aguardando confirmação humana). */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -364,9 +330,6 @@ export async function streamAgentChat(
       case 'citations':
         citations = event.items
         handlers.onCitations?.(event.items)
-        break
-      case 'action_proposal':
-        handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
         sawDone = true
