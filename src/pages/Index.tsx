@@ -208,7 +208,7 @@ export default function Index() {
         //    de ~50 campos)
         safeQuery(
           () =>
-            pb.collection('invoices').getList(1, 5, {
+            pb.collection('invoices').getFullList({
               filter: "status = 'pendente' || status = 'em_atraso'",
               sort: 'due_date',
               expand: 'client_id',
@@ -299,7 +299,8 @@ export default function Index() {
         })
         .slice(0, 5)
 
-      // Faturas em aberto
+      // Faturas em aberto — lista completa (todas pendente/em_atraso), para que
+      // o total dos cards bata com o Checklist do Gestor e com o banco.
       const openInvoicesItems = Array.isArray(openInvoicesRes?.items)
         ? openInvoicesRes.items.filter(Boolean)
         : []
@@ -307,7 +308,9 @@ export default function Index() {
         const val = Number(inv?.amount)
         return sum + (!isNaN(val) && isFinite(val) ? val : 0)
       }, 0)
+      // "Próximas do vencimento" continua mostrando só as 3 mais próximas.
       const upcomingInvoices = openInvoicesItems.slice(0, 3)
+      const openInvoicesCount = openInvoicesItems.length
 
       // Contas vencidas (type = saida, date <= hoje, não pagas, ativas)
       const rawPendingTrans = Array.isArray(pendingTransRes?.items)
@@ -326,7 +329,7 @@ export default function Index() {
       })
 
       setData({
-        openInvoicesCount: Number(openInvoicesRes?.totalItems) || 0,
+        openInvoicesCount: openInvoicesCount || 0,
         openInvoicesTotal: !isNaN(openInvoicesTotal) ? openInvoicesTotal : 0,
         upcomingInvoices,
         activeContractsTotalMonthly: !isNaN(totalMrr) ? totalMrr : 0,

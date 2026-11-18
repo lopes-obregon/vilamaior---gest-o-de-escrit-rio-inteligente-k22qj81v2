@@ -48,13 +48,27 @@ export const markTransactionAsPaid = (id: string, paidDate: string) =>
 
 export const getTransactions = () =>
   dedupeRequest('transactions:fullList', () =>
-    withRetry(() =>
-      pb.collection('transactions').getFullList<Transaction>({
-        sort: '-date',
-        expand: 'created_by',
-        filter: 'is_active = true || is_active = null',
-      }),
-    ),
+    withRetry(async () => {
+      // A coleção de transações é grande (milhares de lançamentos) e o join
+      // expand=created_by estourava o timeout de 30s do backend (HTTP 400),
+      // o que deixava Fluxo de Caixa e Resumo zerados: a busca falhava e a
+      // tela engolia o erro silenciosamente. Busca sem expand resolve.
+      try {
+        return await pb.collection('transactions').getFullList<Transaction>({
+          sort: '-date',
+          filter: 'is_active = true || is_active = null',
+        })
+      } catch (err) {
+        // Fallback: janela relevante (120 dias para trás + futuros) para que o
+        // Fluxo de Caixa (90 dias) e a previsão de 7 dias sigam funcionando
+        // mesmo quando a lista completa não couber no timeout.
+        const start = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+        return await pb.collection('transactions').getFullList<Transaction>({
+          sort: '-date',
+          filter: `(is_active = true || is_active = null) && date >= '${start}'`,
+        })
+      }
+    }),
   )
 
 export const createTransaction = (data: TransactionFormData) =>

@@ -50,10 +50,11 @@ export function OpenInvoicesWidget({
         <div>
           <CardTitle className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
             <Receipt className="w-4 h-4 text-rose-600" />
-            Faturas em Aberto
+            Faturas em Aberto (pendente + em atraso)
           </CardTitle>
           <p className="text-xs text-slate-500 mt-0.5">
-            {safeCount} {safeCount === 1 ? 'fatura pendente' : 'faturas pendentes'}
+            {safeCount} {safeCount === 1 ? 'fatura em aberto' : 'faturas em aberto'} — mesma base do
+            Checklist do Gestor
           </p>
         </div>
         <div className="w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
