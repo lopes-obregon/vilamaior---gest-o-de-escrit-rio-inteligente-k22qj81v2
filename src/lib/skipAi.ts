@@ -59,11 +59,15 @@ export interface OpenAIChatStreamChunk {
   }>
 }
 
+// Proposta de ação de gravação emitida pelo gate do Ô Vila (Fase 1.1):
+// o backend pausa o tool call de escrita e pede confirmação humana.
 export interface AgentActionProposal {
   proposal_id: string
-  action: string
+  action_type: string
   summary: string
-  payload?: Record<string, unknown>
+  params?: Record<string, unknown>
+  preview?: Record<string, unknown> | null
+  created?: string
 }
 
 export type AgentChatStreamEvent =
@@ -242,15 +246,23 @@ export async function* parseAgentChatStream(
         break
       }
       case 'action_proposal': {
-        const v = parsed as Partial<AgentActionProposal>
-        if (typeof v?.proposal_id === 'string' && typeof v?.summary === 'string') {
+        const v = parsed as { proposal?: unknown }
+        const p = v?.proposal as Record<string, unknown> | undefined
+        if (
+          p &&
+          typeof p.proposal_id === 'string' &&
+          typeof p.action_type === 'string' &&
+          typeof p.summary === 'string'
+        ) {
           yield {
             type: 'action_proposal',
             proposal: {
-              proposal_id: v.proposal_id,
-              action: typeof v.action === 'string' ? v.action : 'other',
-              summary: v.summary,
-              payload: v.payload && typeof v.payload === 'object' ? v.payload : undefined,
+              proposal_id: p.proposal_id,
+              action_type: p.action_type,
+              summary: p.summary,
+              params: (p.params ?? undefined) as Record<string, unknown> | undefined,
+              preview: (p.preview ?? null) as Record<string, unknown> | null,
+              created: typeof p.created === 'string' ? p.created : undefined,
             },
           }
         }
