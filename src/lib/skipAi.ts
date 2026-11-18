@@ -59,11 +59,19 @@ export interface OpenAIChatStreamChunk {
   }>
 }
 
+export interface AgentActionProposal {
+  proposal_id: string
+  action: string
+  summary: string
+  payload?: Record<string, unknown>
+}
+
 export type AgentChatStreamEvent =
   | { type: 'chunk'; content: string }
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
+  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -233,6 +241,21 @@ export async function* parseAgentChatStream(
         if (items) yield { type: 'citations', items }
         break
       }
+      case 'action_proposal': {
+        const v = parsed as Partial<AgentActionProposal>
+        if (typeof v?.proposal_id === 'string' && typeof v?.summary === 'string') {
+          yield {
+            type: 'action_proposal',
+            proposal: {
+              proposal_id: v.proposal_id,
+              action: typeof v.action === 'string' ? v.action : 'other',
+              summary: v.summary,
+              payload: v.payload && typeof v.payload === 'object' ? v.payload : undefined,
+            },
+          }
+        }
+        break
+      }
       case 'done': {
         const v = parsed as { conversation_id?: unknown; message_id?: unknown }
         if (typeof v?.conversation_id === 'string' && typeof v?.message_id === 'string') {
@@ -255,6 +278,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -330,6 +354,9 @@ export async function streamAgentChat(
       case 'citations':
         citations = event.items
         handlers.onCitations?.(event.items)
+        break
+      case 'action_proposal':
+        handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
         sawDone = true
