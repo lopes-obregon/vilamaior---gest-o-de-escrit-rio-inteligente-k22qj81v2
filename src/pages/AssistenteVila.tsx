@@ -37,6 +37,7 @@ import {
   printVilaReport,
   type VilaReportData,
 } from '@/lib/vila-report'
+import { extractOvilaAction, cleanOvilaActionContent, proposeOvilaAction } from '@/lib/ovila-gate'
 import { toast } from 'sonner'
 import { formatBRDateTime } from '@/lib/date-utils'
 
@@ -110,7 +111,13 @@ export default function AssistenteVila() {
       setErrorNotice(null)
       try {
         const msgs = await oVilaAgentService.listMessages(convId, target)
-        setMessages(Array.isArray(msgs) ? msgs : [])
+        // O fence ```o-vila-acao``` fica gravado no histórico do agente, mas
+        // nunca deve aparecer como texto bruto na conversa.
+        setMessages(
+          (Array.isArray(msgs) ? msgs : []).map((m) =>
+            m.role === 'assistant' ? { ...m, content: cleanOvilaActionContent(m.content) } : m,
+          ),
+        )
       } catch (err: any) {
         console.warn('[AssistenteVila] Falha ao carregar mensagens:', err)
         setMessages([])
@@ -241,10 +248,13 @@ export default function AssistenteVila() {
         agentTarget: currentAgent,
         signal: controller.signal,
         onChunk: (_, accumulated) => {
+          // Durante o stream, o fence bruto ```o-vila-acao``` não é exibido
+          // (o bloco é removido na resposta completa; aqui só ocultamos o marcador).
+          const display = accumulated.replace(/```o-vila-acao[\s\S]*$/i, '').trimEnd()
           setMessages((prev) => {
             const safe = Array.isArray(prev) ? prev : []
             return safe.map((m) =>
-              m.id === botMsgId ? { ...m, content: accumulated, role: 'assistant' as const } : m,
+              m.id === botMsgId ? { ...m, content: display, role: 'assistant' as const } : m,
             )
           })
         },
@@ -256,14 +266,39 @@ export default function AssistenteVila() {
 
       // Se a resposta chegou completa mas o chunk não disparou
       if (result?.content) {
+        // Gate (Fase 1.1): a resposta pode conter o fence ```o-vila-acao```
+        // com a ação de gravação proposta. Nesse caso o bloco bruto é
+        // removido da mensagem exibida, a proposta é registrada no backend
+        // (POST /o-vila/propose-action) e o card Confirmar/Cancelar aparece.
+        const gateAction = extractOvilaAction(result.content)
+        const displayContent = gateAction ? cleanOvilaActionContent(result.content) : result.content
         setMessages((prev) => {
           const safe = Array.isArray(prev) ? prev : []
           return safe.map((m) =>
             m.id === botMsgId
-              ? { ...m, content: m.content || result.content, role: 'assistant' as const }
+              ? { ...m, content: m.content || displayContent, role: 'assistant' as const }
               : m,
           )
         })
+
+        if (gateAction && currentAgent === 'operacional') {
+          try {
+            const proposal = await proposeOvilaAction({
+              action: gateAction.action,
+              payload: gateAction.payload,
+              summary: gateAction.summary,
+              conversationId: result?.conversationId || activeConvId,
+              userMessage: cleanText,
+              userId: user?.id,
+            })
+            setActiveProposal(proposal)
+          } catch (gateErr: any) {
+            console.error('[AssistenteVila] Falha ao registrar proposta do gate:', gateErr)
+            setErrorNotice(
+              gateErr?.message || 'Não foi possível registrar a proposta de ação. Tente novamente.',
+            )
+          }
+        }
       }
 
       if (result?.conversationId && result.conversationId !== activeConvId) {
@@ -635,7 +670,10 @@ export default function AssistenteVila() {
               const isUser = msg.role === 'user'
               const content = msg.content || ''
               const report = !isUser ? extractVilaReport(content) : null
-              const cleanText = !isUser ? cleanMessageContent(content) : content
+              // Gate: o fence ```o-vila-acao``` nunca aparece como texto bruto.
+              const cleanText = !isUser
+                ? cleanOvilaActionContent(cleanMessageContent(content))
+                : content
               let dateStr = ''
               if (msg.created) {
                 try {

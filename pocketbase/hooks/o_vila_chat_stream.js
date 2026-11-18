@@ -651,6 +651,58 @@ routerAdd(
         id: body.conversation_id || null,
       })
 
+      // -------------------------------------------------------------
+      // 8.1 FASE 1.3 — LOG DE USO: toda conversa direta do usuário é
+      // registrada em ai_usage_logs (action_type = chat_direct), para que
+      // apareça em "Uso do Agente IA". Nunca falha o chat por causa do log.
+      // OBS: registramos apenas a mensagem de ENTRADA aqui — após $response.stream
+      // o callback não tem mais acesso ao conteúdo agregado da resposta, e o
+      // iterador nativo do agente não expõe os chunks acumulados ao hook.
+      // -------------------------------------------------------------
+      try {
+        const usageCol = $app.findCollectionByNameOrId('ai_usage_logs')
+        const usage = new Record(usageCol)
+        usage.set('agent_slug', 'o-vila')
+        usage.set('user_id', userId)
+        usage.set('action_type', 'chat_direct')
+        usage.set('input_summary', rawMessage.substring(0, 200))
+        usage.set('output_summary', 'Conversa direta no chat do Assistente (agente Ô Vila).')
+        usage.set('status', 'success')
+        usage.set('accessed_data', { conversation_id: conv.id })
+        $app.save(usage)
+      } catch (usageErr) {
+        $app
+          .logger()
+          .warn('[o-vila-stream] Falha ao gravar ai_usage_logs (chat_direct):', usageErr.message)
+      }
+
+      // -------------------------------------------------------------
+      // 8.2 GATE DE CONFIRMAÇÃO (Fase 1.1) — detectar intenção de ESCRITA na
+      // mensagem. Se detectada, o agente NÃO executa: responde apenas com um
+      // fence ```o-vila-acao``` (JSON tool_name/payload/summary) + frase curta.
+      // O frontend extrai esse bloco, chama /o-vila/propose-action e mostra o
+      // card Confirmar/Cancelar; nada é gravado sem confirmação humana.
+      // -------------------------------------------------------------
+      let gateDirective = ''
+      const writeIntentRegex =
+        /(crie fatura|criar fatura|nova fatura|d[êe] baixa|dar baixa|marque como paga|marcar como paga|cancelar fatura|edite o valor|editar valor|lan[çc]e|registre pagamento)/i
+      if (writeIntentRegex.test(rawMessage)) {
+        gateDirective =
+          '\n\n' +
+          '[DIRETRIZ OBRIGATÓRIA DO SISTEMA — GATE DE CONFIRMAÇÃO HUMANA]:\n' +
+          'A mensagem do usuário pede uma AÇÃO DE ESCRITA/GRAVAÇÃO no sistema (criar fatura, dar baixa, marcar como paga, cancelar fatura, editar valor, lançar pagamento).\n' +
+          'REGRAS ABSOLUTAS:\n' +
+          '1. NÃO execute nenhuma ferramenta de escrita/gravação e NÃO afirme que executou, gravou ou criou nada.\n' +
+          '2. Responda APENAS com um bloco de código cercado no formato exato ```o-vila-acao ... ``` contendo JSON válido com estas chaves:\n' +
+          '   {"tool_name": "create_invoice" | "pay_invoice" | "cancel_invoice" | "update_invoice", "payload": {...}, "summary": "descrição em português do que vai fazer, com valores, cliente e datas"}\n' +
+          '   - create_invoice: payload {client_id, client_name, amount, due_date, invoice_number?, items?}\n' +
+          '   - pay_invoice: payload {invoice_id, invoice_number?, amount?, paid_date?, description?, category?, account_type?}\n' +
+          '   - cancel_invoice: payload {invoice_id, invoice_number?}\n' +
+          '   - update_invoice: payload {invoice_id, invoice_number?, amount?, due_date?}\n' +
+          '3. Use os dados que já possui da conversa (ids de faturas/clientes lidos por ferramentas de leitura). Se faltar dado essencial (ex.: client_id ou valor), pergunte ao usuário em vez de emitir o bloco.\n' +
+          '4. FORA do bloco, escreva uma única frase curta dizendo que preparou a ação e aguarda a confirmação do usuário no card abaixo.\n\n'
+      }
+
       // Monta mensagem agregada
       let finalAgentMessage = ''
       if (officialSourcesInstruction) finalAgentMessage += officialSourcesInstruction
@@ -661,6 +713,7 @@ routerAdd(
       if (webLinkNotice) finalAgentMessage += webLinkNotice
       if (learnedNotice) finalAgentMessage += learnedNotice
       if (retrievedContext) finalAgentMessage += retrievedContext
+      if (gateDirective) finalAgentMessage += gateDirective
 
       finalAgentMessage +=
         'Mensagem do interlocutor: ' + (rawMessage || '(Anexo enviado sem texto adicional)')
