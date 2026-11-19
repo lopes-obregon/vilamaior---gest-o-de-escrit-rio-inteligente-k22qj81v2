@@ -1,5 +1,5 @@
 import { useAuth } from '@/hooks/use-auth'
-import { Clock } from 'lucide-react'
+import { Clock, RefreshCw } from 'lucide-react'
 import { useEffect, useState, useCallback } from 'react'
 import { useRealtime } from '@/hooks/use-realtime'
 import pb from '@/lib/pocketbase/client'
@@ -80,6 +80,7 @@ export default function Index() {
     recentActivity: [],
   })
   const [loading, setLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState<string | null>(null)
 
   const loadDashboardData = useCallback(async () => {
     try {
@@ -347,6 +348,7 @@ export default function Index() {
       })
     } catch (err) {
       console.error('Erro ao carregar métricas do dashboard:', err)
+      setDashboardError(err instanceof Error ? err.message : String(err ?? 'erro desconhecido'))
     } finally {
       setLoading(false)
     }
@@ -387,6 +389,28 @@ export default function Index() {
           <span>Atualizado em tempo real</span>
         </div>
       </div>
+
+      {/* Banner de erro de carregamento (não derruba a página) */}
+      {dashboardError && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="flex items-center gap-2 text-xs text-amber-800">
+            <Clock className="w-4 h-4 shrink-0" />
+            <span>Alguns dados do painel não puderam ser carregados: {dashboardError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDashboardError(null)
+              setLoading(true)
+              loadDashboardData()
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 transition-colors shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Tentar novamente
+          </button>
+        </div>
+      )}
 
       {/* 3 Widgets Resumidos no Topo com Boundary individual */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
