@@ -49,18 +49,6 @@ export interface DisplayMessage {
   created: string
 }
 
-// Proposta de ação de gravação emitida pelo gate do Ô Vila via SSE
-// `action_proposal` (aguardando confirmação humana no card do chat).
-// Formato consumido por src/lib/ovila-gate.ts, src/services/agent.ts,
-// src/components/assistant/action-proposal-card.tsx e src/pages/AssistenteVila.tsx.
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created?: string
-}
-
 export interface OpenAIChatStreamChunk {
   id?: string
   model?: string
@@ -78,7 +66,6 @@ export type AgentChatStreamEvent =
   | { type: 'citations'; items: AgentCitation[] }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
-  | { type: 'action_proposal'; proposal: AgentActionProposal }
 
 interface SseBlock {
   event: string
@@ -259,26 +246,6 @@ export async function* parseAgentChatStream(
         yield { type: 'error', message: msg }
         break
       }
-      case 'action_proposal': {
-        // Evento do gate do Ô Vila: proposta de gravação aguardando confirmação.
-        const v = parsed as Record<string, unknown>
-        if (typeof v?.proposal_id === 'string' && v.proposal_id && typeof v?.summary === 'string') {
-          yield {
-            type: 'action_proposal',
-            proposal: {
-              proposal_id: v.proposal_id,
-              action_type: typeof v.action_type === 'string' ? v.action_type : 'other',
-              summary: v.summary,
-              params:
-                v.params && typeof v.params === 'object' && !Array.isArray(v.params)
-                  ? (v.params as Record<string, unknown>)
-                  : {},
-              created: typeof v.created === 'string' ? v.created : undefined,
-            },
-          }
-        }
-        break
-      }
     }
   }
 }
@@ -288,7 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -364,9 +330,6 @@ export async function streamAgentChat(
       case 'citations':
         citations = event.items
         handlers.onCitations?.(event.items)
-        break
-      case 'action_proposal':
-        handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
         sawDone = true

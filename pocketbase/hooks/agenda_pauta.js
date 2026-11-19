@@ -73,15 +73,25 @@ routerAdd(
 
       try {
         let filterMsg = ''
+        let filterParams = {}
         if (targetClientId) {
-          filterMsg = `client_id = "${targetClientId}"`
+          filterMsg = 'client_id = {:client_id}'
+          filterParams = { client_id: targetClientId }
         } else if (phone) {
           const cleanPhone = phone.replace(/\D/g, '')
-          filterMsg = `phone ~ "${cleanPhone.slice(-8)}"`
+          filterMsg = 'phone ~ {:phone_suffix}'
+          filterParams = { phone_suffix: cleanPhone.slice(-8) }
         }
 
         if (filterMsg) {
-          const msgs = $app.findRecordsByFilter('whatsapp_messages', filterMsg, '-created', 15, 0)
+          const msgs = $app.findRecordsByFilter(
+            'whatsapp_messages',
+            filterMsg,
+            '-created',
+            15,
+            0,
+            filterParams,
+          )
           // Ordenar do mais antigo para o mais recente para coerência de diálogo
           msgs.reverse()
           waCount = msgs.length
@@ -118,10 +128,11 @@ routerAdd(
         try {
           const invs = $app.findRecordsByFilter(
             'invoices',
-            `client_id = "${targetClientId}" && (status = "pendente" || status = "em_atraso")`,
+            `client_id = {:cid} && (status = 'pendente' || status = 'em_atraso')`,
             'due_date',
             5,
             0,
+            { cid: targetClientId },
           )
           if (invs.length > 0) {
             const lines = []
@@ -150,10 +161,11 @@ routerAdd(
         try {
           const tasks = $app.findRecordsByFilter(
             'tasks',
-            `client_id = "${targetClientId}" && status != "concluido"`,
+            `client_id = {:cid} && status != 'concluido'`,
             'due_date',
             6,
             0,
+            { cid: targetClientId },
           )
           if (tasks.length > 0) {
             const lines = []
@@ -181,10 +193,11 @@ routerAdd(
         try {
           const docs = $app.findRecordsByFilter(
             'documents',
-            `client_id = "${targetClientId}"`,
+            'client_id = {:cid}',
             '-created',
             5,
             0,
+            { cid: targetClientId },
           )
           if (docs.length > 0) {
             const lines = []

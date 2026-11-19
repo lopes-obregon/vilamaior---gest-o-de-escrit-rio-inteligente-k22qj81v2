@@ -495,7 +495,7 @@ routerAdd(
           try {
             matchingRecords = $app.findRecordsByFilter(
               'knowledge_base',
-              'category = "mei"',
+              "category = 'mei'",
               '-updated',
               4,
               0,
@@ -505,7 +505,7 @@ routerAdd(
 
         if (matchingRecords.length === 0 && queryTerms.length > 0) {
           const filterClauses = queryTerms.map(
-            (t) => '(title ~ "' + t + '" || content ~ "' + t + '")',
+            (t) => "(title ~ '" + t + "' || content ~ '" + t + "')",
           )
           const filterExpr = filterClauses.join(' || ')
           try {
@@ -601,7 +601,7 @@ routerAdd(
           const nowIso = new Date().toISOString()
           const upcomingAppts = $app.findRecordsByFilter(
             'appointments',
-            'status != "cancelado"',
+            "status != 'cancelado'",
             'start_date',
             10,
             0,
@@ -613,7 +613,7 @@ routerAdd(
           try {
             const gConfigs = $app.findRecordsByFilter(
               'google_calendar_config',
-              'status = "conectado"',
+              "status = 'conectado'",
               '',
               1,
               0,

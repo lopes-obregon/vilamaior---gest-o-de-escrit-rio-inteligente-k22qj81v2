@@ -150,9 +150,11 @@ routerAdd(
       let historyRecords = []
       try {
         // Buscar por correspondência estrita ou variações de telefone
-        const filterStr = `phone ~ "${resolvedPhone.slice(-8)}"`
+        const filterStr = 'phone ~ {:phone_suffix}'
         historyRecords =
-          $app.findRecordsByFilter('whatsapp_messages', filterStr, '-created', 20, 0) || []
+          $app.findRecordsByFilter('whatsapp_messages', filterStr, '-created', 20, 0, {
+            phone_suffix: resolvedPhone.slice(-8),
+          }) || []
       } catch (histErr) {
         console.warn('[whatsapp_ai_reply] Erro ao buscar histórico de mensagens:', histErr)
       }
@@ -218,7 +220,7 @@ routerAdd(
         try {
           const admins = $app.findRecordsByFilter(
             'users',
-            'role = "admin" || role = "contador"',
+            "role = 'admin' || role = 'contador'",
             '-created',
             1,
             0,
