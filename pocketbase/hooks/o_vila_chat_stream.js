@@ -20,11 +20,28 @@ routerAdd(
       try {
         $ai.agent('o-vila')
       } catch (agentErr) {
-        $app.logger().error('Agente nativo o-vila indisponível no pb_hook:', agentErr.message)
+        console.error(
+          '[o-vila-stream] Agente nativo o-vila indisponível:',
+          agentErr && agentErr.message,
+        )
         return e.json(503, {
-          error: 'Agente Operacional do Sistema (Ô Vila) não inicializado no backend.',
+          error:
+            'O agente Ô Vila não está inicializado no backend (' +
+            String((agentErr && agentErr.message) || 'erro desconhecido') +
+            ').',
         })
       }
+
+      // Log VISÍVEL de entrada (console.* aparece no stream "hooks" do painel;
+      // $app.logger() vai apenas para o log interno e é invisível lá).
+      try {
+        console.log(
+          '[o-vila-stream] request recebida user=' +
+            userId +
+            ' msg_len=' +
+            String((rawMessage || '').length),
+        )
+      } catch (_) {}
 
       const gatewayUrl = $os.getenv('SKIP_AI_GATEWAY_URL') || ''
       const gatewayKey = $os.getenv('SKIP_AI_GATEWAY_API_KEY') || ''
@@ -63,7 +80,7 @@ routerAdd(
               sttFailed = true
             }
           } catch (sttErr) {
-            $app.logger().warn('Erro no gateway STT de áudio', 'error', sttErr.message)
+            console.warn('[o-vila-stream] Erro no gateway STT de áudio:', sttErr && sttErr.message)
             sttFailed = true
           }
         } else {
@@ -143,7 +160,10 @@ routerAdd(
               visionUnavailable = true
             }
           } catch (visionErr) {
-            $app.logger().warn('Erro na visão multimodal do gateway', 'error', visionErr.message)
+            console.warn(
+              '[o-vila-stream] Erro na visão multimodal do gateway:',
+              visionErr && visionErr.message,
+            )
             visionUnavailable = true
           }
         } else {
