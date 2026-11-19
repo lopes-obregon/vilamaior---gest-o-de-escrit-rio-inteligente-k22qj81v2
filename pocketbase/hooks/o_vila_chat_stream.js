@@ -248,15 +248,12 @@ routerAdd(
               ' ou bloqueio de acesso. Explique honestamente ao usuário que a página não pôde ser lida por restrição de rede ou login obrigatório.]\n\n'
           }
         } catch (fetchErr) {
-          $app
-            .logger()
-            .warn(
-              'Erro ao buscar link enviado no chat',
-              'url',
-              targetUrl,
-              'error',
-              fetchErr.message,
-            )
+          console.warn(
+            '[o-vila-stream] Erro ao buscar link enviado no chat:',
+            targetUrl,
+            'erro:',
+            fetchErr && fetchErr.message,
+          )
           webLinkNotice =
             '[AVISO DE NAVEGAÇÃO: Não foi possível acessar o link "' +
             targetUrl +
@@ -347,9 +344,10 @@ routerAdd(
             }
           }
         } catch (searchErr) {
-          $app
-            .logger()
-            .warn('Busca de social listening externa indisponível', 'error', searchErr.message)
+          console.warn(
+            '[o-vila-stream] Busca de social listening externa indisponível:',
+            searchErr && searchErr.message,
+          )
         }
 
         socialListeningNotice =
@@ -467,9 +465,10 @@ routerAdd(
               '". Confirme ao gestor que este ensinamento foi salvo e será utilizado.]\n\n'
           }
         } catch (saveErr) {
-          $app
-            .logger()
-            .error('Falha ao salvar conhecimento a partir do chat', 'error', saveErr.message)
+          console.error(
+            '[o-vila-stream] Falha ao salvar conhecimento a partir do chat:',
+            saveErr && saveErr.message,
+          )
         }
       }
 
@@ -541,9 +540,10 @@ routerAdd(
             '\n\n(Instrução: utilize essas orientações da Base de Conhecimento para fundamentar a resposta com precisão e cite a Base de Conhecimento e as Fontes quando apropriado.)\n\n'
         }
       } catch (retrievalErr) {
-        $app
-          .logger()
-          .warn('Erro ao buscar knowledge_base para o Ô Vila', 'error', retrievalErr.message)
+        console.warn(
+          '[o-vila-stream] Erro ao buscar knowledge_base para o Ô Vila:',
+          retrievalErr && retrievalErr.message,
+        )
       }
 
       // -------------------------------------------------------------
@@ -657,9 +657,10 @@ routerAdd(
             '2. Se o usuário pedir para agendar ("Agende reunião com João amanhã às 15h"), utilize a ferramenta da coleção appointments para criar o registro. O sistema sincroniza automaticamente com o Google Calendar caso esteja conectado.\n' +
             '3. Se houver conflito de horário, alerte cordialmente o usuário e sugira horários livres.\n\n'
         } catch (agErr) {
-          $app
-            .logger()
-            .warn('Erro ao carregar contexto de agenda para o Ô Vila', 'error', agErr.message)
+          console.warn(
+            '[o-vila-stream] Erro ao carregar contexto de agenda para o Ô Vila:',
+            agErr && agErr.message,
+          )
         }
       }
 
@@ -687,22 +688,21 @@ routerAdd(
         userMsg.set('user_id', userId)
         $app.save(userMsg)
       } catch (persistErr) {
-        $app
-          .logger()
-          .warn('[o-vila-stream] Falha ao gravar ai_chat_messages (user):', persistErr.message)
+        console.warn(
+          '[o-vila-stream] Falha ao gravar ai_chat_messages (user):',
+          persistErr && persistErr.message,
+        )
       }
 
       // Log VISÍVEL de fluxo (diagnóstico 8.3): o logger do JSVM serializa
       // apenas strings, então objetos são passados via JSON.stringify.
       try {
-        $app
-          .logger()
-          .warn(
-            '[o-vila-stream] persist-check conversation=' +
-              conv.id +
-              ' user_message_len=' +
-              String((rawMessage || '').length),
-          )
+        console.log(
+          '[o-vila-stream] persist-check conversation=' +
+            conv.id +
+            ' user_message_len=' +
+            String((rawMessage || '').length),
+        )
       } catch (_) {}
 
       // -------------------------------------------------------------
@@ -725,9 +725,10 @@ routerAdd(
         usage.set('accessed_data', { conversation_id: conv.id })
         $app.save(usage)
       } catch (usageErr) {
-        $app
-          .logger()
-          .warn('[o-vila-stream] Falha ao gravar ai_usage_logs (chat_direct):', usageErr.message)
+        console.warn(
+          '[o-vila-stream] Falha ao gravar ai_usage_logs (chat_direct):',
+          usageErr && usageErr.message,
+        )
       }
 
       // -------------------------------------------------------------
@@ -772,12 +773,56 @@ routerAdd(
       finalAgentMessage +=
         'Mensagem do interlocutor: ' + (rawMessage || '(Anexo enviado sem texto adicional)')
 
-      const iter = $ai.agent('o-vila').chat({
-        user_id: userId,
-        conversation_id: conv.id,
-        message: finalAgentMessage.trim(),
-        stream: true,
-      })
+      // -------------------------------------------------------------
+      // 8.2.1 EXECUÇÃO COM RETRY ÚNICO: se a chamada ao runtime do agente
+      // falhar (erro de tool, gateway, timeout), tenta UMA segunda vez antes
+      // de cair no erro final. O erro é sempre logado com console.* para
+      // aparecer no stream "hooks" do painel.
+      // -------------------------------------------------------------
+      const agentChatCall = () =>
+        $ai.agent('o-vila').chat({
+          user_id: userId,
+          conversation_id: conv.id,
+          message: finalAgentMessage.trim(),
+          stream: true,
+        })
+
+      let iter = null
+      let chatError = null
+      try {
+        iter = agentChatCall()
+      } catch (chatErr1) {
+        chatError = chatErr1
+        console.warn(
+          '[o-vila-stream] Falha no 1o turno do agente, tentando retry único:',
+          chatErr1 && chatErr1.message,
+        )
+        try {
+          iter = agentChatCall()
+        } catch (chatErr2) {
+          chatError = chatErr2
+          console.error(
+            '[o-vila-stream] Falha também no retry do turno do agente:',
+            chatErr2 && chatErr2.message,
+          )
+        }
+      }
+
+      if (!iter) {
+        // As duas tentativas falharam ANTES de abrir o stream: responde com
+        // SSE de erro claro em português (o frontend mapeia para o banner).
+        e.response.header().set('Content-Type', 'text/event-stream')
+        e.response.header().set('Cache-Control', 'no-cache')
+        e.response.header().set('X-Conversation-Id', conv.id)
+        const failReason = String((chatError && chatError.message) || 'erro desconhecido')
+        console.error('[o-vila-stream] Turno do agente falhou após retry — motivo:', failReason)
+        const failMsg = {
+          message:
+            'O agente não conseguiu concluir a consulta agora. Tente novamente em instantes — se persistir, verifique a configuração do agente no painel.',
+        }
+        e.response.write('event: error\ndata: ' + JSON.stringify(failMsg) + '\n\n')
+        return
+      }
 
       e.response.header().set('Content-Type', 'text/event-stream')
       e.response.header().set('Cache-Control', 'no-cache')
@@ -827,19 +872,17 @@ routerAdd(
             }
           }
         } catch (listErr) {
-          $app.logger().warn('[o-vila-stream] Fallback listMessages falhou:', listErr.message)
+          console.warn('[o-vila-stream] Fallback listMessages falhou:', listErr && listErr.message)
         }
       }
 
       try {
-        $app
-          .logger()
-          .warn(
-            '[o-vila-stream] reply-check conversation=' +
-              conv.id +
-              ' reply_len=' +
-              String((replyText || '').length),
-          )
+        console.log(
+          '[o-vila-stream] reply-check conversation=' +
+            conv.id +
+            ' reply_len=' +
+            String((replyText || '').length),
+        )
       } catch (_) {}
 
       if (replyText && replyText.trim().length > 0) {
@@ -852,36 +895,41 @@ routerAdd(
           botMsg.set('user_id', userId)
           $app.save(botMsg)
           try {
-            $app
-              .logger()
-              .warn('[o-vila-stream] assistant saved id=' + botMsg.id + ' conversation=' + conv.id)
+            console.log(
+              '[o-vila-stream] assistant saved id=' + botMsg.id + ' conversation=' + conv.id,
+            )
           } catch (_) {}
         } catch (saveErr) {
-          $app
-            .logger()
-            .error(
-              '[o-vila-stream] ERRO ao gravar resposta do assistente em ai_chat_messages:',
-              saveErr.message,
-            )
+          console.error(
+            '[o-vila-stream] ERRO ao gravar resposta do assistente em ai_chat_messages:',
+            saveErr && saveErr.message,
+          )
         }
       } else {
-        $app
-          .logger()
-          .warn(
-            '[o-vila-stream] Resposta do assistente vazia (chunks e fallback) — nada gravado para a conversa ' +
-              conv.id,
-          )
+        console.warn(
+          '[o-vila-stream] Resposta do assistente vazia (chunks e fallback) — nada gravado para a conversa ' +
+            conv.id,
+        )
       }
     } catch (err) {
-      if (err instanceof SkipAiConfigError)
-        return e.json(503, { error: 'AI temporarily unavailable' })
-      if (err instanceof SkipAiAgentsError) {
-        const status = err.status || 500
-        return e.json(status, { error: status >= 500 ? 'agent request failed' : err.message })
+      console.error(
+        '[o-vila-stream] Erro não tratado no stream do chat (fora do turno do agente):',
+        err && err.message,
+      )
+      if (err instanceof SkipAiConfigError) {
+        return e.json(503, {
+          error:
+            'O agente está temporariamente indisponível (configuração de IA). Tente novamente em instantes.',
+        })
       }
-      if (err instanceof SkipAiError) {
-        const status = err.status || 502
-        return e.json(status, { error: status >= 500 ? 'AI temporarily unavailable' : err.message })
+      if (err instanceof SkipAiAgentsError || err instanceof SkipAiError) {
+        const status = (err && err.status) || 500
+        return e.json(status, {
+          error:
+            status >= 500
+              ? 'O agente não conseguiu concluir a consulta agora. Tente novamente em instantes — se persistir, verifique a configuração do agente no painel.'
+              : String(err.message || 'Requisição inválida ao agente.'),
+        })
       }
       throw err
     }

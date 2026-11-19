@@ -343,8 +343,17 @@ export default function AssistenteVila() {
         return
       }
       console.error('[AssistenteVila] Erro ao enviar mensagem:', err)
-      const errText =
-        err?.message || 'Ocorreu uma falha na comunicação com o agente. Tente novamente.'
+      const rawMessage = String(err?.message || '')
+      const isRuntimeError =
+        rawMessage === 'agent runtime error' ||
+        /runtime error|agent request failed|AI temporarily unavailable|Agent chat failed|stream ended before/i.test(
+          rawMessage,
+        )
+      // Erros brutos/ingleses do runtime de IA nunca são expostos ao usuário:
+      // são mapeados para uma mensagem clara em português.
+      const errText = isRuntimeError
+        ? 'O agente teve um erro interno ao consultar os dados. Tente novamente — se persistir, me avise para verificarmos os logs.'
+        : rawMessage || 'Ocorreu uma falha na comunicação com o agente. Tente novamente.'
       setErrorNotice(errText)
       setMessages((prev) => {
         const safe = Array.isArray(prev) ? prev : []
@@ -354,7 +363,9 @@ export default function AssistenteVila() {
                 ...m,
                 content:
                   m.content ||
-                  '⚠️ Desculpe, não consegui processar sua resposta no momento. Por favor, tente novamente.',
+                  (isRuntimeError
+                    ? '⚠️ O agente não conseguiu concluir a consulta agora. Tente novamente em instantes — se persistir, me avise para verificarmos os logs.'
+                    : '⚠️ Desculpe, não consegui processar sua resposta no momento. Por favor, tente novamente.'),
               }
             : m,
         )
