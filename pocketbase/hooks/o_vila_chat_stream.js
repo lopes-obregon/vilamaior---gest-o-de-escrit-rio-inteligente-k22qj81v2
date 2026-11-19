@@ -829,30 +829,129 @@ routerAdd(
       e.response.header().set('X-Conversation-Id', conv.id)
 
       // -------------------------------------------------------------
-      // 8.3 PERSISTÊNCIA DA RESPOSTA (best-effort): a resposta do assistente
-      // é o ACÚMULO dos chunks do stream (o iterador nativo expõe cada evento
-      // com .data, no formato Skip: { type: 'chunk', content: '...' }).
-      // Se o acúmulo vier vazio (ex.: falha antes do primeiro chunk), tenta
-      // recuperar a resposta do histórico do agente nativo (listMessages) —
-      // fallback. Qualquer falha = erro/warn VISÍVEL no log, o stream NUNCA
-      // quebra por causa da gravação. Sem funções de topo chamadas dentro de
-      // callbacks, sem Array.reverse/spread (restrições da JSVM).
-      // -------------------------------------------------------------
+      // 8.3 DRENO DO STREAM + PERSISTÊNCIA DA RESPOSTA (CORREÇÃO DEFINITIVA):
+      // $response.stream(e, iter, cb) drena o iterador EM PARALELO — o código
+      // desta rota continuava ANTES dos chunks chegarem, e o acumulador ficava
+      // sempre vazio (evidence 19/11: reply_len=0 com a resposta completa no
+      // navegador). Agora a PRÓPRIA rota itera o stream sincronamente,
+      // encaminha cada evento como SSE (mesmo formato que o cliente já
+      // consome: event: chunk|tool_call_start|... + data JSON) e acumula o
+      // texto real que sai para o cliente. A persistência abaixo então roda
+      // DEPOIS do fim do stream, com o texto verdadeiro.
       let streamReplyText = ''
-      $response.stream(e, iter, function (chunk) {
+      let sawDoneEvent = false
+      let streamErrText = ''
+
+      // PLANO B (só se o runtime não entregar iterador síncrono): drena via
+      // $response.stream e grava a resposta DENTRO do callback, no evento
+      // done — o handler já teria retornado, mas o callback ainda roda no
+      // drain, então a gravação lá dentro é o único lugar seguro.
+      if (typeof iter.next !== 'function') {
+        console.warn(
+          '[o-vila-stream] iterador sem .next() — usando $response.stream com gravação no callback',
+        )
+        let cbText = ''
+        $response.stream(e, iter, function (chunk) {
+          try {
+            let v = chunk
+            if (v && typeof v === 'object' && v.value !== undefined && v.type === undefined) {
+              v = v.value
+            }
+            if (!v) return
+            let c = ''
+            if (typeof v.content === 'string') c = v.content
+            else if (v.data && typeof v.data.content === 'string') c = v.data.content
+            if (c) cbText += c
+            const ev =
+              (typeof v.type === 'string' && v.type) ||
+              (typeof v.event === 'string' && v.event) ||
+              ''
+            if ((ev === 'done' || ev === 'error') && cbText.trim().length > 0) {
+              try {
+                const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
+                botMsg.set('conversation_id', conv.id)
+                botMsg.set('agent_slug', 'o-vila')
+                botMsg.set('role', 'assistant')
+                botMsg.set('content', cbText)
+                botMsg.set('user_id', userId)
+                $app.save(botMsg)
+                console.log('[o-vila-stream] assistant saved (callback-drain) id=' + botMsg.id)
+              } catch (cbSaveErr) {
+                console.error(
+                  '[o-vila-stream] ERRO ao gravar resposta (callback-drain):',
+                  cbSaveErr && cbSaveErr.message,
+                )
+              }
+            }
+          } catch (_) {}
+        })
+        return
+      }
+      const sseWrite = function (eventName, dataObj) {
         try {
-          // O iterador nativo pode entregar o evento como { type:'chunk',
-          // content:'...' } direto ou aninhado em .data / .event — aceitar
-          // todas as formas para nunca perder a resposta.
-          if (!chunk) return
-          let c = ''
-          if (typeof chunk.content === 'string') c = chunk.content
-          else if (chunk.data && typeof chunk.data.content === 'string') c = chunk.data.content
-          else if (chunk.event && chunk.event.content && typeof chunk.event.content === 'string')
-            c = chunk.event.content
-          if (c) streamReplyText += c
+          e.response.write('event: ' + eventName + '\ndata: ' + JSON.stringify(dataObj) + '\n\n')
         } catch (_) {}
-      })
+      }
+      try {
+        for (let guard = 0; guard < 100000; guard++) {
+          let step = null
+          try {
+            step = iter.next()
+          } catch (nextErr) {
+            streamErrText = String((nextErr && nextErr.message) || nextErr || 'erro no stream')
+            break
+          }
+          if (!step) break
+          let v = step
+          // Iterador JS clássico: { value, done } — ao esgotar, done=true e
+          // value indefinido: encerra o loop (sem girar no sentinel).
+          if (v && typeof v === 'object' && v.done === true) {
+            if (v.value === undefined || v.value === null) break
+            v = v.value
+          } else if (v && typeof v === 'object' && v.value !== undefined && v.type === undefined) {
+            v = v.value
+          }
+          if (v === undefined || v === null) break
+          if (typeof v === 'string') v = { type: 'chunk', content: v }
+
+          let evType = ''
+          let payload = v
+          if (typeof v.type === 'string') {
+            evType = v.type
+          } else if (typeof v.event === 'string') {
+            evType = v.event
+            payload = v.data !== undefined ? v.data : v
+          } else if (typeof v.content === 'string') {
+            evType = 'chunk'
+          } else {
+            continue
+          }
+
+          if (evType === 'done') sawDoneEvent = true
+          if (evType === 'error') {
+            streamErrText = String((payload && payload.message) || 'erro no stream do agente')
+          }
+
+          let c = ''
+          if (payload && typeof payload.content === 'string') c = payload.content
+          else if (payload && payload.data && typeof payload.data.content === 'string')
+            c = payload.data.content
+          if (c) streamReplyText += c
+
+          sseWrite(evType, payload)
+          if (evType === 'done' || evType === 'error') break
+        }
+      } catch (drainErr) {
+        streamErrText = String((drainErr && drainErr.message) || drainErr || 'erro no drain')
+      }
+      // O frontend (streamAgentChat) exige um evento done para encerrar o
+      // turno — sintetiza com o conversation_id local se o runtime não enviou.
+      if (!sawDoneEvent) {
+        sseWrite('done', { conversation_id: conv.id, message_id: '' })
+      }
+      if (streamErrText) {
+        console.error('[o-vila-stream] erro sinalizado pelo stream do agente:', streamErrText)
+      }
 
       let replyText = streamReplyText
       if (!replyText) {
@@ -881,11 +980,42 @@ routerAdd(
           '[o-vila-stream] reply-check conversation=' +
             conv.id +
             ' reply_len=' +
-            String((replyText || '').length),
+            String((replyText || '').length) +
+            ' saw_done=' +
+            String(sawDoneEvent),
         )
       } catch (_) {}
 
+      // IDEMPOTÊNCIA: se esta conversa JÁ tem uma mensagem de assistente com
+      // o mesmo texto gravada nos últimos minutos, não duplica (retry da rota
+      // ou re-execução do hook não pode criar resposta em dobro).
+      let alreadySaved = false
       if (replyText && replyText.trim().length > 0) {
+        try {
+          const recent = $app.findRecordsByFilter(
+            'ai_chat_messages',
+            "agent_slug = 'o-vila' && conversation_id = {:cid} && role = 'assistant'",
+            '-created',
+            5,
+            0,
+            { cid: conv.id },
+          )
+          for (let i = 0; i < recent.length; i++) {
+            const prev = String(recent[i].getString('content') || '')
+            if (prev && prev.length >= 80 && prev === replyText.trim()) {
+              alreadySaved = true
+              break
+            }
+          }
+        } catch (dupErr) {
+          console.warn(
+            '[o-vila-stream] checagem de duplicidade falhou (seguindo com a gravação):',
+            dupErr && dupErr.message,
+          )
+        }
+      }
+
+      if (replyText && replyText.trim().length > 0 && !alreadySaved) {
         try {
           const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
           botMsg.set('conversation_id', conv.id)
@@ -905,6 +1035,10 @@ routerAdd(
             saveErr && saveErr.message,
           )
         }
+      } else if (alreadySaved) {
+        try {
+          console.log('[o-vila-stream] resposta já gravada neste turno — não duplicada')
+        } catch (_) {}
       } else {
         console.warn(
           '[o-vila-stream] Resposta do assistente vazia (chunks e fallback) — nada gravado para a conversa ' +
