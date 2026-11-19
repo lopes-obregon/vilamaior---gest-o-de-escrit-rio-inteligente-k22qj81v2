@@ -41,26 +41,6 @@ export interface AgentMessage {
   created: string
 }
 
-// Proposta de ação do gate Ô Vila (fence ```o-vila-acao```) — emitida pelo
-// backend (POST /backend/v1/o-vila/propose-action) e confirmada no
-// ActionProposalCard. Campos usados por ovila-gate.ts, action-proposal-card.tsx,
-// AssistenteVila.tsx e services/agent.ts. NÃO remover de novo (já quebrou o
-// typecheck 3x).
-export interface AgentActionProposal {
-  /** id da proposta registrada no backend; enviado no execute-action. */
-  proposal_id: string
-  /** tipo normalizado da ação (ex: invoice_create, invoice_pay). */
-  action_type: string
-  /** resumo humano exibido no card de confirmação. */
-  summary: string
-  /** payload da ação (parâmetros da ferramenta). */
-  params: Record<string, unknown>
-  /** ISO timestamp da criação da proposta. */
-  created: string
-  /** status opcional no gate (pendente/executado/expirado). */
-  status?: 'pending' | 'executed' | 'cancelled' | 'expired'
-}
-
 export interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'
@@ -79,11 +59,25 @@ export interface OpenAIChatStreamChunk {
   }>
 }
 
+// Proposta de ação de gravação emitida pelo gate do Ô Vila (Fase 1.1).
+// O backend devolve { proposal_id } em POST /o-vila/propose-action e a
+// proposta fica pendente em ai_action_queue até a confirmação humana
+// (POST /o-vila/execute-action) ou expiração. Mesma definição usada pelo
+// gate (src/lib/ovila-gate.ts) e pelo card de confirmação.
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
+}
+
 export type AgentChatStreamEvent =
   | { type: 'chunk'; content: string }
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
+  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -253,6 +247,25 @@ export async function* parseAgentChatStream(
         if (items) yield { type: 'citations', items }
         break
       }
+      case 'action_proposal': {
+        const v = parsed as Record<string, unknown>
+        if (typeof v?.proposal_id === 'string' && typeof v?.action_type === 'string') {
+          yield {
+            type: 'action_proposal',
+            proposal: {
+              proposal_id: v.proposal_id,
+              action_type: v.action_type,
+              summary: typeof v.summary === 'string' ? v.summary : '',
+              params:
+                v.params && typeof v.params === 'object' && !Array.isArray(v.params)
+                  ? (v.params as Record<string, unknown>)
+                  : {},
+              created: typeof v.created === 'string' ? v.created : new Date().toISOString(),
+            },
+          }
+        }
+        break
+      }
       case 'done': {
         const v = parsed as { conversation_id?: unknown; message_id?: unknown }
         if (typeof v?.conversation_id === 'string' && typeof v?.message_id === 'string') {
@@ -275,6 +288,8 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  /** Proposta de ação de gravação emitida pelo gate do Ô Vila (aguardando confirmação humana). */
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -350,6 +365,9 @@ export async function streamAgentChat(
       case 'citations':
         citations = event.items
         handlers.onCitations?.(event.items)
+        break
+      case 'action_proposal':
+        handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
         sawDone = true
