@@ -122,7 +122,10 @@ export const oVilaAgentService = {
   },
 
   /**
-   * Lista as conversas do usuário autenticado para o agente selecionado
+   * Lista as conversas do usuário autenticado para o agente selecionado.
+   * Se a rota do backend vier vazia/indisponível, reconstrói a lista
+   * diretamente do PocketBase agrupando ai_usage_logs (action_type='chat_direct')
+   * por conversation_id — garante que conversas antigas apareçam na lista.
    */
   async listConversations(
     limit = 30,
@@ -133,17 +136,76 @@ export const oVilaAgentService = {
         ? `/backend/v1/atendimento-chats?limit=${limit}`
         : `/backend/v1/o-vila-chats?limit=${limit}`
     const url = `${import.meta.env.VITE_POCKETBASE_URL}${endpointPath}`
-    const res = await fetch(url, {
-      headers: {
-        Authorization: pb.authStore.token,
-      },
-    })
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      throw new Error(err.error || err.message || 'Falha ao buscar conversas')
+    let list: AgentConversation[] = []
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Authorization: pb.authStore.token,
+        },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        list = Array.isArray(data) ? data : data.items || []
+      }
+    } catch (err) {
+      console.warn('[oVilaAgentService] rota de listagem falhou, usando fallback:', err)
+      list = []
     }
-    const data = await res.json()
-    return Array.isArray(data) ? data : data.items || []
+    if (list.length > 0) return list.slice(0, limit)
+    try {
+      return await this.listConversationsFromLogs(limit, agentTarget)
+    } catch (err) {
+      console.warn('[oVilaAgentService] fallback de conversas (logs) falhou:', err)
+      return []
+    }
+  },
+
+  /**
+   * Fallback: agrupa ai_usage_logs por conversation_id (accessed_data)
+   * para montar a lista de conversas quando a rota do hook não as retorna.
+   */
+  async listConversationsFromLogs(
+    limit = 30,
+    agentTarget: AgentTarget = 'operacional',
+  ): Promise<AgentConversation[]> {
+    const slug = agentTarget === 'atendimento' ? 'atendimento' : 'o-vila'
+    const logs = await pb.collection('ai_usage_logs').getFullList({
+      filter: `action_type = 'chat_direct' && agent_slug = '${slug}'`,
+      sort: '-created',
+    })
+    const byConv = new Map<string, AgentConversation>()
+    for (const log of logs) {
+      const ad = (log as any)?.accessed_data
+      const convId =
+        typeof ad === 'string'
+          ? (() => {
+              try {
+                return JSON.parse(ad)?.conversation_id || ''
+              } catch {
+                return ''
+              }
+            })()
+          : (ad?.conversation_id ?? '')
+      if (!convId) continue
+      const summary = String((log as any)?.input_summary || '')
+      const created = String((log as any)?.created || '')
+      const existing = byConv.get(convId)
+      if (existing) {
+        if (created > (existing.updated || '')) existing.updated = created
+        continue
+      }
+      byConv.set(convId, {
+        id: convId,
+        title: summary || 'Conversa sem título',
+        created,
+        updated: created,
+        preview: summary,
+        source: 'ai_usage_logs',
+      })
+    }
+    return Array.from(byConv.values())
+      .sort((a, b) => ((a.updated || '') > (b.updated || '') ? -1 : 1))
+      .slice(0, limit)
   },
 
   /**
@@ -164,12 +226,76 @@ export const oVilaAgentService = {
       },
     })
     if (!res.ok) {
+      // Fallback: reconstrói as mensagens direto do PocketBase (mensagens
+      // persistidas em ai_chat_messages e, na falta delas, os logs de uso).
+      const fallback = await this.listMessagesFromPocketBase(conversationId, agentTarget)
+      if (fallback.length > 0) return fallback
       const err = await res.json().catch(() => ({}))
       throw new Error(err.error || err.message || 'Falha ao carregar histórico')
     }
     const data = (await res.json()) as { messages?: AgentMessage[] } | AgentMessage[]
     const rawList: AgentMessage[] = Array.isArray(data) ? data : (data as any)?.messages || []
-    return displayableMessages(rawList)
+    const displayable = displayableMessages(rawList)
+    if (displayable.length > 0) return displayable
+    return this.listMessagesFromPocketBase(conversationId, agentTarget)
+  },
+
+  /**
+   * Fallback de leitura direta: ai_chat_messages persistidas pelo hook e,
+   * na ausência delas, input_summary dos ai_usage_logs da conversa.
+   */
+  async listMessagesFromPocketBase(
+    conversationId: string,
+    agentTarget: AgentTarget = 'operacional',
+  ): Promise<DisplayMessage[]> {
+    const slug = agentTarget === 'atendimento' ? 'atendimento' : 'o-vila'
+    try {
+      const stored = await pb.collection('ai_chat_messages').getFullList({
+        filter: `agent_slug = '${slug}' && conversation_id = '${conversationId}'`,
+        sort: 'created',
+      })
+      if (stored.length > 0) {
+        return stored.map((m: any) => ({
+          id: String(m.id),
+          role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+          content: String(m.content || ''),
+          created: String(m.created || ''),
+        }))
+      }
+    } catch (err) {
+      console.warn('[oVilaAgentService] fallback ai_chat_messages falhou:', err)
+    }
+    try {
+      const logs = await pb.collection('ai_usage_logs').getFullList({
+        filter: `action_type = 'chat_direct' && agent_slug = '${slug}'`,
+        sort: 'created',
+      })
+      const mapped: DisplayMessage[] = []
+      for (const log of logs) {
+        const ad = (log as any)?.accessed_data
+        const logConvId =
+          typeof ad === 'string'
+            ? (() => {
+                try {
+                  return JSON.parse(ad)?.conversation_id || ''
+                } catch {
+                  return ''
+                }
+              })()
+            : (ad?.conversation_id ?? '')
+        if (logConvId !== conversationId) continue
+        mapped.push({
+          id: String((log as any).id),
+          role: 'user',
+          content: String((log as any)?.input_summary || ''),
+          created: String((log as any)?.created || ''),
+        })
+      }
+      return mapped
+    } catch (err) {
+      console.warn('[oVilaAgentService] fallback ai_usage_logs falhou:', err)
+      return []
+    }
   },
 
   /**

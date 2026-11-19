@@ -51,11 +51,16 @@ const QUICK_PROMPTS_ATENDIMENTO = [
 ]
 
 const QUICK_PROMPTS_OPERACIONAL = [
-  'Resumo das finanças do escritório neste mês',
-  'Quais clientes têm faturas pendentes ou em atraso?',
-  'Quais são os próximos compromissos da agenda?',
-  'Quais as regras e limites de faturamento do MEI?',
+  'Quais faturas estão em atraso e qual o total?',
+  'Qual o MRR, o ticket médio e a inadimplência?',
+  'Crie uma fatura de teste para vilamaior, no valor de 500 reais, vencimento 19-11-2026',
+  'Dê baixa na fatura de teste',
+  'A fatura de teste ficou salva?',
 ]
+
+// Perguntas de teste clicáveis (botão "Sugestões" acima do campo de envio).
+// Clicar preenche o campo para revisão antes de enviar.
+const TEST_PROMPTS = [...QUICK_PROMPTS_OPERACIONAL]
 
 export default function AssistenteVila() {
   const { user } = useAuth()
@@ -888,6 +893,18 @@ export default function AssistenteVila() {
           }}
           className="p-3 md:p-4 border-t border-slate-200 bg-white flex items-center gap-2"
         >
+          {!isAtendimento && !input && !loading && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-11 px-3 text-xs text-emerald-900 border-emerald-300 hover:bg-emerald-50 shrink-0"
+              onClick={() => setInput(TEST_PROMPTS[0])}
+              title="Preencher o campo com uma pergunta de teste"
+            >
+              <Sparkles className="w-3.5 h-3.5 mr-1" /> Sugestões
+            </Button>
+          )}
           <Input
             value={input}
             onChange={(e) => setInput(e.target.value)}

@@ -30,7 +30,9 @@ function toHistoryItem(conv: AgentConversation): HistoryItem | null {
     const title = String(conv.title || '').trim() || 'Conversa sem título'
     const updatedAt = String(conv.updated || conv.created || '')
     const messageCount = Number(conv.message_count) || 0
-    const preview = String(conv.preview || '')
+    // A rota /o-vila-chats devolve a prévia em lastMessage; o fallback de
+    // logs monta em preview. Aceitamos ambos.
+    const preview = String(conv.lastMessage || conv.preview || '')
     return { id, title, updatedAt, messageCount, preview }
   } catch {
     return null
