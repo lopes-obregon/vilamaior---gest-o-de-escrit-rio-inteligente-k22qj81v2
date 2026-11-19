@@ -59,6 +59,16 @@ export interface OpenAIChatStreamChunk {
   }>
 }
 
+// Proposta de ação emitida pelo gate do Ô Vila (POST /backend/v1/o-vila/propose-action
+// e evento SSE `action_proposal`) — espelha o objeto retornado por proposeOvilaAction.
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
+}
+
 export type AgentChatStreamEvent =
   | { type: 'chunk'; content: string }
   | { type: 'tool_call_start'; id: string; name: string }
@@ -255,6 +265,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
