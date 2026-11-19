@@ -652,10 +652,10 @@ routerAdd(
       })
 
       // -------------------------------------------------------------
-      // 8.0 PERSISTÊNCIA DAS MENSAGENS: grava a mensagem de ENTRADA do usuário
+      // 8.0 PERSISTÊNCIA DO HISTÓRICO: grava a mensagem de ENTRADA do usuário
       // em ai_chat_messages (best-effort — qualquer falha aqui NUNCA quebra o
-      // stream). A resposta do assistente é gravada pelo próprio agente nativo;
-      // esta coleção alimenta a listagem/mensagens do histórico no frontend.
+      // stream). A resposta do assistente é gravada na seção 8.3, após o fim do
+      // stream. Esta coleção alimenta o histórico de conversas no frontend.
       // -------------------------------------------------------------
       try {
         const msgCol = $app.findCollectionByNameOrId('ai_chat_messages')
@@ -761,8 +761,17 @@ routerAdd(
           .agent('o-vila')
           .listMessages({ conversation_id: conv.id, user_id: userId })
         if (storedMsgs && storedMsgs.length > 0) {
-          const lastAssistant = [...storedMsgs].reverse().find((m) => m.role === 'assistant')
-          const replyText = lastAssistant?.content || ''
+          // Pega do fim a PRIMEIRA mensagem de assistente com conteúdo real —
+          // bolhas vazias de tool-call (role assistant, content '') não contam.
+          // Loop manual (sem spread/reverse) por segurança no JSVM.
+          let replyText = ''
+          for (let i = storedMsgs.length - 1; i >= 0; i--) {
+            const m = storedMsgs[i]
+            if (m && m.role === 'assistant' && (m.content || '').length > 0) {
+              replyText = m.content
+              break
+            }
+          }
           if (replyText) {
             try {
               const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
