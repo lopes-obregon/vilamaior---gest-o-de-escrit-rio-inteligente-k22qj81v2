@@ -49,17 +49,6 @@ export interface DisplayMessage {
   created: string
 }
 
-// Proposta de ação emitida pelo gate do Ô Vila (fence ```o-vila-acao```) e
-// registrada no backend (POST /backend/v1/o-vila/propose-action) — aguarda
-// confirmação humana antes de gravar dados (governança/auditoria).
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created: string
-}
-
 export interface OpenAIChatStreamChunk {
   id?: string
   model?: string
@@ -266,8 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação do gate do Ô Vila (fence ```o-vila-acao```) detectada no chunk atual. */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }

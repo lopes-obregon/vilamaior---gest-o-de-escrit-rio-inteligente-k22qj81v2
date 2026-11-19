@@ -40,6 +40,48 @@ function ProtectedRoute({
 }) {
   const { user, isAuthenticated, loading } = useAuth()
   const location = useLocation()
+
+  return (
+    <ErrorBoundary
+      fallbackTitle="Falha na verificação de acesso"
+      fallbackMessage="Não foi possível validar suas credenciais nesta rota. Seus dados estão preservados — recarregue para tentar de novo (você permanece autenticado)."
+      onReset={undefined}
+    >
+      <ProtectedRouteInner
+        user={user}
+        isAuthenticated={isAuthenticated}
+        loading={loading}
+        allowedRoles={allowedRoles}
+        forbiddenRoles={forbiddenRoles}
+        customCondition={customCondition}
+        fallbackTo={fallbackTo}
+      >
+        {children}
+      </ProtectedRouteInner>
+    </ErrorBoundary>
+  )
+}
+
+function ProtectedRouteInner({
+  user,
+  isAuthenticated,
+  loading,
+  allowedRoles,
+  forbiddenRoles,
+  customCondition,
+  fallbackTo,
+  children,
+}: {
+  user: ReturnType<typeof useAuth>['user']
+  isAuthenticated: boolean
+  loading: boolean
+  allowedRoles?: string[]
+  forbiddenRoles?: string[]
+  customCondition?: boolean
+  fallbackTo?: string
+  children: React.ReactNode
+}) {
+  const location = useLocation()
   if (loading) return null
   if (!isAuthenticated)
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
@@ -62,20 +104,23 @@ function ProtectedRoute({
 }
 
 const App = () => (
-  <AuthProvider>
-    <WhatsAppProvider>
-      <BrowserRouter>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner position="top-right" />
-          <ErrorBoundary fallbackTitle="Erro inesperado na aplicação">
+  <ErrorBoundary fallbackTitle="Erro inesperado na aplicação">
+    <AuthProvider>
+      <WhatsAppProvider>
+        <BrowserRouter>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner position="top-right" />
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route element={<Layout />}>
                 <Route
                   path="/"
                   element={
-                    <ErrorBoundary fallbackTitle="Erro no Dashboard">
+                    <ErrorBoundary
+                      fallbackTitle="Erro no Dashboard"
+                      fallbackMessage="O painel não pôde ser exibido. Seus dados estão preservados — recarregue para tentar novamente (você permanece autenticado)."
+                    >
                       <Index />
                     </ErrorBoundary>
                   }
@@ -249,11 +294,11 @@ const App = () => (
               </Route>
               <Route path="*" element={<NotFound />} />
             </Routes>
-          </ErrorBoundary>
-        </TooltipProvider>
-      </BrowserRouter>
-    </WhatsAppProvider>
-  </AuthProvider>
+          </TooltipProvider>
+        </BrowserRouter>
+      </WhatsAppProvider>
+    </AuthProvider>
+  </ErrorBoundary>
 )
 
 export default App

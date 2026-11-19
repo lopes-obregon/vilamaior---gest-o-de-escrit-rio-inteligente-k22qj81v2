@@ -72,11 +72,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (pb.authStore.isValid) {
       pb.collection('users')
         .authRefresh()
-        .catch(() => {
-          // Em caso de falha de rede/token expirado, limpa authStore
-          pb.authStore.clear()
-          setUser(null)
-          setIsAuthenticated(false)
+        .catch((err) => {
+          // Token EXPIRADO (400/401 do servidor): sessão realmente inválida —
+          // limpa e volta ao login (comportamento correto).
+          const status = (err as { status?: number; response?: unknown })?.status
+          if (status === 400 || status === 401) {
+            pb.authStore.clear()
+            setUser(null)
+            setIsAuthenticated(false)
+            return
+          }
+          // FALHA DE REDE / servidor fora (status 0, timeout, offline): NÃO
+          // desloga. O usuário logou com sucesso (200) há instantes — derrubá-lo
+          // para /login com a impressão de "credenciais erradas" era o bug
+          // relatado. Mantém a sessão local (o token continua válido para as
+          // demais chamadas) e segue para a home.
+          console.warn('[use-auth] authRefresh falhou por rede — sessão local preservada:', err)
         })
         .finally(() => setLoading(false))
     } else {

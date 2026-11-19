@@ -1,7 +1,7 @@
 import { useAuth } from '@/hooks/use-auth'
 import { Clock, RefreshCw } from 'lucide-react'
 import { useEffect, useState, useCallback } from 'react'
-import { useRealtime } from '@/hooks/use-realtime'
+import { useDashboardRealtime } from '@/hooks/use-dashboard-realtime'
 import pb from '@/lib/pocketbase/client'
 import { getContractFinalValue } from '@/lib/contract-value'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -358,11 +358,9 @@ export default function Index() {
     loadDashboardData()
   }, [loadDashboardData])
 
-  useRealtime('contracts', loadDashboardData)
-  useRealtime('documents', loadDashboardData)
-  useRealtime('transactions', loadDashboardData)
-  useRealtime('tasks', loadDashboardData)
-  useRealtime('invoices', loadDashboardData)
+  useDashboardRealtime(['contracts', 'documents', 'transactions', 'tasks', 'invoices'], () =>
+    loadDashboardData(),
+  )
 
   const safeUserName = (() => {
     try {
