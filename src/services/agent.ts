@@ -268,7 +268,11 @@ export const oVilaAgentService = {
     }
     const data = (await res.json()) as { messages?: AgentMessage[] } | AgentMessage[]
     const rawList: AgentMessage[] = Array.isArray(data) ? data : (data as any)?.messages || []
-    const displayable = displayableMessages(rawList)
+    // Filtro defensivo: mensagens com content vazio/só whitespace (turno
+    // interrompido) nunca voltam para o chat nem para a lista.
+    const displayable = displayableMessages(rawList).filter(
+      (m) => String(m?.content || '').trim().length > 0,
+    )
     if (displayable.length > 0) return displayable
     return this.listMessagesFromPocketBase(conversationId, agentTarget)
   },
@@ -288,12 +292,14 @@ export const oVilaAgentService = {
         sort: 'created',
       })
       if (stored.length > 0) {
-        const msgs: DisplayMessage[] = stored.map((m: any) => ({
-          id: String(m.id),
-          role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
-          content: String(m.content || ''),
-          created: String(m.created || ''),
-        }))
+        const msgs: DisplayMessage[] = stored
+          .map((m: any) => ({
+            id: String(m.id),
+            role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+            content: String(m.content || ''),
+            created: String(m.created || ''),
+          }))
+          .filter((m) => m.content.trim().length > 0)
         // Mescla os turnos reconstruídos dos ai_usage_logs (só user): as
         // conversas antigas têm os user turns lá, mas a resposta só existe em
         // ai_chat_messages (ou vice-versa) — nunca perde nenhum turno.
@@ -364,10 +370,12 @@ export const oVilaAgentService = {
               })()
             : (ad?.conversation_id ?? '')
         if (logConvId !== conversationId) continue
+        const logContent = String((log as any)?.input_summary || '').trim()
+        if (!logContent) continue
         mapped.push({
           id: String((log as any).id),
           role: 'user',
-          content: String((log as any)?.input_summary || ''),
+          content: logContent,
           created: String((log as any)?.created || ''),
         })
       }

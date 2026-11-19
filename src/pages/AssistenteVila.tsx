@@ -123,7 +123,7 @@ export default function AssistenteVila() {
         // nunca deve aparecer como texto bruto na conversa.
         setMessages(
           (Array.isArray(msgs) ? msgs : [])
-            .filter((m) => (m.role === 'assistant' ? String(m.content || '').trim() : true))
+            .filter((m) => String(m?.content || '').trim().length > 0)
             .map((m) =>
               m.role === 'assistant' ? { ...m, content: cleanOvilaActionContent(m.content) } : m,
             ),
@@ -408,16 +408,21 @@ export default function AssistenteVila() {
     [conversations],
   )
 
-  // Lista segura de mensagens (garante id único, role válida e content em string)
+  // Lista segura de mensagens (garante id único, role válida e content em string).
+  // Defensivo: mensagens com content vazio ou só whitespace NUNCA chegam ao
+  // render — a bolha "Mensagem vazia" não pode mais aparecer (registro vazio
+  // de 16:29 em ai_chat_messages deixado por turno interrompido).
   const safeMessages = useMemo(() => {
     if (!Array.isArray(messages)) return []
-    return messages.map((m, idx) => ({
-      id: m?.id || `msg-${idx}-${Date.now()}`,
-      role: m?.role === 'user' ? ('user' as const) : ('assistant' as const),
-      content: typeof m?.content === 'string' ? m.content : String(m?.content ?? ''),
-      created: m?.created,
-      citations: Array.isArray(m?.citations) ? m.citations : undefined,
-    }))
+    return messages
+      .map((m, idx) => ({
+        id: m?.id || `msg-${idx}-${Date.now()}`,
+        role: m?.role === 'user' ? ('user' as const) : ('assistant' as const),
+        content: typeof m?.content === 'string' ? m.content : String(m?.content ?? ''),
+        created: m?.created,
+        citations: Array.isArray(m?.citations) ? m.citations : undefined,
+      }))
+      .filter((m) => m.content.trim().length > 0)
   }, [messages])
 
   const quickPrompts =

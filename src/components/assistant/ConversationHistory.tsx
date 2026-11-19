@@ -91,6 +91,9 @@ export function ConversationHistory({
       const items = (Array.isArray(conversations) ? conversations : [])
         .map(toHistoryItem)
         .filter((c): c is HistoryItem => c !== null)
+        // Defensivo: prévias/títulos vazios ou só whitespace não entram na
+        // lista — nunca mostra "Mensagem vazia" como prévia de conversa.
+        .filter((c) => c.preview.trim().length > 0 || c.title !== 'Conversa sem título')
       if (mountedRef.current) {
         setState({ conversations: items, loading: false, loadingId: null })
       }
