@@ -255,12 +255,59 @@ export const oVilaAgentService = {
         sort: 'created',
       })
       if (stored.length > 0) {
-        return stored.map((m: any) => ({
+        const msgs: DisplayMessage[] = stored.map((m: any) => ({
           id: String(m.id),
           role: (m.role === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
           content: String(m.content || ''),
           created: String(m.created || ''),
         }))
+        // Mescla os turnos reconstruídos dos ai_usage_logs (só user): as
+        // conversas antigas têm os user turns lá, mas a resposta só existe em
+        // ai_chat_messages (ou vice-versa) — nunca perde nenhum turno.
+        try {
+          const logs = await pb.collection('ai_usage_logs').getFullList({
+            filter: `action_type = 'chat_direct' && agent_slug = '${slug}'`,
+            sort: 'created',
+          })
+          for (const log of logs) {
+            const ad = (log as any)?.accessed_data
+            const logConvId =
+              typeof ad === 'string'
+                ? (() => {
+                    try {
+                      return JSON.parse(ad)?.conversation_id || ''
+                    } catch {
+                      return ''
+                    }
+                  })()
+                : (ad?.conversation_id ?? '')
+            if (logConvId !== conversationId) continue
+            const content = String((log as any)?.input_summary || '')
+            if (!content) continue
+            const created = String((log as any)?.created || '')
+            const isDup = msgs.some(
+              (m) =>
+                (m.role === 'user' && m.content === content) ||
+                (created && m.created === created && m.role === 'user'),
+            )
+            if (isDup) continue
+            msgs.push({
+              id: 'log-' + String((log as any).id),
+              role: 'user',
+              content,
+              created,
+            })
+          }
+          msgs.sort((a, b) => ((a.created || '') < (b.created || '') ? -1 : 1))
+          return msgs
+        } catch (mergeErr) {
+          console.warn(
+            '[oVilaAgentService] merge ai_usage_logs falhou (usando só stored):',
+            mergeErr,
+          )
+          msgs.sort((a, b) => ((a.created || '') < (b.created || '') ? -1 : 1))
+          return msgs
+        }
       }
     } catch (err) {
       console.warn('[oVilaAgentService] fallback ai_chat_messages falhou:', err)

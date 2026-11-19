@@ -672,6 +672,19 @@ routerAdd(
           .warn('[o-vila-stream] Falha ao gravar ai_chat_messages (user):', persistErr.message)
       }
 
+      // Log VISÍVEL de fluxo (diagnóstico 8.3): o logger do JSVM serializa
+      // apenas strings, então objetos são passados via JSON.stringify.
+      try {
+        $app
+          .logger()
+          .warn(
+            '[o-vila-stream] persist-check conversation=' +
+              conv.id +
+              ' user_message_len=' +
+              String((rawMessage || '').length),
+          )
+      } catch (_) {}
+
       // -------------------------------------------------------------
       // 8.1 FASE 1.3 — LOG DE USO: toda conversa direta do usuário é
       // registrada em ai_usage_logs (action_type = chat_direct), para que
@@ -763,8 +776,15 @@ routerAdd(
       let streamReplyText = ''
       $response.stream(e, iter, function (chunk) {
         try {
-          const evt = chunk && chunk.data ? chunk.data : null
-          const c = evt && typeof evt.content === 'string' ? evt.content : ''
+          // O iterador nativo pode entregar o evento como { type:'chunk',
+          // content:'...' } direto ou aninhado em .data / .event — aceitar
+          // todas as formas para nunca perder a resposta.
+          if (!chunk) return
+          let c = ''
+          if (typeof chunk.content === 'string') c = chunk.content
+          else if (chunk.data && typeof chunk.data.content === 'string') c = chunk.data.content
+          else if (chunk.event && chunk.event.content && typeof chunk.event.content === 'string')
+            c = chunk.event.content
           if (c) streamReplyText += c
         } catch (_) {}
       })
@@ -791,6 +811,17 @@ routerAdd(
         }
       }
 
+      try {
+        $app
+          .logger()
+          .warn(
+            '[o-vila-stream] reply-check conversation=' +
+              conv.id +
+              ' reply_len=' +
+              String((replyText || '').length),
+          )
+      } catch (_) {}
+
       if (replyText && replyText.trim().length > 0) {
         try {
           const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
@@ -800,6 +831,11 @@ routerAdd(
           botMsg.set('content', replyText)
           botMsg.set('user_id', userId)
           $app.save(botMsg)
+          try {
+            $app
+              .logger()
+              .warn('[o-vila-stream] assistant saved id=' + botMsg.id + ' conversation=' + conv.id)
+          } catch (_) {}
         } catch (saveErr) {
           $app
             .logger()

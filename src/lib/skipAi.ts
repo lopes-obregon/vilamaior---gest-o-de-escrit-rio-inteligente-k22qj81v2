@@ -41,19 +41,23 @@ export interface AgentMessage {
   created: string
 }
 
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created: string
-}
-
 export interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
+  created: string
+}
+
+// Proposta de ação de gravação emitida pelo gate do Ô Vila (Fase 1.1).
+// O fence ```o-vila-acao``` é extraído no frontend (ovila-gate.ts), registrado
+// em /o-vila/propose-action e devolvido neste formato para o card
+// Confirmar/Cancelar (action-proposal-card.tsx).
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
   created: string
 }
 
@@ -260,16 +264,11 @@ export async function* parseAgentChatStream(
 
 export interface StreamAgentChatHandlers {
   onChunk?: (deltaText: string, accumulatedText: string) => void
-  /**
-   * Proposta de ação do gate do Ô Vila (extraída do fence ```o-vila-acao```
-   * e registrada via POST /o-vila/propose-action pelo frontend).
-   * Aceito por compatibilidade de assinatura — o backend não emite SSE
-   * action_proposal; o caminho real é fence → propose-action.
-   */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  /** Proposta de ação de gravação emitida pelo gate do Ô Vila (aguardando confirmação humana). */
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
