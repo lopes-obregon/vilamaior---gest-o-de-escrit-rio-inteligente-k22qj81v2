@@ -41,6 +41,14 @@ export interface AgentMessage {
   created: string
 }
 
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
+}
+
 export interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'
@@ -250,23 +258,11 @@ export async function* parseAgentChatStream(
   }
 }
 
-// Proposta de ação do gate do Ô Vila — espelha o retorno de
-// proposeOvilaAction() (src/lib/ovila-gate.ts) e o objeto que o
-// ActionProposalCard e o AssistenteVila consomem.
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created: string
-}
-
 export interface StreamAgentChatHandlers {
   onChunk?: (deltaText: string, accumulatedText: string) => void
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
