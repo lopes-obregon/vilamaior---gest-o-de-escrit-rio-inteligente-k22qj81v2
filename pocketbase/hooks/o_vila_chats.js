@@ -39,12 +39,16 @@ routerAdd(
     // (mensagens gravadas pelo hook do stream a partir da versão 0.0.213)
     // ---------------------------------------------------------------
     try {
+      // Atenção: a gramática de filtro do PocketBase só aceita strings com aspas
+      // SIMPLES — valores com aspas duplas falham o parse e eram engolidos pelo
+      // try/catch abaixo, deixando a listagem vazia (bug da lista de conversas).
       const msgs = $app.findRecordsByFilter(
         'ai_chat_messages',
-        'agent_slug = "o-vila" && user_id = "' + userId + '"',
+        "agent_slug = 'o-vila' && user_id = {:userId}",
         '-created',
         500,
         0,
+        { userId: userId },
       )
       const convFirst = {}
       const convLast = {}
@@ -96,10 +100,11 @@ routerAdd(
     try {
       const logs = $app.findRecordsByFilter(
         'ai_usage_logs',
-        'action_type = "chat_direct" && agent_slug = "o-vila" && user_id = "' + userId + '"',
+        "action_type = 'chat_direct' && agent_slug = 'o-vila' && user_id = {:userId}",
         '-created',
         500,
         0,
+        { userId: userId },
       )
       for (let i = 0; i < logs.length; i++) {
         const log = logs[i]
@@ -176,10 +181,11 @@ routerAdd(
     try {
       const msgs = $app.findRecordsByFilter(
         'ai_chat_messages',
-        'agent_slug = "o-vila" && user_id = "' + userId + '" && conversation_id = "' + convId + '"',
+        "agent_slug = 'o-vila' && user_id = {:userId} && conversation_id = {:convId}",
         'created',
         500,
         0,
+        { userId: userId, convId: convId },
       )
       if (msgs && msgs.length > 0) {
         const mapped = []
@@ -205,12 +211,11 @@ routerAdd(
     try {
       const logs = $app.findRecordsByFilter(
         'ai_usage_logs',
-        'action_type = "chat_direct" && agent_slug = "o-vila" && user_id = "' +
-          userId +
-          '" && created >= "1970-01-01 00:00:00.000Z"',
+        "action_type = 'chat_direct' && agent_slug = 'o-vila' && user_id = {:userId}",
         'created',
         500,
         0,
+        { userId: userId },
       )
       const mapped = []
       for (let i = 0; i < logs.length; i++) {
