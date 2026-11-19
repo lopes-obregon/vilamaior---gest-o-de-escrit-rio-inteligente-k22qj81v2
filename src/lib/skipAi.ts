@@ -59,22 +59,11 @@ export interface OpenAIChatStreamChunk {
   }>
 }
 
-// Proposta de ação do gate do Ô Vila (Fase 1.1), emitida pelo backend via SSE
-// `action_proposal`. Nada é gravado sem a confirmação humana no card.
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params?: Record<string, unknown>
-  created?: string
-}
-
 export type AgentChatStreamEvent =
   | { type: 'chunk'; content: string }
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
-  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -150,25 +139,6 @@ function narrowCitations(v: unknown): AgentCitation[] | undefined {
   if (!Array.isArray(v)) return undefined
   const out = v.filter(isAgentCitation)
   return out.length > 0 ? out : undefined
-}
-
-// Valida o payload do evento `action_proposal` — só aceita objetos com
-// proposal_id não vazio; action_type/summary ganham fallback em string.
-function narrowActionProposal(v: unknown): AgentActionProposal | undefined {
-  if (!v || typeof v !== 'object') return undefined
-  const p = v as Record<string, unknown>
-  if (typeof p.proposal_id !== 'string' || !p.proposal_id.trim()) return undefined
-  const params =
-    p.params && typeof p.params === 'object' && !Array.isArray(p.params)
-      ? (p.params as Record<string, unknown>)
-      : undefined
-  return {
-    proposal_id: p.proposal_id,
-    action_type: typeof p.action_type === 'string' ? p.action_type : 'unknown',
-    summary: typeof p.summary === 'string' ? p.summary : 'Ação aguardando confirmação humana.',
-    params,
-    created: typeof p.created === 'string' ? p.created : undefined,
-  }
 }
 
 // Filter `listMessages` to match the streamed view (drops empty-content tool-call assistants and role:'tool' rows).
@@ -270,11 +240,6 @@ export async function* parseAgentChatStream(
         }
         break
       }
-      case 'action_proposal': {
-        const proposal = narrowActionProposal(parsed)
-        if (proposal) yield { type: 'action_proposal', proposal }
-        break
-      }
       case 'error': {
         const v = parsed as { message?: unknown }
         const msg = typeof v?.message === 'string' ? v.message : 'unknown error'
@@ -290,8 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação do gate (SSE `action_proposal`) aguardando confirmação humana. */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -367,9 +330,6 @@ export async function streamAgentChat(
       case 'citations':
         citations = event.items
         handlers.onCitations?.(event.items)
-        break
-      case 'action_proposal':
-        handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
         sawDone = true

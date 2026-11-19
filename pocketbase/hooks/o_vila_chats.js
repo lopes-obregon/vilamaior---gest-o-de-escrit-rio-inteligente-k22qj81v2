@@ -5,7 +5,136 @@ routerAdd(
     const userId = e.auth?.id
     if (!userId) return e.unauthorizedError('auth required')
     const limit = parseInt(e.requestInfo().query?.limit || '30', 10) || 30
-    return e.json(200, $ai.agent('o-vila').listConversations({ user_id: userId, limit }))
+
+    const byId = {}
+    const out = []
+
+    // ---------------------------------------------------------------
+    // FONTE A — Conversas do agente nativo ($ai.agent)
+    // ---------------------------------------------------------------
+    try {
+      const nativeList = $ai.agent('o-vila').listConversations({ user_id: userId, limit })
+      if (Array.isArray(nativeList)) {
+        for (let i = 0; i < nativeList.length; i++) {
+          const c = nativeList[i]
+          if (!c || !c.id) continue
+          if (byId[c.id]) continue
+          byId[c.id] = true
+          out.push({
+            id: c.id,
+            title: c.title || c.first_message || 'Conversa sem título',
+            lastMessage: c.last_message || c.preview || '',
+            created: c.created || null,
+            updated: c.updated || c.created || null,
+            source: 'native',
+          })
+        }
+      }
+    } catch (nativeErr) {
+      $app.logger().warn('[o-vila-chats] listConversations falhou:', nativeErr.message)
+    }
+
+    // ---------------------------------------------------------------
+    // FONTE B — Agrupamento distinto de conversation_id de ai_chat_messages
+    // (mensagens gravadas pelo hook do stream a partir da versão 0.0.213)
+    // ---------------------------------------------------------------
+    try {
+      const msgs = $app.findRecordsByFilter(
+        'ai_chat_messages',
+        'agent_slug = "o-vila" && user_id = "' + userId + '"',
+        '-created',
+        500,
+        0,
+      )
+      const convFirst = {}
+      const convLast = {}
+      const convCreated = {}
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i]
+        const convId = m.getString('conversation_id')
+        if (!convId) continue
+        const content = m.getString('content') || ''
+        const mCreated = m.getString('created') || ''
+        if (!convFirst[convId]) convFirst[convId] = content
+        if (!convLast[convId] || mCreated > convLast[convId].created) {
+          convLast[convId] = { created: mCreated, content: content }
+        }
+        if (!convCreated[convId] || mCreated < convCreated[convId]) {
+          convCreated[convId] = mCreated
+        }
+      }
+      for (const cid in convLast) {
+        if (byId[cid]) {
+          // Complementa a conversa nativa com a atividade mais recente
+          for (let j = 0; j < out.length; j++) {
+            if (out[j].id === cid && convLast[cid].created > (out[j].updated || '')) {
+              out[j].updated = convLast[cid].created
+              if (!out[j].lastMessage) out[j].lastMessage = convLast[cid].content
+            }
+          }
+          continue
+        }
+        byId[cid] = true
+        out.push({
+          id: cid,
+          title: convFirst[cid] || 'Conversa sem título',
+          lastMessage: convLast[cid].content || '',
+          created: convCreated[cid] || convLast[cid].created,
+          updated: convLast[cid].created,
+          source: 'ai_chat_messages',
+        })
+      }
+    } catch (msgsErr) {
+      $app.logger().warn('[o-vila-chats] ai_chat_messages falhou:', msgsErr.message)
+    }
+
+    // ---------------------------------------------------------------
+    // FONTE C — Fallback: ai_usage_logs (action_type='chat_direct').
+    // As conversas antigas da usuária só existem aqui, como
+    // input_summary + accessed_data.conversation_id.
+    // ---------------------------------------------------------------
+    try {
+      const logs = $app.findRecordsByFilter(
+        'ai_usage_logs',
+        'action_type = "chat_direct" && agent_slug = "o-vila" && user_id = "' + userId + '"',
+        '-created',
+        500,
+        0,
+      )
+      for (let i = 0; i < logs.length; i++) {
+        const log = logs[i]
+        let convId = ''
+        try {
+          const ad = log.get('accessed_data')
+          if (ad && typeof ad === 'object' && ad.conversation_id) {
+            convId = ad.conversation_id
+          } else if (typeof ad === 'string' && ad) {
+            const parsed = JSON.parse(ad)
+            convId = parsed?.conversation_id || ''
+          }
+        } catch (_) {}
+        if (!convId || byId[convId]) continue
+        byId[convId] = true
+        const summary = log.getString('input_summary') || ''
+        out.push({
+          id: convId,
+          title: summary || 'Conversa sem título',
+          lastMessage: summary,
+          created: log.getString('created'),
+          updated: log.getString('updated') || log.getString('created'),
+          source: 'ai_usage_logs',
+          reconstructed: true,
+        })
+      }
+    } catch (logsErr) {
+      $app.logger().warn('[o-vila-chats] ai_usage_logs falhou:', logsErr.message)
+    }
+
+    // Ordena por data da última mensagem (decrescente) e limita
+    out.sort((a, b) =>
+      (a.updated || '') > (b.updated || '') ? -1 : (a.updated || '') < (b.updated || '') ? 1 : 0,
+    )
+    return e.json(200, out.slice(0, limit))
   },
   $apis.requireAuth(),
 )
@@ -14,305 +143,104 @@ routerAdd(
   'GET',
   '/backend/v1/o-vila-chats/{conversationId}/messages',
   (e) => {
+    const userId = e.auth?.id
+    if (!userId) return e.unauthorizedError('auth required')
+    const convId = e.request.pathValue('conversationId')
+    if (!convId) return e.badRequestError('conversationId é obrigatório')
+
+    // ---------------------------------------------------------------
+    // 1) Tentativa padrão: mensagens do agente nativo
+    // ---------------------------------------------------------------
+    let nativeErrStatus = 0
+    let nativeErrMsg = ''
+    let nativeList = null
     try {
-      const userId = e.auth?.id
-      if (!userId) return e.unauthorizedError('auth required')
-      return e.json(
-        200,
-        $ai.agent('o-vila').listMessages({
-          conversation_id: e.request.pathValue('conversationId'),
-          user_id: userId,
-        }),
-      )
+      nativeList = $ai.agent('o-vila').listMessages({ conversation_id: convId, user_id: userId })
     } catch (err) {
       if (err instanceof SkipAiAgentsError) {
-        const status = err.status || 500
-        return e.json(status, { error: status >= 500 ? 'conversation lookup failed' : err.message })
-      }
-      return e.json(500, { error: 'conversation lookup failed' })
-    }
-  },
-  $apis.requireAuth(),
-)
-
-/**
- * Endpoint para buscar conteúdo de URL e extrair texto para pré-preenchimento
- * da Base de Conhecimento ou consulta imediata
- */
-routerAdd(
-  'POST',
-  '/backend/v1/o-vila/fetch-url',
-  (e) => {
-    try {
-      const body = e.requestInfo().body || {}
-      const targetUrl = (body.url || '').trim()
-      if (!targetUrl) return e.badRequestError('URL é obrigatória')
-
-      const fetchRes = $http.send({
-        url: targetUrl,
-        method: 'GET',
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36 VilamaiorAssistant/1.0',
-          Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
-        },
-        timeout: 15,
-      })
-
-      if (fetchRes.statusCode < 200 || fetchRes.statusCode >= 300) {
-        return e.json(400, {
-          success: false,
-          error:
-            'A página retornou status HTTP ' +
-            fetchRes.statusCode +
-            '. Páginas fechadas com login ou proteção anti-bot não podem ser lidas diretamente.',
-        })
-      }
-
-      let rawHtml = fetchRes.raw || ''
-
-      // Extrair título da página (<title>...</title>)
-      let extractedTitle = ''
-      const titleMatch = rawHtml.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
-      if (titleMatch && titleMatch[1]) {
-        extractedTitle = titleMatch[1].replace(/\s+/g, ' ').trim()
-      }
-
-      // Limpar HTML
-      let cleanText = rawHtml
-        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
-        .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
-        .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, ' ')
-        .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, ' ')
-        .replace(/<header\b[^<]*(?:(?!<\/header>)<[^<]*)*<\/header>/gi, ' ')
-        .replace(/<footer\b[^<]*(?:(?!<\/footer>)<[^<]*)*<\/footer>/gi, ' ')
-        .replace(/<nav\b[^<]*(?:(?!<\/nav>)<[^<]*)*<\/nav>/gi, ' ')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/\s+/g, ' ')
-        .trim()
-
-      if (cleanText.length > 5000) {
-        cleanText = cleanText.substring(0, 5000) + '...'
-      }
-
-      if (cleanText.length < 30) {
-        return e.json(400, {
-          success: false,
-          error:
-            'Não foi possível extrair texto relevante da URL. O conteúdo pode ser gerado dinamicamente via JavaScript ou exigir autenticação.',
-        })
-      }
-
-      // Sugerir categoria
-      let detectedCategory = 'geral'
-      const lower = (extractedTitle + ' ' + cleanText).toLowerCase()
-      if (lower.includes('mei') || lower.includes('simei') || lower.includes('pgmei')) {
-        detectedCategory = 'mei'
-      } else if (
-        lower.includes('rural') ||
-        lower.includes('fazenda') ||
-        lower.includes('itr') ||
-        lower.includes('lcdpr')
-      ) {
-        detectedCategory = 'rural'
-      } else if (
-        lower.includes('transporte') ||
-        lower.includes('cte') ||
-        lower.includes('antt') ||
-        lower.includes('frota')
-      ) {
-        detectedCategory = 'transporte'
-      } else if (
-        lower.includes('honorário') ||
-        lower.includes('tributo') ||
-        lower.includes('imposto')
-      ) {
-        detectedCategory = 'honorarios'
-      }
-
-      return e.json(200, {
-        success: true,
-        data: {
-          title: extractedTitle || 'Conteúdo obtido via link',
-          content: cleanText,
-          category: detectedCategory,
-          url: targetUrl,
-        },
-      })
-    } catch (err) {
-      $app.logger().warn('Erro ao processar fetch-url', 'error', err.message)
-      return e.json(500, {
-        success: false,
-        error: 'Falha ao acessar o link: ' + err.message,
-      })
-    }
-  },
-  $apis.requireAuth(),
-)
-
-/**
- * Endpoint para Sincronizar Fontes de Aprendizado (learning_sources)
- * Busca conteúdo web de uma fonte ativa ou de todas as ativas
- */
-routerAdd(
-  'POST',
-  '/backend/v1/o-vila/sync-sources',
-  (e) => {
-    try {
-      const user = e.auth
-      const role = user?.getString('role') || ''
-      if (!['admin', 'contador'].includes(role)) {
-        return e.forbiddenError('Apenas gestores podem sincronizar fontes de aprendizado')
-      }
-
-      const body = e.requestInfo().body || {}
-      const sourceId = body.source_id
-
-      let sourcesToSync = []
-      if (sourceId) {
-        try {
-          const rec = $app.findRecordById('learning_sources', sourceId)
-          sourcesToSync.push(rec)
-        } catch (_) {
-          return e.notFoundError('Fonte de aprendizado não encontrada')
-        }
+        nativeErrStatus = err.status || 500
+        nativeErrMsg = err.message || ''
       } else {
-        try {
-          sourcesToSync = $app.findRecordsByFilter(
-            'learning_sources',
-            'is_active = true',
-            '-created',
-            10,
-            0,
-          )
-        } catch (_) {}
+        nativeErrStatus = 500
       }
-
-      if (sourcesToSync.length === 0) {
-        return e.json(200, {
-          success: true,
-          message: 'Nenhuma fonte ativa para sincronizar.',
-          synced: 0,
-        })
-      }
-
-      let syncResults = []
-      const kbCol = $app.findCollectionByNameOrId('knowledge_base')
-
-      for (let i = 0; i < sourcesToSync.length; i++) {
-        const srcRec = sourcesToSync[i]
-        const srcUrl = srcRec.getString('url')
-        const srcTitle = srcRec.getString('title')
-        const srcType = srcRec.getString('type')
-        const accessKey = srcRec.getString('access_key')
-
-        let statusDesc = ''
-        let isSuccess = false
-
-        try {
-          const headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VilamaiorAssistant/1.0',
-            Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
-          }
-          if (accessKey) {
-            headers['Authorization'] = accessKey.startsWith('Bearer ')
-              ? accessKey
-              : 'Bearer ' + accessKey
-          }
-
-          const fetchRes = $http.send({
-            url: srcUrl,
-            method: 'GET',
-            headers: headers,
-            timeout: 15,
-          })
-
-          if (fetchRes.statusCode >= 200 && fetchRes.statusCode < 300) {
-            let html = fetchRes.raw || ''
-            let cleanText = html
-              .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
-              .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
-              .replace(/<[^>]+>/g, ' ')
-              .replace(/&nbsp;/g, ' ')
-              .replace(/\s+/g, ' ')
-              .trim()
-
-            if (cleanText.length > 4000) {
-              cleanText = cleanText.substring(0, 4000) + '...'
-            }
-
-            if (cleanText.length > 50) {
-              // Verifica se já existe um artigo da KB com essa source_url
-              let existingKb = null
-              try {
-                existingKb = $app.findFirstRecordByData('knowledge_base', 'source_url', srcUrl)
-              } catch (_) {}
-
-              if (existingKb) {
-                existingKb.set('title', 'Fonte [' + srcType.toUpperCase() + ']: ' + srcTitle)
-                existingKb.set('content', cleanText)
-                existingKb.set('tags', 'fonte_aprendizado,' + srcType)
-                $app.save(existingKb)
-              } else {
-                const newKb = new Record(kbCol)
-                newKb.set('title', 'Fonte [' + srcType.toUpperCase() + ']: ' + srcTitle)
-                newKb.set('content', cleanText)
-                newKb.set('category', 'geral')
-                newKb.set('tags', 'fonte_aprendizado,' + srcType)
-                newKb.set('source_url', srcUrl)
-                $app.save(newKb)
-              }
-
-              isSuccess = true
-              statusDesc =
-                'Sincronizado com sucesso (' + cleanText.length + ' caracteres extraídos).'
-            } else {
-              statusDesc =
-                'Pouco conteúdo público extraível. Se o curso exige login fechado, envie os materiais/PDFs manualmente.'
-            }
-          } else {
-            statusDesc =
-              'Falha ao acessar: HTTP ' +
-              fetchRes.statusCode +
-              '. Se a plataforma tiver login fechado, a leitura automática pode ser bloqueada.'
-          }
-        } catch (fetchErr) {
-          statusDesc =
-            'Erro de conexão: ' +
-            fetchErr.message +
-            '. Se a plataforma tiver login obrigatório, envie o material em texto/PDF.'
-        }
-
-        const nowStr = new Date().toISOString()
-        srcRec.set('last_sync', nowStr)
-        srcRec.set('last_status', statusDesc)
-        $app.save(srcRec)
-
-        syncResults.push({
-          id: srcRec.id,
-          title: srcTitle,
-          success: isSuccess,
-          status: statusDesc,
-        })
-      }
-
-      return e.json(200, {
-        success: true,
-        message: 'Sincronização concluída.',
-        results: syncResults,
-      })
-    } catch (err) {
-      $app.logger().error('Erro ao sincronizar learning_sources', 'error', err.message)
-      return e.json(500, {
-        success: false,
-        error: 'Erro no processo de sincronização: ' + err.message,
-      })
     }
+    // Se o agente nativo tem mensagens, respondemos com elas; senão seguimos
+    // para os fallbacks (conversas antigas só existem nos logs de uso).
+    if (Array.isArray(nativeList) && nativeList.length > 0) {
+      return e.json(200, nativeList)
+    }
+
+    // ---------------------------------------------------------------
+    // 2) Fallback: reconstrói a conversa a partir de ai_chat_messages
+    // ---------------------------------------------------------------
+    try {
+      const msgs = $app.findRecordsByFilter(
+        'ai_chat_messages',
+        'agent_slug = "o-vila" && user_id = "' + userId + '" && conversation_id = "' + convId + '"',
+        'created',
+        500,
+        0,
+      )
+      if (msgs && msgs.length > 0) {
+        const mapped = []
+        for (let i = 0; i < msgs.length; i++) {
+          const m = msgs[i]
+          mapped.push({
+            id: m.id,
+            role: m.getString('role') === 'user' ? 'user' : 'assistant',
+            content: m.getString('content') || '',
+            created: m.getString('created'),
+          })
+        }
+        return e.json(200, mapped)
+      }
+    } catch (msgsErr) {
+      $app.logger().warn('[o-vila-chats] fallback ai_chat_messages falhou:', msgsErr.message)
+    }
+
+    // ---------------------------------------------------------------
+    // 3) Último fallback: reconstrói a partir de ai_usage_logs
+    //    (input_summary vira mensagem do usuário — melhor esforço)
+    // ---------------------------------------------------------------
+    try {
+      const logs = $app.findRecordsByFilter(
+        'ai_usage_logs',
+        'action_type = "chat_direct" && agent_slug = "o-vila" && user_id = "' +
+          userId +
+          '" && created >= "1970-01-01 00:00:00.000Z"',
+        'created',
+        500,
+        0,
+      )
+      const mapped = []
+      for (let i = 0; i < logs.length; i++) {
+        const log = logs[i]
+        let logConvId = ''
+        try {
+          const ad = log.get('accessed_data')
+          if (ad && typeof ad === 'object' && ad.conversation_id) {
+            logConvId = ad.conversation_id
+          } else if (typeof ad === 'string' && ad) {
+            const parsed = JSON.parse(ad)
+            logConvId = parsed?.conversation_id || ''
+          }
+        } catch (_) {}
+        if (logConvId !== convId) continue
+        mapped.push({
+          id: log.id,
+          role: 'user',
+          content: log.getString('input_summary') || '',
+          created: log.getString('created'),
+          reconstructed: true,
+        })
+      }
+      if (mapped.length > 0) return e.json(200, mapped)
+    } catch (logsErr) {
+      $app.logger().warn('[o-vila-chats] fallback ai_usage_logs falhou:', logsErr.message)
+    }
+
+    const status = nativeErrStatus >= 500 ? 500 : nativeErrStatus || 404
+    return e.json(status, { error: nativeErrMsg || 'conversation lookup failed' })
   },
   $apis.requireAuth(),
 )

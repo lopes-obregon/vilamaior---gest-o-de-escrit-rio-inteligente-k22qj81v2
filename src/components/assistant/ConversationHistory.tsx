@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, History, MessageSquarePlus, RotateCcw, Send, Sparkles, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { History, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
-import { MarkdownRenderer } from '@/components/markdown-renderer'
 import { oVilaAgentService, type AgentConversation } from '@/services/agent'
 import { formatBRDateTime } from '@/lib/date-utils'
 import { toast } from 'sonner'
@@ -66,10 +65,13 @@ function firstDisplayableText(messages: Array<{ role?: string; content?: string 
 export function ConversationHistory({
   onSelect,
   refreshSignal = 0,
+  activeId,
 }: {
   onSelect: (conversationId: string) => void
   /** Incrementado quando o Assistente termina uma nova conversa para recarregar a lista. */
   refreshSignal?: number
+  /** Conversa atualmente aberta no chat (para destaque na lista). */
+  activeId?: string | null
 }) {
   const [state, setState] = useState<LoadState>({
     conversations: [],
@@ -107,28 +109,14 @@ export function ConversationHistory({
     }
   }, [load, refreshSignal])
 
-  const handleOpen = async (convId: string) => {
-    if (state.loadingId) return
-    setState((prev) => ({ ...prev, loadingId: convId }))
+  // Delega a abertura à página (que carrega as mensagens de forma resiliente,
+  // inclusive para conversas antigas reconstruídas dos logs de uso).
+  const handleOpen = (convId: string) => {
     try {
-      const messages = await oVilaAgentService.listMessages(convId)
-      const list = Array.isArray(messages) ? messages : []
-      if (list.length === 0) {
-        toast.info('Esta conversa não tem mensagens armazenadas.')
-        setState((prev) => ({ ...prev, loadingId: null }))
-        return
-      }
-      const first = firstDisplayableText(list)
-      const conv = state.conversations.find((c) => c.id === convId)
-      if (conv) {
-        conv.preview = formatPreview(first, conv.preview)
-      }
-      setState((prev) => ({ ...prev, loadingId: null }))
       onSelect(convId)
     } catch (err) {
       console.warn('[ConversationHistory] Falha ao abrir conversa:', err)
       if (mountedRef.current) {
-        setState((prev) => ({ ...prev, loadingId: null }))
         toast.error('Não foi possível abrir esta conversa.')
       }
     }
@@ -177,7 +165,7 @@ export function ConversationHistory({
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <History className="h-4 w-4 text-teal-660" />
+            <History className="h-4 w-4 text-teal-600" />
             Conversas anteriores
           </CardTitle>
         </CardHeader>
@@ -206,7 +194,9 @@ export function ConversationHistory({
                 key={conv.id}
                 onClick={() => handleOpen(conv.id)}
                 disabled={state.loadingId !== null}
-                className="w-full text-left px-4 py-3 hover:bg-accent/40 transition-colors disabled:opacity-60"
+                className={`w-full text-left px-4 py-3 transition-colors disabled:opacity-60 ${
+                  conv.id === activeId ? 'bg-teal-50 hover:bg-teal-50' : 'hover:bg-accent/40'
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">

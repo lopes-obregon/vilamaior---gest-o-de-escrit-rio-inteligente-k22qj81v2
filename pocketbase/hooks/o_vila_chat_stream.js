@@ -652,6 +652,27 @@ routerAdd(
       })
 
       // -------------------------------------------------------------
+      // 8.0 PERSISTÊNCIA DAS MENSAGENS: grava a mensagem de ENTRADA do usuário
+      // em ai_chat_messages (best-effort — qualquer falha aqui NUNCA quebra o
+      // stream). A resposta do assistente é gravada pelo próprio agente nativo;
+      // esta coleção alimenta a listagem/mensagens do histórico no frontend.
+      // -------------------------------------------------------------
+      try {
+        const msgCol = $app.findCollectionByNameOrId('ai_chat_messages')
+        const userMsg = new Record(msgCol)
+        userMsg.set('conversation_id', conv.id)
+        userMsg.set('agent_slug', 'o-vila')
+        userMsg.set('role', 'user')
+        userMsg.set('content', rawMessage || '(Anexo enviado sem texto adicional)')
+        userMsg.set('user_id', userId)
+        $app.save(userMsg)
+      } catch (persistErr) {
+        $app
+          .logger()
+          .warn('[o-vila-stream] Falha ao gravar ai_chat_messages (user):', persistErr.message)
+      }
+
+      // -------------------------------------------------------------
       // 8.1 FASE 1.3 — LOG DE USO: toda conversa direta do usuário é
       // registrada em ai_usage_logs (action_type = chat_direct), para que
       // apareça em "Uso do Agente IA". Nunca falha o chat por causa do log.
@@ -728,7 +749,44 @@ routerAdd(
       e.response.header().set('Content-Type', 'text/event-stream')
       e.response.header().set('Cache-Control', 'no-cache')
       e.response.header().set('X-Conversation-Id', conv.id)
+      // -------------------------------------------------------------
+      // 8.3 PERSISTÊNCIA DA RESPOSTA (best-effort): após o stream terminar o
+      // iterador não pode ser re-consumido, então a resposta do assistente é
+      // recuperada do histórico do agente nativo e gravada em ai_chat_messages.
+      // Qualquer falha = warn no log, o stream NUNCA quebra por causa da gravação.
+      // -------------------------------------------------------------
       $response.stream(e, iter)
+      try {
+        const storedMsgs = $ai
+          .agent('o-vila')
+          .listMessages({ conversation_id: conv.id, user_id: userId })
+        if (storedMsgs && storedMsgs.length > 0) {
+          const lastAssistant = [...storedMsgs].reverse().find((m) => m.role === 'assistant')
+          const replyText = lastAssistant?.content || ''
+          if (replyText) {
+            try {
+              const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
+              botMsg.set('conversation_id', conv.id)
+              botMsg.set('agent_slug', 'o-vila')
+              botMsg.set('role', 'assistant')
+              botMsg.set('content', replyText)
+              botMsg.set('user_id', userId)
+              $app.save(botMsg)
+            } catch (saveErr) {
+              $app
+                .logger()
+                .warn(
+                  '[o-vila-stream] Falha ao gravar ai_chat_messages (assistant):',
+                  saveErr.message,
+                )
+            }
+          }
+        }
+      } catch (persistErr) {
+        $app
+          .logger()
+          .warn('[o-vila-stream] Persistência best-effort da resposta falhou:', persistErr.message)
+      }
     } catch (err) {
       if (err instanceof SkipAiConfigError)
         return e.json(503, { error: 'AI temporarily unavailable' })

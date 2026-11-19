@@ -30,6 +30,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { oVilaAgentService, type AgentConversation, type AgentTarget } from '@/services/agent'
 import { type DisplayMessage, type AgentActionProposal } from '@/lib/skipAi'
 import { ActionProposalCard } from '@/components/assistant/action-proposal-card'
+import { ConversationHistory } from '@/components/assistant/ConversationHistory'
 import {
   extractVilaReport,
   cleanMessageContent,
@@ -69,6 +70,8 @@ export default function AssistenteVila() {
   const [errorNotice, setErrorNotice] = useState<string | null>(null)
   // Gate de confirmação (Fase 1.1): proposta de ação de gravação aguardando decisão humana.
   const [activeProposal, setActiveProposal] = useState<AgentActionProposal | null>(null)
+  // Sinal para o ConversationHistory recarregar a lista após nova mensagem/conversa
+  const [historyRefresh, setHistoryRefresh] = useState(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
 
@@ -114,9 +117,11 @@ export default function AssistenteVila() {
         // O fence ```o-vila-acao``` fica gravado no histórico do agente, mas
         // nunca deve aparecer como texto bruto na conversa.
         setMessages(
-          (Array.isArray(msgs) ? msgs : []).map((m) =>
-            m.role === 'assistant' ? { ...m, content: cleanOvilaActionContent(m.content) } : m,
-          ),
+          (Array.isArray(msgs) ? msgs : [])
+            .filter((m) => (m.role === 'assistant' ? String(m.content || '').trim() : true))
+            .map((m) =>
+              m.role === 'assistant' ? { ...m, content: cleanOvilaActionContent(m.content) } : m,
+            ),
         )
       } catch (err: any) {
         console.warn('[AssistenteVila] Falha ao carregar mensagens:', err)
@@ -152,8 +157,10 @@ export default function AssistenteVila() {
       }
     })()
 
-    return () => {
-      cancelled = true
+    // ConversationHistory busca ao montar: ao trocar de agente, força recarga
+    // da lista do histórico do agente recém-selecionado.
+    if (activeAgent !== 'atendimento') {
+      setHistoryRefresh((n) => n + 1)
     }
   }, [activeAgent, loadConversations, loadMessages])
 
@@ -161,6 +168,9 @@ export default function AssistenteVila() {
   const handleProposalResolved = useCallback(
     (outcome: 'executed' | 'cancelled', message: string) => {
       setActiveProposal(null)
+      if (activeAgent !== 'atendimento') {
+        setHistoryRefresh((n) => n + 1)
+      }
       setMessages((prev) => {
         const safe = Array.isArray(prev) ? prev : []
         return [
@@ -177,7 +187,7 @@ export default function AssistenteVila() {
         ]
       })
     },
-    [],
+    [activeAgent],
   )
 
   // Iniciar nova conversa limpa
@@ -194,6 +204,11 @@ export default function AssistenteVila() {
   // Selecionar conversa existente
   const handleSelectConversation = async (convId: string) => {
     if (convId === activeConvId || loading) return
+    // Proposta do gate pendente é descartada localmente ao abrir outra conversa
+    // (o backend não tem rota de reject; o card some e o envio é liberado).
+    if (activeProposal) {
+      setActiveProposal(null)
+    }
     if (abortControllerRef.current) {
       abortControllerRef.current.abort()
     }
@@ -303,6 +318,12 @@ export default function AssistenteVila() {
 
       if (result?.conversationId && result.conversationId !== activeConvId) {
         setActiveConvId(result.conversationId)
+      }
+      // A lista de conversas (histórico) é recarregada para trazer a conversa
+      // atualizada (nova conversa criada ou última mensagem atualizada).
+      if (currentAgent === 'operacional') {
+        setHistoryRefresh((n) => n + 1)
+      } else {
         loadConversations(currentAgent)
       }
     } catch (err: any) {
@@ -463,7 +484,13 @@ export default function AssistenteVila() {
 
         {/* Lista de Conversas Recentes */}
         <ScrollArea className="flex-1 p-2">
-          {safeConversations.length === 0 ? (
+          {!isAtendimento ? (
+            <ConversationHistory
+              activeId={activeConvId}
+              refreshSignal={historyRefresh}
+              onSelect={handleSelectConversation}
+            />
+          ) : safeConversations.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-400 px-3">
               <MessageSquare className="w-6 h-6 mx-auto mb-2 text-slate-300" />
               Nenhuma conversa deste agente salva ainda. Inicie um diálogo!
@@ -558,7 +585,9 @@ export default function AssistenteVila() {
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => loadConversations(activeAgent)}
+              onClick={() =>
+                isAtendimento ? loadConversations(activeAgent) : setHistoryRefresh((n) => n + 1)
+              }
               className="text-white hover:bg-white/10 h-8 px-2 text-xs"
               title="Atualizar conversas"
             >
