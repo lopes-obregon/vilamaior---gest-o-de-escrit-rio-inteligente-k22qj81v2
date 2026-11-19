@@ -21,6 +21,10 @@ import {
 import { generateBilling } from '@/services/invoices'
 import { toast } from 'sonner'
 import { Loader2, Zap, CalendarClock } from 'lucide-react'
+import { todayInOfficeTZ } from '@/lib/timezone'
+import { getContracts } from '@/services/contracts'
+import { findActiveContract } from '@/services/contract-billing-defaults'
+import { AlertTriangle } from 'lucide-react'
 
 interface Props {
   open: boolean
@@ -56,16 +60,34 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
   // C1: Padrão do escritório é FALSE (faturas nascem pendentes sem data de pagamento)
   const [markAsPaid, setMarkAsPaid] = useState(false)
   const [generating, setGenerating] = useState(false)
+  // Pilar 1: clientes com contrato ativo preenchem valor/vencimento/multa do
+  // contrato (backend já lê due_day/late_fee); sem contrato -> aviso manual.
+  const [clientsWithoutContract, setClientsWithoutContract] = useState<string[]>([])
+  const [loadingContracts, setLoadingContracts] = useState(false)
 
   // Reset to sensible defaults each time the dialog opens.
   useEffect(() => {
     if (open) {
-      const t = new Date()
+      const t = todayInOfficeTZ()
       setRetroactive(false)
-      setMonth(t.getMonth() + 1)
-      setYear(t.getFullYear())
-      setPaidDate(todayISO())
+      setMonth(Number(t.slice(5, 7)))
+      setYear(Number(t.slice(0, 4)))
+      setPaidDate(todayInOfficeTZ())
       setMarkAsPaid(false)
+
+      // Detecta clientes ativos sem contrato (aviso "preencher manualmente")
+      setLoadingContracts(true)
+      Promise.all([import('@/services/users').then((m) => m.getUsers()), getContracts()])
+        .then(([usersList, contractsList]) => {
+          const clients = usersList.filter((u: any) => u.role === 'client')
+          const without = clients
+            .filter((c: any) => c.contract_status === 'ativo')
+            .filter((c: any) => !findActiveContract(contractsList, c.id))
+            .map((c: any) => String(c.name || c.email || c.id))
+          setClientsWithoutContract(without)
+        })
+        .catch(() => setClientsWithoutContract([]))
+        .finally(() => setLoadingContracts(false))
     }
   }, [open])
 
@@ -77,12 +99,12 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
     e.preventDefault()
     setGenerating(true)
     try {
-      const today = new Date()
+      const today = todayInOfficeTZ()
       const res = await generateBilling({
-        month: retroactive ? month : today.getMonth() + 1,
-        year: retroactive ? year : today.getFullYear(),
+        month: retroactive ? month : Number(today.slice(5, 7)),
+        year: retroactive ? year : Number(today.slice(0, 4)),
         // If empty, backend defaults to today — but send explicitly for clarity.
-        paidDate: paidDate || todayISO(),
+        paidDate: paidDate || todayInOfficeTZ(),
         markAsPaid,
       })
       toast.success(res.message || 'Faturamento mensal gerado com sucesso!')
@@ -172,6 +194,23 @@ export function GenerateBillingDialog({ open, onOpenChange, onGenerated }: Props
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+          )}
+
+          {clientsWithoutContract.length > 0 && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+              <p className="text-xs text-amber-900 leading-relaxed">
+                <span className="font-semibold">
+                  {clientsWithoutContract.length} cliente(s) sem contrato ativo
+                </span>{' '}
+                — a fatura deles nasce com valor zerado e vencimento padrão (dia 10):{' '}
+                {clientsWithoutContract.slice(0, 5).join(', ')}
+                {clientsWithoutContract.length > 5
+                  ? ` e mais ${clientsWithoutContract.length - 5}`
+                  : ''}
+                . Para esses casos, preencher manualmente ou vincular um contrato.
+              </p>
             </div>
           )}
 

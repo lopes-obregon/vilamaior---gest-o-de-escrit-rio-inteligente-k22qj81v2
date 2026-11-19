@@ -24,6 +24,8 @@ export interface Contract {
   contractor_doc_type?: 'CNPJ' | 'CPF'
   contractor_tax_id?: string
   late_fee_percent?: number
+  /** Dia de vencimento herdado pelas faturas (1-28) — Pilar 1, migration 0106 */
+  due_day?: number
   created: string
   updated: string
   expand?: {
@@ -55,6 +57,7 @@ export interface ContractFormData {
   contractor_doc_type?: 'CNPJ' | 'CPF'
   contractor_tax_id?: string
   late_fee_percent?: number
+  due_day?: number
 }
 
 export const getContracts = () =>

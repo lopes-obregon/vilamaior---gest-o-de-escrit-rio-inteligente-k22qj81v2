@@ -83,18 +83,68 @@ routerAdd(
       var invoicesCol = $app.findCollectionByNameOrId('invoices')
       var txCol = $app.findCollectionByNameOrId('transactions')
 
-      // Due date = day 10 of the month following the reference month.
-      var dueDate = new Date(refYear, refMonth, 10).toISOString().slice(0, 10)
       var ym = refYear + String(refMonth).padStart(2, '0')
       var authId = e.auth ? e.auth.id : ''
       var count = 0
+
+      // Pilar 1 (plano escritorio-3x-v2): a fatura gerada HERDA do contrato
+      // ativo do cliente — valor (value > 0, senao monthly_fee; fallback
+      // contract_value do usuario) e vencimento (contracts.due_day 1-28,
+      // fallback dia 10). A multa por atraso do contrato (late_fee_percent)
+      // continua sendo aplicada pelo fluxo de atraso (late-fee), nao aqui.
+      var findActiveContract = function (clientId) {
+        try {
+          var recs = $app.findRecordsByFilter(
+            'contracts',
+            'client_id = {:cid} && status = {:st}',
+            '-created',
+            1,
+            0,
+            { cid: clientId, st: 'ativo' },
+          )
+          return recs.length > 0 ? recs[0] : null
+        } catch (_) {
+          return null
+        }
+      }
+
+      var contractValue = function (contract) {
+        if (!contract) return 0
+        var v = Number(contract.get('value'))
+        if (!isNaN(v) && v > 0) return v
+        var fee = Number(contract.get('monthly_fee'))
+        if (!isNaN(fee) && fee > 0) return fee
+        return 0
+      }
+
+      // Dia de vencimento herdado do contrato (1-28), fallback dia 10.
+      var contractDueDay = function (contract) {
+        if (!contract) return 10
+        var d = Math.floor(Number(contract.get('due_day')))
+        if (!isNaN(d) && d >= 1 && d <= 28) return d
+        return 10
+      }
+
+      // Vencimento = dia do contrato no mes seguinte ao da competencia.
+      // due_day e 1-28, entao nunca transborda o mes.
+      var dueDateFor = function (dueDay) {
+        return new Date(refYear, refMonth, dueDay).toISOString().slice(0, 10)
+      }
 
       // Creates an invoice for the given reference month. When markAsPaid is
       // true a linked revenue transaction is created and the invoice is saved
       // as "pago" with paid_date. Default is false (status "pendente", paid_date vazio).
       // Dedup is based on invoice_number, which encodes the year/month, so
       // re-running for the same month is a no-op.
-      var createInvoice = function (clientId, groupId, items, totalAmount, suffix, contractId) {
+      var createInvoice = function (
+        clientId,
+        groupId,
+        items,
+        totalAmount,
+        suffix,
+        contractId,
+        dueDay,
+      ) {
         var invoiceNumber = 'FAT-' + ym + '-' + suffix
 
         var existing = []
@@ -105,23 +155,8 @@ routerAdd(
         } catch (_) {}
         if (existing.length > 0) return false
 
-        // Tentar localizar contrato ativo do cliente se contractId não foi passado
         var resolvedContractId = contractId || ''
-        if (!resolvedContractId && clientId) {
-          try {
-            var activeContracts = $app.findRecordsByFilter(
-              'contracts',
-              'client_id = {:cid} && status = "ativo"',
-              '-created',
-              1,
-              0,
-              { cid: clientId },
-            )
-            if (activeContracts.length > 0) {
-              resolvedContractId = activeContracts[0].id
-            }
-          } catch (_) {}
-        }
+        var resolvedDueDay = dueDay || 10
 
         var txId = ''
         if (markAsPaid) {
@@ -145,7 +180,7 @@ routerAdd(
         if (groupId) inv.set('group_id', groupId)
         if (resolvedContractId) inv.set('contract_id', resolvedContractId)
         inv.set('amount', totalAmount)
-        inv.set('due_date', dueDate)
+        inv.set('due_date', dueDateFor(resolvedDueDay))
         inv.set('status', markAsPaid ? 'pago' : 'pendente')
         inv.set('items', JSON.stringify(items))
         if (markAsPaid) {
@@ -181,8 +216,13 @@ routerAdd(
 
         var items = []
         var totalAmount = 0
+        var groupDueDay = 10
         for (var m = 0; m < members.length; m++) {
-          var amt = members[m].get('contract_value') || 0
+          // Pilar 1: valor herda do contrato ativo do membro (value > 0,
+          // senao monthly_fee; fallback contract_value do usuario).
+          var memContract = findActiveContract(members[m].id)
+          var amt = contractValue(memContract) || members[m].get('contract_value') || 0
+          groupDueDay = Math.min(groupDueDay, contractDueDay(memContract))
           var periodMem = members[m].getString('billing_period') || 'mensal'
           var periodDesc =
             periodMem === 'anual'
@@ -200,14 +240,28 @@ routerAdd(
           totalAmount += amt
         }
 
-        if (createInvoice(responsible.id, groupId, items, totalAmount, groupId.substring(0, 6))) {
+        if (
+          createInvoice(
+            responsible.id,
+            groupId,
+            items,
+            totalAmount,
+            groupId.substring(0, 6),
+            '',
+            groupDueDay,
+          )
+        ) {
           count++
         }
       }
 
       for (var k = 0; k < individual.length; k++) {
         var client = individual[k]
-        var amtInd = client.get('contract_value') || 0
+        // Pilar 1: valor e vencimento herdam do contrato ativo (due_day),
+        // fallback contract_value do usuario e dia 10.
+        var indContract = findActiveContract(client.id)
+        var amtInd = contractValue(indContract) || client.get('contract_value') || 0
+        var indDueDay = contractDueDay(indContract)
         var periodInd = client.getString('billing_period') || 'mensal'
         var periodDescInd =
           periodInd === 'anual'
@@ -225,7 +279,17 @@ routerAdd(
           },
         ]
 
-        if (createInvoice(client.id, '', itemsInd, amtInd, client.id.substring(0, 6))) {
+        if (
+          createInvoice(
+            client.id,
+            '',
+            itemsInd,
+            amtInd,
+            client.id.substring(0, 6),
+            indContract ? indContract.id : '',
+            indDueDay,
+          )
+        ) {
           count++
         }
       }

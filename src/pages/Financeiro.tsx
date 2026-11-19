@@ -92,7 +92,8 @@ import {
   deduplicateTransactions,
 } from '@/services/finance-mapping'
 import { DuplicatesSection } from '@/components/finance/duplicates-section'
-import { Copy } from 'lucide-react'
+import { Copy, Scale } from 'lucide-react'
+import LegalParametersSection from '@/components/finance/legal-parameters-section'
 
 type NavSection =
   | 'resumo'
@@ -103,6 +104,7 @@ type NavSection =
   | 'contas-fixas'
   | 'contratos'
   | 'duplicatas'
+  | 'parametros-legais'
 
 const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category: string }> = [
   { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard, category: 'Visão Geral' },
@@ -113,6 +115,7 @@ const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category:
   { id: 'contas-fixas', label: 'Contas Fixas', icon: CalendarClock, category: 'Despesas' },
   { id: 'contratos', label: 'Contratos & Receitas', icon: FileText, category: 'Contratos' },
   { id: 'duplicatas', label: 'Duplicatas', icon: Copy, category: 'Manutenção' },
+  { id: 'parametros-legais', label: 'Parâmetros Legais', icon: Scale, category: 'Manutenção' },
 ]
 
 export default function Financeiro() {
@@ -407,6 +410,12 @@ export default function Financeiro() {
             {activeSection === 'duplicatas' && (
               <FinanceErrorBoundary>
                 <DuplicatesSection transactions={transactions} onReload={load} />
+              </FinanceErrorBoundary>
+            )}
+
+            {activeSection === 'parametros-legais' && (
+              <FinanceErrorBoundary>
+                <LegalParametersSection isVisible={activeSection === 'parametros-legais'} />
               </FinanceErrorBoundary>
             )}
           </div>

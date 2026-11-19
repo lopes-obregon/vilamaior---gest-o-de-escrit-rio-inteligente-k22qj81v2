@@ -26,6 +26,13 @@ import { getUsers, type GetUsersOptions } from '@/services/users'
 import { getContracts, type Contract } from '@/services/contracts'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { getContractFinalValue } from '@/lib/contract-value'
+import {
+  findActiveContract,
+  buildInvoiceDefaultsFromContract,
+  getContractDueDay,
+  getContractLateFeePercent,
+} from '@/services/contract-billing-defaults'
+import { AlertTriangle } from 'lucide-react'
 
 interface Props {
   open: boolean
@@ -49,6 +56,9 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [itemDescription, setItemDescription] = useState('Honorários Contratuais')
   const [calcExplanation, setCalcExplanation] = useState<string | null>(null)
+  // Pilar 1: aviso "sem contrato — preencher manualmente" quando o cliente
+  // não tem contrato ativo (valor/vencimento/multa não herdam).
+  const [noContractWarning, setNoContractWarning] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -101,38 +111,46 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
       detected = allForClient[0]
     }
 
-    if (detected) {
+    if (detected && detected.status === 'ativo') {
       applyContractValues(detected)
+      setNoContractWarning(false)
     } else {
       setContractId('')
+      setNoContractWarning(true)
       if (clientUser?.contract_value && clientUser.contract_value > 0) {
         setAmount(clientUser.contract_value)
       }
+      // Sem contrato ativo: vencimento volta ao padrão (dia 10 da competência)
+      const fallback = buildInvoiceDefaultsFromContract(null)
+      setDueDate(fallback.dueDate)
       setCalcExplanation(null)
     }
   }
 
-  // Preenche o valor e descrição da fatura baseado no contrato
+  // Preenche valor, vencimento e multa da fatura a partir do contrato
+  // (Pilar 1: herda value/monthly_fee, due_day — fallback dia 10 — e
+  // late_fee_percent). Revisão manual continua possível antes de emitir.
   const applyContractValues = (c: Contract) => {
     setContractId(c.id)
+    const defaults = buildInvoiceDefaultsFromContract(c)
     const rawVal = getContractFinalValue(c)
     const period = c.billing_period || 'mensal'
+    const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+    const day = getContractDueDay(c)
+    const fee = getContractLateFeePercent(c)
 
-    let finalAmount = rawVal
     let note = ''
-
     if (period === 'mensal') {
-      finalAmount = rawVal
-      note = `Valor integral do contrato mensal: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(rawVal)}.`
+      note = `Valor integral do contrato mensal: ${fmtBRL.format(rawVal)}.`
     } else if (period === 'trimestral') {
-      finalAmount = rawVal
-      note = `Contrato trimestral — fatura preenchida com o valor total do período trimestral (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(rawVal)}).`
+      note = `Contrato trimestral — fatura preenchida com o valor total do período trimestral (${fmtBRL.format(rawVal)}).`
     } else if (period === 'anual') {
-      finalAmount = rawVal
-      note = `Contrato anual — fatura preenchida com o valor total da anuidade (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(rawVal)}).`
+      note = `Contrato anual — fatura preenchida com o valor total da anuidade (${fmtBRL.format(rawVal)}).`
     }
+    note += ` Vencimento herdado do contrato: todo dia ${day}${fee > 0 ? ` • Multa por atraso: ${fee}%` : ''}.`
 
-    setAmount(finalAmount)
+    setAmount(defaults.amount)
+    setDueDate(defaults.dueDate)
     setItemDescription(`Honorários Contratuais — Contrato: ${c.title || 'Contrato de Serviços'}`)
     setCalcExplanation(note)
   }
@@ -140,12 +158,14 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
   const handleContractChange = (cId: string) => {
     if (cId === 'none') {
       setContractId('')
+      setNoContractWarning(true)
       setCalcExplanation(null)
       return
     }
     const found = contracts.find((c) => c.id === cId)
     if (found) {
       applyContractValues(found)
+      setNoContractWarning(false)
     }
   }
 
@@ -266,6 +286,16 @@ export function CreateInvoiceDialog({ open, onOpenChange, onCreated }: Props) {
                 <p className="text-[11px] text-slate-500">
                   Sugerido automaticamente com base no cliente, mas você pode alterar ou remover
                   livremente.
+                </p>
+              </div>
+            )}
+
+            {noContractWarning && clientId && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                <p className="text-[11px] leading-relaxed">
+                  <span className="font-semibold">Sem contrato ativo</span> — preencher manualmente:
+                  valor, vencimento (padrão dia 10) e multa por atraso.
                 </p>
               </div>
             )}
