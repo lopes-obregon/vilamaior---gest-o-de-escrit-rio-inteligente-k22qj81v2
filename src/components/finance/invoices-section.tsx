@@ -32,6 +32,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useRealtime } from '@/hooks/use-realtime'
 import { formatBRDate } from '@/lib/date-utils'
+import { todayInOfficeTZ } from '@/lib/timezone'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
 import { InvoiceEditDialog } from '@/components/finance/invoice-edit-dialog'
 import { GenerateBillingDialog } from '@/components/finance/generate-billing-dialog'
@@ -120,9 +121,7 @@ export function InvoicesSection({
   const [createInvoiceOpen, setCreateInvoiceOpen] = useState(false)
   const [payConfirmInv, setPayConfirmInv] = useState<Invoice | null>(null)
   const [applyLateFeeOnPay, setApplyLateFeeOnPay] = useState<boolean>(true)
-  const [payDateInput, setPayDateInput] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10),
-  )
+  const [payDateInput, setPayDateInput] = useState<string>(() => todayInOfficeTZ())
   const [payAmountInput, setPayAmountInput] = useState<string>('')
   const [payMethodInput, setPayMethodInput] = useState<
     'Pix' | 'Boleto' | 'Transferência' | 'Dinheiro' | 'Cartão' | 'Outro'
@@ -203,7 +202,7 @@ export function InvoicesSection({
     const calc = calculateInvoiceLateFee(inv, inv.expand?.contract_id)
     const initialAmount = calc.isOverdue && calc.feeAmount > 0 ? calc.totalWithFee : inv.amount
     setApplyLateFeeOnPay(calc.isOverdue && calc.feeAmount > 0)
-    setPayDateInput(new Date().toISOString().slice(0, 10))
+    setPayDateInput(todayInOfficeTZ())
     setPayAmountInput(String(initialAmount || 0))
     setPayMethodInput('Pix')
     setPayConfirmInv(inv)

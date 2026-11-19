@@ -45,6 +45,7 @@ class LocalFinanceErrorBoundary extends Component<
   }
 }
 import { toYearMonth, toISODate, formatBRDate } from '@/lib/date-utils'
+import { currentOfficeYearMonth, todayInOfficeTZ } from '@/lib/timezone'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -133,8 +134,8 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   }, [pfEnabled, context])
 
   const accountType = context === 'pj' ? 'pj' : 'pessoal'
-  const currentYearMonth = new Date().toISOString().slice(0, 7)
-  const activeMonth = selectedMonth || currentYearMonth || new Date().toISOString().slice(0, 7)
+  const currentYearMonth = currentOfficeYearMonth()
+  const activeMonth = selectedMonth || currentYearMonth
 
   const totals = useMemo(() => {
     const ctxTx = (transactions || []).filter((t) => (t.account_type || 'pj') === accountType)
@@ -226,10 +227,7 @@ export function FinancialDashboard({ transactions, users, pfEnabled = false }: P
   })()
 
   const referenceMonthLabel = (() => {
-    const safeMonth =
-      activeMonth && typeof activeMonth === 'string' && activeMonth.includes('-')
-        ? activeMonth
-        : new Date().toISOString().slice(0, 7)
+    const safeMonth = activeMonth || currentOfficeYearMonth()
     const [y, m] = safeMonth.split('-')
     const idx = parseInt(m || '1', 10) - 1
     return `${FULL_MONTH_NAMES[idx] ?? m ?? 'Mês'}/${y || ''}`
@@ -627,7 +625,7 @@ function CardDetailDialog({
   // Derive a status for each transaction row by looking up its linked invoice
   // (when present). Revenue transactions created from invoices carry the
   // invoice's status; everything else has no invoice status ("—").
-  const todayStr = new Date().toISOString().slice(0, 10)
+  const todayStr = todayInOfficeTZ()
   const invoiceByTxId = new Map<string, Invoice>()
   const safeInvoices = Array.isArray(invoices) ? invoices : []
   for (const inv of safeInvoices) {

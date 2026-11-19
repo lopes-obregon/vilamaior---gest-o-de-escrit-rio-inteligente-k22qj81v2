@@ -1,3 +1,15 @@
+/**
+ * Cálculo de multa/valor total por atraso de fatura — FONTE ÚNICA.
+ * Usado pelo frontend (invoices-section, asaas-payment-dialog) e pelo backend (JSVM):
+ * no backend, copie a lógica inline (JSVM: funções de nível de topo não são visíveis
+ * dentro de callbacks) — mantenha os dois em sincronia.
+ *
+ * FUSO: "hoje" é o dia no fuso America/Campo_Grande (fuso do escritório), NUNCA
+ * new Date().toISOString() (UTC) — uma fatura vencida em 30/11 às 23h só vira
+ * "atrasada" quando virar o dia 01/12 no fuso local.
+ */
+import { todayInOfficeTZ, diffDaysISO } from '@/lib/timezone'
+
 export interface LateFeeCalculationResult {
   isOverdue: boolean
   daysOverdue: number
@@ -23,7 +35,7 @@ export interface ContractLike {
  * Calcula a multa por atraso de uma fatura vinculada a um contrato.
  *
  * Regras:
- * - Vencida: due_date < hoje (formato YYYY-MM-DD para evitar problemas de fuso horário)
+ * - Vencida: due_date < hoje NO FUSO America/Campo_Grande (YYYY-MM-DD vs YYYY-MM-DD)
  *   e status não é pago/paga/cancelado.
  * - Dias de atraso: diferença em dias inteiros (mínimo 1).
  * - Multa só é calculada se a fatura estiver vencida, tiver contract_id, o contrato existir
@@ -60,20 +72,14 @@ export function calculateInvoiceLateFee(
     return emptyResult
   }
 
-  // Compara datas no formato YYYY-MM-DD em UTC
-  const todayStr = new Date().toISOString().slice(0, 10)
+  // "Hoje" no fuso do escritório (America/Campo_Grande) — nunca UTC
+  const todayStr = todayInOfficeTZ()
   if (rawDueDate >= todayStr) {
     return emptyResult
   }
 
-  // Cálculo de dias de atraso
-  const [dYear, dMonth, dDay] = rawDueDate.split('-').map(Number)
-  const [tYear, tMonth, tDay] = todayStr.split('-').map(Number)
-
-  const dueUtc = Date.UTC(dYear, dMonth - 1, dDay)
-  const todayUtc = Date.UTC(tYear, tMonth - 1, tDay)
-  const diffMs = todayUtc - dueUtc
-  const daysOverdue = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)))
+  // Cálculo de dias de atraso (dias civis, via Date.UTC dos dois lados — sem fuso envolvido)
+  const daysOverdue = Math.max(1, diffDaysISO(todayStr, rawDueDate))
 
   const isOverdue = true
 

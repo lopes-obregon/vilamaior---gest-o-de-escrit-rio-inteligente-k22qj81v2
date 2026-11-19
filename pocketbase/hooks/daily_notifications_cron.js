@@ -1,4 +1,4 @@
-// Job diário de notificações matinais (07:00 UTC / 07:00 da manhã)
+// Job diário de notificações matinais (07:00, fuso do escritório America/Campo_Grande)
 // Verifica:
 // 1. Faturas vencidas (status pendente ou em_atraso, data de vencimento passada)
 // 2. Documentos próximos ao vencimento (expirando em <= 15 dias)
@@ -10,8 +10,24 @@
 
 cronAdd('daily_morning_notifications', '0 7 * * *', () => {
   const now = new Date()
-  const todayStr = now.toISOString().slice(0, 10)
-  const limit15Days = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  // "Hoje" no fuso do escritório America/Campo_Grande (UTC-4) — NUNCA UTC puro,
+  // senão faturas que vencem às 23h aparecem como vencidas antes da hora local.
+  let todayStr = ''
+  try {
+    todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(now)
+  } catch (_) {
+    todayStr = new Date(now.getTime() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  }
+  const limit15Days = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000)
+  let limit15DaysStr = ''
+  try {
+    limit15DaysStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Campo_Grande',
+    }).format(limit15Days)
+  } catch (_) {
+    limit15DaysStr = new Date(limit15Days.getTime() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  }
+  const limit15DaysRef = limit15DaysStr
 
   // Buscar admin padrão para fallback de responsável
   let defaultAdminId = ''
@@ -170,7 +186,7 @@ cronAdd('daily_morning_notifications', '0 7 * * *', () => {
       'expiry_date',
       200,
       0,
-      { limit15Days, todayStr },
+      { limit15Days: limit15DaysRef, todayStr },
     )
 
     for (let i = 0; i < expiringDocs.length; i++) {

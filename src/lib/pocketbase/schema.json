@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-19T01:39:27.643Z",
+  "generatedAt": "2026-11-19T06:32:46.816Z",
   "collections": [
     {
       "name": "users",
@@ -1776,6 +1776,12 @@
           "type": "number",
           "required": false,
           "system": false
+        },
+        {
+          "name": "due_day",
+          "type": "number",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -3487,6 +3493,102 @@
         "CREATE INDEX idx_ai_chat_messages_conv ON ai_chat_messages (conversation_id, created)",
         "CREATE INDEX idx_ai_chat_messages_user ON ai_chat_messages (user_id)",
         "CREATE INDEX idx_ai_chat_messages_agent ON ai_chat_messages (agent_slug)"
+      ]
+    },
+    {
+      "name": "legal_parameters",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || @request.auth.role = \"contador\" || @request.auth.role = \"staff\" || @request.auth.role = \"employee\")",
+        "view": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || @request.auth.role = \"contador\" || @request.auth.role = \"staff\" || @request.auth.role = \"employee\")",
+        "create": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || @request.auth.role = \"contador\")",
+        "update": "@request.auth.id != \"\" && (@request.auth.role = \"admin\" || @request.auth.role = \"contador\")",
+        "delete": "@request.auth.role = \"admin\""
+      },
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "param_type",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "fator_municipal",
+            "fator_estadual",
+            "multa",
+            "valor_minimo",
+            "indice",
+            "aliquota",
+            "outro"
+          ]
+        },
+        {
+          "name": "param_value",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "param_unit",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "valid_from",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "valid_to",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "is_active",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_legal_params_validity ON legal_parameters (valid_from, valid_to)",
+        "CREATE INDEX idx_legal_params_type ON legal_parameters (param_type)",
+        "CREATE UNIQUE INDEX idx_legal_params_name_period ON legal_parameters (name, valid_from)"
       ]
     }
   ]
