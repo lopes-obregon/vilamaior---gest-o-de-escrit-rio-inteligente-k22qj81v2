@@ -1,7 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 import { valorPorExtenso, percentualPorExtenso } from '@/lib/extenso'
-import { formatBRDateExtenso } from '@/lib/date-utils'
+import { formatBRDateExtenso, formatBRDate } from '@/lib/date-utils'
 
 export interface ContractTemplateItem {
   id: string
@@ -319,7 +319,7 @@ export function renderContractTemplate(
     try {
       const s = d.slice(0, 10).split('-')
       if (s.length === 3) return `${s[2]}/${s[1]}/${s[0]}`
-      return new Date(d).toLocaleDateString('pt-BR')
+      return formatBRDate(d)
     } catch {
       return d
     }

@@ -30,6 +30,9 @@ export interface ConflictCheckResult {
 
 const BUFFER_MS = 15 * 60 * 1000 // 15 minutos em ms
 
+// Fuso de exibição do escritório (decisão do usuário: nunca o fuso do dispositivo)
+import { OFFICE_TIMEZONE } from './timezone'
+
 /**
  * Converte data para string aceita pelo input type="datetime-local" (YYYY-MM-DDTHH:mm)
  */
@@ -199,6 +202,7 @@ export function findFreeSlotSuggestions(
           weekday: 'short',
           day: '2-digit',
           month: '2-digit',
+          timeZone: OFFICE_TIMEZONE,
         }),
         formattedTimeRange: formatTimeRange(candStart, candEnd),
         bufferBeforeMinutes: 15,

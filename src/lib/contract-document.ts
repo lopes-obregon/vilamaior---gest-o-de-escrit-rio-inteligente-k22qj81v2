@@ -1,3 +1,5 @@
+import { OFFICE_TIMEZONE } from './timezone'
+
 export interface ContractorInfo {
   name: string
   docType?: 'CNPJ' | 'CPF' | string
@@ -48,7 +50,7 @@ function formatDateBR(dateStr?: string): string {
     if (parts.length === 3) {
       return `${parts[2]}/${parts[1]}/${parts[0]}`
     }
-    return new Date(dateStr).toLocaleDateString('pt-BR')
+    return new Date(dateStr).toLocaleDateString('pt-BR', { timeZone: OFFICE_TIMEZONE })
   } catch {
     return dateStr
   }
@@ -179,6 +181,7 @@ export function generateContractPrintHtml(data: ContractDocumentData): string {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: OFFICE_TIMEZONE,
   })
 
   return `<!DOCTYPE html>

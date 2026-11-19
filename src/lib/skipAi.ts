@@ -41,6 +41,26 @@ export interface AgentMessage {
   created: string
 }
 
+// Proposta de ação do gate Ô Vila (fence ```o-vila-acao```) — emitida pelo
+// backend (POST /backend/v1/o-vila/propose-action) e confirmada no
+// ActionProposalCard. Campos usados por ovila-gate.ts, action-proposal-card.tsx,
+// AssistenteVila.tsx e services/agent.ts. NÃO remover de novo (já quebrou o
+// typecheck 3x).
+export interface AgentActionProposal {
+  /** id da proposta registrada no backend; enviado no execute-action. */
+  proposal_id: string
+  /** tipo normalizado da ação (ex: invoice_create, invoice_pay). */
+  action_type: string
+  /** resumo humano exibido no card de confirmação. */
+  summary: string
+  /** payload da ação (parâmetros da ferramenta). */
+  params: Record<string, unknown>
+  /** ISO timestamp da criação da proposta. */
+  created: string
+  /** status opcional no gate (pendente/executado/expirado). */
+  status?: 'pending' | 'executed' | 'cancelled' | 'expired'
+}
+
 export interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'

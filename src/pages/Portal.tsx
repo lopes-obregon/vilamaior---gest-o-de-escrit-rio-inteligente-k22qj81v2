@@ -274,7 +274,7 @@ export default function Portal() {
                   <div>
                     <h3 className="font-semibold text-slate-800">{doc.name}</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Enviado em {new Date(doc.created).toLocaleDateString()}
+                      Enviado em {formatBRDate(doc.created)}
                     </p>
                   </div>
                 </div>

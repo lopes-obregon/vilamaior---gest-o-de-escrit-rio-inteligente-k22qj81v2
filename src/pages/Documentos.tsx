@@ -131,7 +131,7 @@ export default function Documentos() {
       if (res?.has_detected_expiry && res?.detected_expiry_date) {
         setForm((prev) => ({ ...prev, exp: res.detected_expiry_date }))
         setDetectedDateNotice(
-          `Data de validade detectada no documento (${new Date(res.detected_expiry_date + 'T00:00:00').toLocaleDateString('pt-BR')}). Confirme ou ajuste antes de salvar.`,
+          `Data de validade detectada no documento (${formatBRDate(res.detected_expiry_date)}). Confirme ou ajuste antes de salvar.`,
         )
         toast.info('Data de validade pré-preenchida para sua conferência.', {
           icon: <Sparkles className="w-4 h-4 text-teal-600" />,

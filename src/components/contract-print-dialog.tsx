@@ -18,6 +18,7 @@ import {
   downloadContractDocument,
 } from '@/lib/contract-document'
 import { toast } from 'sonner'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { type OfficeSettings } from '@/services/office-settings'
 
@@ -56,7 +57,7 @@ export function ContractPrintDialog({
       if (parts.length === 3) {
         return `${parts[2]}/${parts[1]}/${parts[0]}`
       }
-      return new Date(dateStr).toLocaleDateString('pt-BR')
+      return new Date(dateStr).toLocaleDateString('pt-BR', { timeZone: OFFICE_TIMEZONE })
     } catch {
       return dateStr
     }
@@ -95,6 +96,7 @@ export function ContractPrintDialog({
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: OFFICE_TIMEZONE,
   })
 
   return (

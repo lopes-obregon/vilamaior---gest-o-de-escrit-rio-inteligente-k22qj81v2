@@ -53,6 +53,7 @@ import {
   type ContractorInfo,
 } from '@/lib/contract-document'
 import { getContractFinalValue } from '@/lib/contract-value'
+import { formatBRDate } from '@/lib/date-utils'
 import { useRealtime } from '@/hooks/use-realtime'
 import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
@@ -639,18 +640,12 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
                         </span>
                         <span>
                           Início:{' '}
-                          <strong>
-                            {c.start_date
-                              ? new Date(c.start_date).toLocaleDateString('pt-BR')
-                              : '-'}
-                          </strong>
+                          <strong>{c.start_date ? formatBRDate(String(c.start_date)) : '-'}</strong>
                         </span>
                         <span>
                           Término:{' '}
                           <strong>
-                            {c.end_date
-                              ? new Date(c.end_date).toLocaleDateString('pt-BR')
-                              : 'Indeterminado'}
+                            {c.end_date ? formatBRDate(String(c.end_date)) : 'Indeterminado'}
                           </strong>
                         </span>
                       </div>

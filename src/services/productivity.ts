@@ -1,4 +1,6 @@
 import pb from '@/lib/pocketbase/client'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
+import { toYearMonth } from '@/lib/date-utils'
 
 export interface DateRange {
   start: string | null
@@ -116,13 +118,25 @@ export async function getProductivityData(range: DateRange): Promise<Productivit
 }
 
 export async function getTrendData(selectedUserId: string | 'team'): Promise<TrendPoint[]> {
-  const now = new Date()
+  // Fuso do escritório (America/Campo_Grande) — nunca o fuso do dispositivo
+  const nowParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: OFFICE_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+  }).format(new Date())
+  const [nowYear, nowMonth] = nowParts.split('-').map(Number)
   const months: Array<{ key: string; label: string }> = []
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+    const zeroBased = nowMonth - 1 - i
+    const d = new Date(nowYear, zeroBased, 1)
+    const year = d.getFullYear()
+    const month = d.getMonth() + 1
     months.push({
-      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
-      label: d.toLocaleDateString('pt-BR', { month: 'short' }),
+      key: `${year}-${String(month).padStart(2, '0')}`,
+      label: new Intl.DateTimeFormat('pt-BR', {
+        month: 'short',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(year, month - 1, 15))),
     })
   }
 
@@ -139,10 +153,7 @@ export async function getTrendData(selectedUserId: string | 'team'): Promise<Tre
     pb.collection('documents').getFullList({ filter: `created >= '${startDate}'` }),
   ])
 
-  const getMonthKey = (dateStr: string) => {
-    const d = new Date(dateStr)
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-  }
+  const getMonthKey = (dateStr: string) => toYearMonth(dateStr)
 
   const scores = new Map(months.map((m) => [m.key, 0]))
   const isMatch = (record: any, field: string) =>
