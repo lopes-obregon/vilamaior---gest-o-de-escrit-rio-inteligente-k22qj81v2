@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { formatBRDate } from '@/lib/date-utils'
 
 export type SearchEntityType =
   | 'clients'
@@ -169,7 +170,7 @@ export async function searchGlobal(query: string): Promise<GroupedSearchResults>
         id: t.id,
         entityType: 'transactions',
         title: t.description || 'Movimentação',
-        subtitle: `${t.category || 'Geral'} • ${t.date ? new Date(t.date).toLocaleDateString('pt-BR') : ''}`,
+        subtitle: `${t.category || 'Geral'} • ${t.date ? formatBRDate(t.date) : ''}`,
         badge: `${t.type === 'entrada' ? '+' : '-'} ${fmtVal}`,
         url: '/financeiro',
       }

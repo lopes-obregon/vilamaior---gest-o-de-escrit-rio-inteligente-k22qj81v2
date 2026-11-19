@@ -24,6 +24,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
 
 export interface NotificationItem {
   id: string
@@ -206,6 +207,7 @@ export function NotificationBell() {
                             const d = new Date(item.created)
                             if (isNaN(d.getTime())) return '-'
                             return d.toLocaleDateString('pt-BR', {
+                              timeZone: OFFICE_TIMEZONE,
                               day: '2-digit',
                               month: '2-digit',
                             })

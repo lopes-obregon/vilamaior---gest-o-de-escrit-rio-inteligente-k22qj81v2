@@ -1,3 +1,5 @@
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
+
 /**
  * Utility for CSV and Print/PDF document export
  * Follows the existing application style and print patterns.
@@ -57,6 +59,7 @@ export function exportToPrint<T>(
   summaryFooter?: string,
 ) {
   const dateFormatted = new Date().toLocaleDateString('pt-BR', {
+    timeZone: OFFICE_TIMEZONE,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

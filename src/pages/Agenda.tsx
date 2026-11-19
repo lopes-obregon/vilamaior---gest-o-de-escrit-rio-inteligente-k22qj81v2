@@ -38,6 +38,7 @@ import {
   type FreeSlotSuggestion,
 } from '@/lib/agenda-slots'
 import pb from '@/lib/pocketbase/client'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
 
 // Agenda view with appointments and pauta support
 export default function Agenda() {
@@ -234,7 +235,7 @@ export default function Agenda() {
           collectionName: 'appointments',
           recordId: created?.id || '',
           action: 'create',
-          details: `Compromisso agendado: "${form.title}" de ${startDate.toLocaleString('pt-BR')} a ${endDate.toLocaleString('pt-BR')}`,
+          details: `Compromisso agendado: "${form.title}" de ${startDate.toLocaleString('pt-BR', { timeZone: OFFICE_TIMEZONE })} a ${endDate.toLocaleString('pt-BR', { timeZone: OFFICE_TIMEZONE })}`,
           changes: payload,
         })
       } catch {

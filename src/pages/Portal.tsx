@@ -18,6 +18,8 @@ import { toast } from 'sonner'
 import { ClientChat } from '@/components/client-chat'
 import { useAuth } from '@/hooks/use-auth'
 import { useRealtime } from '@/hooks/use-realtime'
+import { formatBRDate } from '@/lib/date-utils'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
 
 export default function Portal() {
   const { user } = useAuth()
@@ -123,8 +125,7 @@ export default function Portal() {
               <div>
                 <h3 className="font-semibold text-slate-800 text-lg">{task.title}</h3>
                 <p className="text-sm text-slate-500 mt-0.5">
-                  Prazo:{' '}
-                  {task.due_date ? new Date(task.due_date).toLocaleDateString() : 'Sem prazo'}
+                  Prazo: {task.due_date ? formatBRDate(task.due_date) : 'Sem prazo'}
                 </p>
               </div>
               <Badge
@@ -200,8 +201,13 @@ export default function Portal() {
                 <div>
                   <h3 className="font-semibold text-slate-800 text-lg">{app.title}</h3>
                   <p className="text-sm text-slate-500 mt-1">
-                    {new Date(app.start_date).toLocaleString()} -{' '}
-                    {new Date(app.end_date).toLocaleTimeString()}
+                    {new Date(app.start_date).toLocaleString('pt-BR', {
+                      timeZone: OFFICE_TIMEZONE,
+                    })}{' '}
+                    -{' '}
+                    {new Date(app.end_date).toLocaleTimeString('pt-BR', {
+                      timeZone: OFFICE_TIMEZONE,
+                    })}
                   </p>
                 </div>
                 <div

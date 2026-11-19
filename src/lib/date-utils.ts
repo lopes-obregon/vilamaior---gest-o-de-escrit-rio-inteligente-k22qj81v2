@@ -1,16 +1,21 @@
 /**
  * Timezone-safe date helpers.
  *
+ * Fuso do escritório: America/Campo_Grande (UTC-4). Formatações de data/hora
+ * completas usam esse fuso explicitamente (ver src/lib/timezone.ts).
+ *
  * The backend stores dates as `YYYY-MM-DD` strings. The previous code parsed
  * them with `new Date(t.date)` which (in Node/JS) is treated as UTC midnight,
  * and `toLocaleDateString('pt-BR')` then shifts the day backwards in negative
- * timezones (e.g. America/Sao_Paulo, UTC-3) — causing the displayed date to be
- * one day earlier than what is in the database.
+ * timezones — causing the displayed date to be one day earlier than what is in
+ * the database.
  *
  * These helpers always operate on the YYYY-MM-DD string directly, never going
  * through a `Date` for display purposes, so the date shown is EXACTLY the one
  * stored in the database.
  */
+
+import { OFFICE_TIMEZONE } from './timezone'
 
 /** Extract the YYYY-MM-DD part from any date-like string the API may return. */
 export function toISODate(dateStr?: string | null): string {
@@ -154,7 +159,8 @@ export function shortMonthLabel(yearMonth?: string | null): string {
 }
 
 /**
- * Formata data e hora de forma segura para pt-BR ("DD/MM/AAAA HH:mm:ss" ou "DD/MM/AAAA HH:mm").
+ * Formata data e hora de forma segura para pt-BR ("DD/MM/AAAA HH:mm:ss" ou "DD/MM/AAAA HH:mm"),
+ * SEMPRE no fuso do escritório (America/Campo_Grande), independentemente do fuso do dispositivo.
  * Nunca lança exceção com valores nulos, strings vazias ou datas inválidas.
  */
 export function formatBRDateTime(
@@ -166,13 +172,24 @@ export function formatBRDateTime(
   try {
     const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
     if (isNaN(d.getTime())) return fallback
-    const pad = (n: number) => String(n).padStart(2, '0')
-    const day = pad(d.getDate())
-    const month = pad(d.getMonth() + 1)
-    const year = d.getFullYear()
-    const hours = pad(d.getHours())
-    const minutes = pad(d.getMinutes())
-    const seconds = pad(d.getSeconds())
+    const fmt = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: OFFICE_TIMEZONE,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      ...(options?.includeSeconds ? { second: '2-digit' } : {}),
+      hour12: false,
+    })
+    const parts = fmt.formatToParts(d)
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+    const day = get('day')
+    const month = get('month')
+    const year = get('year')
+    const hours = get('hour') === '24' ? '00' : get('hour')
+    const minutes = get('minute')
+    const seconds = get('second')
     if (options?.includeSeconds) {
       return `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`
     }
@@ -183,7 +200,8 @@ export function formatBRDateTime(
 }
 
 /**
- * Formata apenas a hora de forma segura para pt-BR ("HH:mm").
+ * Formata apenas a hora de forma segura para pt-BR ("HH:mm"),
+ * SEMPRE no fuso do escritório (America/Campo_Grande).
  * Nunca lança exceção com valores nulos ou inválidos.
  */
 export function formatBRTime(
@@ -195,8 +213,16 @@ export function formatBRTime(
   try {
     const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput
     if (isNaN(d.getTime())) return fallback
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+    const fmt = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: OFFICE_TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    const parts = fmt.formatToParts(d)
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+    const hours = get('hour') === '24' ? '00' : get('hour')
+    return `${hours}:${get('minute')}`
   } catch {
     return fallback
   }

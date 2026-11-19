@@ -27,6 +27,7 @@ import {
 import pb from '@/lib/pocketbase/client'
 import { Link } from 'react-router-dom'
 import { formatBRDate } from '@/lib/date-utils'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
 import { getContractFinalValue } from '@/lib/contract-value'
 import { api } from '@/services/api'
 import { toast } from 'sonner'
@@ -211,6 +212,7 @@ export function AppointmentContextDialog({
                   const d = new Date(appointment.start_date)
                   if (!isNaN(d.getTime())) {
                     return d.toLocaleString('pt-BR', {
+                      timeZone: OFFICE_TIMEZONE,
                       dateStyle: 'full',
                       timeStyle: 'short',
                     })

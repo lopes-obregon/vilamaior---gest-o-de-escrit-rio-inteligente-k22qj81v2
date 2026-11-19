@@ -61,6 +61,7 @@ import { api } from '@/services/api'
 import pb from '@/lib/pocketbase/client'
 import { getUsers } from '@/services/users'
 import { formatBRDateTime } from '@/lib/date-utils'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
 import { useRealtime } from '@/hooks/use-realtime'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { AIActionQueuePanel } from '@/components/AIActionQueuePanel'
@@ -3137,7 +3138,9 @@ Regras obrigatórias:
               <div className="p-2.5 rounded-md bg-slate-100 text-[11px] text-slate-600 flex items-center justify-between">
                 <span>Última execução:</span>
                 <span className="font-mono font-medium">
-                  {new Date(lastPollTime).toLocaleTimeString('pt-BR')}
+                  {new Date(lastPollTime).toLocaleTimeString('pt-BR', {
+                    timeZone: OFFICE_TIMEZONE,
+                  })}
                 </span>
               </div>
             )}

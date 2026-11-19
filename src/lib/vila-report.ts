@@ -3,6 +3,7 @@
  * de relatórios estruturados gerados pelo assistente nativo Ô Vila!
  */
 import { getOfficeSettings } from '@/services/office-settings'
+import { OFFICE_TIMEZONE } from '@/lib/timezone'
 
 // html2pdf.js é carregado sob demanda (dynamic import): um módulo pesado com
 // efeitos no escopo global não pode derrubar a montagem inteira da página
@@ -196,6 +197,7 @@ export async function buildVilaReportHtml(report: VilaReportData): Promise<strin
   }
 
   const dateFormatted = new Date().toLocaleDateString('pt-BR', {
+    timeZone: OFFICE_TIMEZONE,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
