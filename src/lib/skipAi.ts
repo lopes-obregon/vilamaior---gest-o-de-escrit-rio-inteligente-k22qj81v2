@@ -49,6 +49,16 @@ export interface DisplayMessage {
   created: string
 }
 
+// Gate Ô Vila: proposta de ação de escrita aguardando confirmação humana
+// (extraída do fence ```o-vila-acao``` pelo src/lib/ovila-gate.ts).
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
+}
+
 export interface OpenAIChatStreamChunk {
   id?: string
   model?: string
@@ -64,6 +74,7 @@ export type AgentChatStreamEvent =
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
+  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -233,6 +244,35 @@ export async function* parseAgentChatStream(
         if (items) yield { type: 'citations', items }
         break
       }
+      case 'action_proposal': {
+        const v = parsed as {
+          proposal_id?: unknown
+          action_type?: unknown
+          summary?: unknown
+          params?: unknown
+          created?: unknown
+        }
+        if (
+          typeof v?.proposal_id === 'string' &&
+          typeof v?.action_type === 'string' &&
+          typeof v?.summary === 'string'
+        ) {
+          yield {
+            type: 'action_proposal',
+            proposal: {
+              proposal_id: v.proposal_id,
+              action_type: v.action_type,
+              summary: v.summary,
+              params:
+                v.params && typeof v.params === 'object'
+                  ? (v.params as Record<string, unknown>)
+                  : {},
+              created: typeof v.created === 'string' ? v.created : new Date().toISOString(),
+            },
+          }
+        }
+        break
+      }
       case 'done': {
         const v = parsed as { conversation_id?: unknown; message_id?: unknown }
         if (typeof v?.conversation_id === 'string' && typeof v?.message_id === 'string') {
@@ -255,6 +295,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -330,6 +371,9 @@ export async function streamAgentChat(
       case 'citations':
         citations = event.items
         handlers.onCitations?.(event.items)
+        break
+      case 'action_proposal':
+        handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
         sawDone = true
