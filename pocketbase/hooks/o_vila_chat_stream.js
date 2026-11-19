@@ -665,6 +665,135 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
+      // 7.2 CONTEXTO FINANCEIRO AGREGADO — totais fechados do sistema
+      // (mesma regra da rota /agente-financeiro-resumo). O agente nativo
+      // não chama HTTP: o resumo é calculado AQUI e injetado na mensagem,
+      // para o Ô Vila responder totais fechados sem somar item a item.
+      // -------------------------------------------------------------
+      let financeiroContextNotice = ''
+      const isFinancialTotalsQuery =
+        lower.includes('mrr') ||
+        lower.includes('inadimpl') ||
+        lower.includes('a receber') ||
+        lower.includes('à receber') ||
+        lower.includes('em atraso') ||
+        lower.includes('faturas em aberto') ||
+        lower.includes('total a pagar') ||
+        lower.includes('quanto recebi') ||
+        lower.includes('receita mensal') ||
+        lower.includes('receita recorrente') ||
+        lower.includes('contratos ativos') ||
+        lower.includes('ticket médio') ||
+        lower.includes('ticket medio')
+
+      if (isFinancialTotalsQuery) {
+        try {
+          const fin = {
+            mrr: 0,
+            contratos_ativos: 0,
+            faturas_em_atraso_qtd: 0,
+            faturas_em_atraso_total: 0,
+            faturas_pendentes_qtd: 0,
+            faturas_pendentes_total: 0,
+            inadimplencia_percentual: 0,
+          }
+          const safeNumber = (v) => {
+            const n = Number(v)
+            return !isNaN(n) && isFinite(n) && n >= 0 ? n : 0
+          }
+          const fetchAllPages = (collection, filter, sort, pageSize) => {
+            const all = []
+            for (let p = 0; p < 20; p++) {
+              let batch = []
+              try {
+                batch = $app.findRecordsByFilter(collection, filter, sort, pageSize, p * pageSize)
+              } catch (pgErr) {
+                break
+              }
+              if (!batch || batch.length === 0) break
+              for (let j = 0; j < batch.length; j++) all.push(batch[j])
+              if (batch.length < pageSize) break
+            }
+            return all
+          }
+
+          // MRR: contratos ativos com equivalência mensal (anual/12, trimestral/3)
+          const contracts = fetchAllPages('contracts', "status = 'ativo'", '', 500)
+          for (let i = 0; i < contracts.length; i++) {
+            const c = contracts[i]
+            let val = safeNumber(c.get('monthly_fee'))
+            if (val <= 0) val = safeNumber(c.get('value'))
+            if (val <= 0) val = safeNumber(c.get('contract_value'))
+            const period = String(c.getString('billing_period') || 'mensal').toLowerCase()
+            fin.contratos_ativos++
+            if (period === 'anual') fin.mrr += val / 12
+            else if (period === 'trimestral') fin.mrr += val / 3
+            else fin.mrr += val
+          }
+          fin.mrr = Math.round(fin.mrr * 100) / 100
+
+          // Faturas por status (regra do painel: ignora 'cancelado')
+          const invoices = fetchAllPages('invoices', "status != 'cancelado'", '', 1000)
+          for (let i = 0; i < invoices.length; i++) {
+            const inv = invoices[i]
+            const status = String(inv.getString('status') || '')
+            const amount = safeNumber(inv.get('amount'))
+            if (status === 'em_atraso') {
+              fin.faturas_em_atraso_qtd++
+              fin.faturas_em_atraso_total += amount
+            } else if (status === 'pendente') {
+              fin.faturas_pendentes_qtd++
+              fin.faturas_pendentes_total += amount
+            }
+          }
+          const emAbertoTotal = fin.faturas_em_atraso_total + fin.faturas_pendentes_total
+          fin.inadimplencia_percentual =
+            emAbertoTotal > 0
+              ? Math.round((fin.faturas_em_atraso_total / emAbertoTotal) * 1000) / 10
+              : 0
+
+          const brl = (n) => 'R$ ' + n.toFixed(2).replace('.', ',')
+          financeiroContextNotice =
+            '[RESUMO FINANCEIRO AGREGADO DO SISTEMA — FONTE DA VERDADE, calculado pelo Gestor Office com as regras oficiais do painel]:\n' +
+            '- MRR (receita mensal recorrente dos contratos ativos): ' +
+            brl(fin.mrr) +
+            '/mês\n' +
+            '- Contratos ativos: ' +
+            fin.contratos_ativos +
+            '\n' +
+            '- Ticket médio mensal: ' +
+            brl(
+              fin.contratos_ativos > 0
+                ? Math.round((fin.mrr / fin.contratos_ativos) * 100) / 100
+                : 0,
+            ) +
+            '\n' +
+            '- Faturas em atraso: ' +
+            fin.faturas_em_atraso_qtd +
+            ' (total ' +
+            brl(fin.faturas_em_atraso_total) +
+            ')\n' +
+            '- Faturas pendentes (dentro do prazo): ' +
+            fin.faturas_pendentes_qtd +
+            ' (total ' +
+            brl(fin.faturas_pendentes_total) +
+            ')\n' +
+            '- Inadimplência (atraso sobre em aberto): ' +
+            fin.inadimplencia_percentual +
+            '%\n\n' +
+            'Instruções OBRIGATÓRIAS:\n' +
+            '1. Em perguntas de totais financeiros (MRR, inadimplência, quanto há a receber, contratos ativos), responda com ESTES TOTAIS FECHADOS — valores exatos acima.\n' +
+            '2. NUNCA some item a item, NUNCA estime de cabeça e NUNCA peça lista de valores ao usuário: o cálculo já foi feito pelo sistema.\n' +
+            '3. Mencione que os totais vêm do módulo Financeiro do Gestor Office.\n\n'
+        } catch (finErr) {
+          console.warn(
+            '[o-vila-stream] Erro ao montar resumo financeiro agregado:',
+            finErr && finErr.message,
+          )
+        }
+      }
+
+      // -------------------------------------------------------------
       // 8. EXECUÇÃO DO AGENTE Ô VILA! EM STREAM
       // -------------------------------------------------------------
       const conv = $ai.agent('o-vila').getOrCreateConversation({
@@ -768,6 +897,7 @@ routerAdd(
       if (webLinkNotice) finalAgentMessage += webLinkNotice
       if (learnedNotice) finalAgentMessage += learnedNotice
       if (retrievedContext) finalAgentMessage += retrievedContext
+      if (financeiroContextNotice) finalAgentMessage += financeiroContextNotice
       if (gateDirective) finalAgentMessage += gateDirective
 
       finalAgentMessage +=

@@ -44,12 +44,38 @@ routerAdd(
       }
 
       // ---------------------------------------------------------------
+      // Paginação em loop: acumula TODOS os registros do filtro em
+      // lotes de `pageSize`, avançando o offset até esgotar, com
+      // guarda de segurança de ~20 páginas. Antes havia limite fixo de
+      // uma única página (500/2000/2000) — o agente só via a primeira
+      // página (2 de 13 contratos ativos, R$ 5.500 de R$ 11.600/mês).
+      // ---------------------------------------------------------------
+      const fetchAllPages = (collection, filter, sort, pageSize) => {
+        const all = []
+        for (let page = 0; page < 20; page++) {
+          let batch = []
+          try {
+            batch = $app.findRecordsByFilter(collection, filter, sort, pageSize, page * pageSize)
+          } catch (err) {
+            $app
+              .logger()
+              .warn('agente_financeiro_resumo: falha ao buscar ' + collection, 'error', err.message)
+            break
+          }
+          if (!batch || batch.length === 0) break
+          for (let j = 0; j < batch.length; j++) all.push(batch[j])
+          if (batch.length < pageSize) break
+        }
+        return all
+      }
+
+      // ---------------------------------------------------------------
       // 1. MRR e contratos ativos (mesma regra do painel: ativos, com
       //    equivalência mensal — anual/12, trimestral/3, restante integral)
       // ---------------------------------------------------------------
       let contracts = []
       try {
-        contracts = $app.findRecordsByFilter('contracts', "status = 'ativo'", '', 500, 0)
+        contracts = fetchAllPages('contracts', "status = 'ativo'", '', 500)
       } catch (err) {
         $app
           .logger()
@@ -77,7 +103,7 @@ routerAdd(
       // ---------------------------------------------------------------
       let invoices = []
       try {
-        invoices = $app.findRecordsByFilter('invoices', "status != 'cancelado'", '', 2000, 0)
+        invoices = fetchAllPages('invoices', "status != 'cancelado'", '', 1000)
       } catch (err) {
         $app
           .logger()
@@ -108,12 +134,11 @@ routerAdd(
       // ---------------------------------------------------------------
       const byMonth = {}
       try {
-        const txs = $app.findRecordsByFilter(
+        const txs = fetchAllPages(
           'transactions',
           "type = 'entrada' && account_type = 'pj'",
           '-date',
-          2000,
-          0,
+          1000,
         )
         for (let i = 0; i < txs.length; i++) {
           const t = txs[i]
