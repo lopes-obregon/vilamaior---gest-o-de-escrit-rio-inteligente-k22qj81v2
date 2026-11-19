@@ -676,9 +676,9 @@ routerAdd(
       // 8.1 FASE 1.3 — LOG DE USO: toda conversa direta do usuário é
       // registrada em ai_usage_logs (action_type = chat_direct), para que
       // apareça em "Uso do Agente IA". Nunca falha o chat por causa do log.
-      // OBS: registramos apenas a mensagem de ENTRADA aqui — após $response.stream
-      // o callback não tem mais acesso ao conteúdo agregado da resposta, e o
-      // iterador nativo do agente não expõe os chunks acumulados ao hook.
+      // A RESPOSTA do assistente é gravada na seção 8.3 a partir do ACÚMULO
+      // dos chunks do stream (variável streamReplyText declarada abaixo) —
+      // a recuperação via listMessages permanece apenas como fallback.
       // -------------------------------------------------------------
       try {
         const usageCol = $app.findCollectionByNameOrId('ai_usage_logs')
@@ -749,52 +749,72 @@ routerAdd(
       e.response.header().set('Content-Type', 'text/event-stream')
       e.response.header().set('Cache-Control', 'no-cache')
       e.response.header().set('X-Conversation-Id', conv.id)
+
       // -------------------------------------------------------------
-      // 8.3 PERSISTÊNCIA DA RESPOSTA (best-effort): após o stream terminar o
-      // iterador não pode ser re-consumido, então a resposta do assistente é
-      // recuperada do histórico do agente nativo e gravada em ai_chat_messages.
-      // Qualquer falha = warn no log, o stream NUNCA quebra por causa da gravação.
+      // 8.3 PERSISTÊNCIA DA RESPOSTA (best-effort): a resposta do assistente
+      // é o ACÚMULO dos chunks do stream (o iterador nativo expõe cada evento
+      // com .data, no formato Skip: { type: 'chunk', content: '...' }).
+      // Se o acúmulo vier vazio (ex.: falha antes do primeiro chunk), tenta
+      // recuperar a resposta do histórico do agente nativo (listMessages) —
+      // fallback. Qualquer falha = erro/warn VISÍVEL no log, o stream NUNCA
+      // quebra por causa da gravação. Sem funções de topo chamadas dentro de
+      // callbacks, sem Array.reverse/spread (restrições da JSVM).
       // -------------------------------------------------------------
-      $response.stream(e, iter)
-      try {
-        const storedMsgs = $ai
-          .agent('o-vila')
-          .listMessages({ conversation_id: conv.id, user_id: userId })
-        if (storedMsgs && storedMsgs.length > 0) {
-          // Pega do fim a PRIMEIRA mensagem de assistente com conteúdo real —
-          // bolhas vazias de tool-call (role assistant, content '') não contam.
-          // Loop manual (sem spread/reverse) por segurança no JSVM.
-          let replyText = ''
-          for (let i = storedMsgs.length - 1; i >= 0; i--) {
-            const m = storedMsgs[i]
-            if (m && m.role === 'assistant' && (m.content || '').length > 0) {
-              replyText = m.content
-              break
+      let streamReplyText = ''
+      $response.stream(e, iter, function (chunk) {
+        try {
+          const evt = chunk && chunk.data ? chunk.data : null
+          const c = evt && typeof evt.content === 'string' ? evt.content : ''
+          if (c) streamReplyText += c
+        } catch (_) {}
+      })
+
+      let replyText = streamReplyText
+      if (!replyText) {
+        // Fallback: última mensagem de assistente com conteúdo real no
+        // histórico do agente nativo (bolhas vazias de tool-call não contam).
+        try {
+          const storedMsgs = $ai
+            .agent('o-vila')
+            .listMessages({ conversation_id: conv.id, user_id: userId })
+          if (storedMsgs && storedMsgs.length > 0) {
+            for (let i = storedMsgs.length - 1; i >= 0; i--) {
+              const m = storedMsgs[i]
+              if (m && m.role === 'assistant' && (m.content || '').length > 0) {
+                replyText = m.content
+                break
+              }
             }
           }
-          if (replyText) {
-            try {
-              const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
-              botMsg.set('conversation_id', conv.id)
-              botMsg.set('agent_slug', 'o-vila')
-              botMsg.set('role', 'assistant')
-              botMsg.set('content', replyText)
-              botMsg.set('user_id', userId)
-              $app.save(botMsg)
-            } catch (saveErr) {
-              $app
-                .logger()
-                .warn(
-                  '[o-vila-stream] Falha ao gravar ai_chat_messages (assistant):',
-                  saveErr.message,
-                )
-            }
-          }
+        } catch (listErr) {
+          $app.logger().warn('[o-vila-stream] Fallback listMessages falhou:', listErr.message)
         }
-      } catch (persistErr) {
+      }
+
+      if (replyText && replyText.trim().length > 0) {
+        try {
+          const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
+          botMsg.set('conversation_id', conv.id)
+          botMsg.set('agent_slug', 'o-vila')
+          botMsg.set('role', 'assistant')
+          botMsg.set('content', replyText)
+          botMsg.set('user_id', userId)
+          $app.save(botMsg)
+        } catch (saveErr) {
+          $app
+            .logger()
+            .error(
+              '[o-vila-stream] ERRO ao gravar resposta do assistente em ai_chat_messages:',
+              saveErr.message,
+            )
+        }
+      } else {
         $app
           .logger()
-          .warn('[o-vila-stream] Persistência best-effort da resposta falhou:', persistErr.message)
+          .warn(
+            '[o-vila-stream] Resposta do assistente vazia (chunks e fallback) — nada gravado para a conversa ' +
+              conv.id,
+          )
       }
     } catch (err) {
       if (err instanceof SkipAiConfigError)

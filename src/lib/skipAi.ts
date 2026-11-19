@@ -260,6 +260,13 @@ export async function* parseAgentChatStream(
 
 export interface StreamAgentChatHandlers {
   onChunk?: (deltaText: string, accumulatedText: string) => void
+  /**
+   * Proposta de ação do gate do Ô Vila (extraída do fence ```o-vila-acao```
+   * e registrada via POST /o-vila/propose-action pelo frontend).
+   * Aceito por compatibilidade de assinatura — o backend não emite SSE
+   * action_proposal; o caminho real é fence → propose-action.
+   */
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void

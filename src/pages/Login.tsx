@@ -4,15 +4,24 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 export default function Login() {
   const { signIn, isAuthenticated } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
 
-  if (isAuthenticated) return <Navigate to="/" replace />
+  // Sessão expirada: o ProtectedRoute redireciona para /login guardando a rota
+  // original em location.state.from — após autenticar, o usuário volta para ela.
+  const from =
+    typeof (location.state as { from?: unknown } | null)?.from === 'string'
+      ? (location.state as { from: string }).from
+      : '/'
+
+  if (isAuthenticated) return <Navigate to={from} replace />
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -21,8 +30,12 @@ export default function Login() {
     const identity = isEmail ? email : email.replace(/\D/g, '')
     const { error } = await signIn(identity, password)
     setLoading(false)
-    if (error) toast.error('Credenciais inválidas. Verifique seus dados.')
-    else toast.success('Bem-vindo!')
+    if (error) {
+      toast.error('Credenciais inválidas. Verifique seus dados.')
+    } else {
+      toast.success('Bem-vindo!')
+      navigate(from, { replace: true })
+    }
   }
 
   return (

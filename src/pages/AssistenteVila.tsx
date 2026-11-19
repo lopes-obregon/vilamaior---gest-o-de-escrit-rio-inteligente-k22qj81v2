@@ -206,9 +206,16 @@ export default function AssistenteVila() {
     setErrorNotice(null)
   }
 
-  // Selecionar conversa existente
+  // Selecionar conversa existente. Se for a MESMA conversa já ativa, reabre
+  // e recarrega a thread mesmo assim (clique no histórico = recarga forçada):
+  // o mount auto-seleciona list[0], que é o mesmo item clicado na lista
+  // mesclada — sem isso, clicar no histórico não faz nada.
   const handleSelectConversation = async (convId: string) => {
-    if (convId === activeConvId || loading) return
+    if (loading || !convId) return
+    if (convId === activeConvId) {
+      await loadMessages(convId)
+      return
+    }
     // Proposta do gate pendente é descartada localmente ao abrir outra conversa
     // (o backend não tem rota de reject; o card some e o envio é liberado).
     if (activeProposal) {

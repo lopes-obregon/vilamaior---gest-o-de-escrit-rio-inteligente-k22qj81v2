@@ -39,8 +39,10 @@ function ProtectedRoute({
   fallbackTo?: string
 }) {
   const { user, isAuthenticated, loading } = useAuth()
+  const location = useLocation()
   if (loading) return null
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (!isAuthenticated)
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
 
   const userRole = user?.role || 'client'
 
