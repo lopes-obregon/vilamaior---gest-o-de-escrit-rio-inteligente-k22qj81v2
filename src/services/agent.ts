@@ -94,6 +94,39 @@ export const oVilaAgentService = {
     const resolvedConvId =
       res.headers.get('X-Conversation-Id') || streamResult.conversation_id || conversationId || ''
 
+    // -------------------------------------------------------------
+    // PERSISTÊNCIA DA RESPOSTA (definitiva): o texto completo só existe
+    // aqui no frontend — o servidor não consegue drenar o iterador do
+    // agente nativo (lazy stream, reply_len=0 provado em logs). Envia o
+    // texto para a rota de persist, que grava em ai_chat_messages
+    // (role='assistant', idempotente). Falha aqui NUNCA quebra o chat.
+    // -------------------------------------------------------------
+    if (resolvedConvId && streamResult.content && streamResult.content.trim()) {
+      try {
+        const persistRes = await fetch(
+          `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/o-vila/assistant-message`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: pb.authStore.token,
+            },
+            body: JSON.stringify({
+              conversation_id: resolvedConvId,
+              content: streamResult.content,
+            }),
+          },
+        )
+        if (!persistRes.ok) {
+          console.warn(
+            '[oVilaAgentService] persist da resposta retornou status ' + persistRes.status,
+          )
+        }
+      } catch (persistErr) {
+        console.warn('[oVilaAgentService] persist da resposta falhou (chat segue OK):', persistErr)
+      }
+    }
+
     return {
       conversationId: resolvedConvId,
       messageId: streamResult.message_id,
