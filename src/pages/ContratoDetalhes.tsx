@@ -106,11 +106,7 @@ import {
   printContractDocument,
   downloadContractDocument,
 } from '@/lib/contract-document'
-import {
-  getOfficeSettings,
-  type OfficeSettings,
-  DEFAULT_OFFICE_SETTINGS,
-} from '@/services/office-settings'
+import { getMeuEscritorio, getEscritorioTaxId, type Escritorio } from '@/services/escritorios'
 
 export default function ContratoDetalhes() {
   const { id } = useParams<{ id: string }>()
@@ -123,7 +119,7 @@ export default function ContratoDetalhes() {
   const [allServices, setAllServices] = useState<ServiceItem[]>([])
   const [contractServices, setContractServices] = useState<ContractServiceItem[]>([])
   const [contractTemplates, setContractTemplates] = useState<ContractTemplateItem[]>([])
-  const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null)
+  const [officeSettings, setOfficeSettings] = useState<Escritorio | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -210,7 +206,7 @@ export default function ContratoDetalhes() {
         getServices(),
         getContractServices(id),
         getContractTemplates(id),
-        getOfficeSettings(),
+        getMeuEscritorio(),
         getAllContractTemplates(false),
         getInvoicesByContract(id),
         getInvoices(),
@@ -274,15 +270,6 @@ export default function ContratoDetalhes() {
         // Apenas se o storedContent contiver tags {{...}} ainda não resolvidas e houver cliente,
         // fazemos a resolução inicial.
         if (storedContent && storedContent.includes('{{') && activeClient) {
-          const customVars: Record<string, string> = {}
-          if (Array.isArray(officeData?.contract_variables)) {
-            for (const cv of officeData.contract_variables) {
-              if (cv && cv.name) {
-                customVars[cv.name] = cv.default_value || ''
-              }
-            }
-          }
-
           const resolved = renderContractTemplate(storedContent, {
             client: activeClient,
             contract: {
@@ -292,8 +279,8 @@ export default function ContratoDetalhes() {
               start_date: contractData.start_date,
               end_date: contractData.end_date,
             },
-            office: officeData || DEFAULT_OFFICE_SETTINGS,
-            customVariables: customVars,
+            office: officeData || undefined,
+            customVariables: {},
           })
           setTemplateContent(resolved)
         } else {
@@ -304,15 +291,6 @@ export default function ContratoDetalhes() {
         const defaultMaster = masterTemplates[0]
         if (defaultMaster?.extracted_content && activeClient) {
           setRawTemplateBase(defaultMaster.extracted_content)
-          const customVars: Record<string, string> = {}
-          if (Array.isArray(officeData?.contract_variables)) {
-            for (const cv of officeData.contract_variables) {
-              if (cv && cv.name) {
-                customVars[cv.name] = cv.default_value || ''
-              }
-            }
-          }
-
           const resolved = renderContractTemplate(defaultMaster.extracted_content, {
             client: activeClient,
             contract: {
@@ -322,8 +300,8 @@ export default function ContratoDetalhes() {
               start_date: contractData.start_date,
               end_date: contractData.end_date,
             },
-            office: officeData || DEFAULT_OFFICE_SETTINGS,
-            customVariables: customVars,
+            office: officeData || undefined,
+            customVariables: {},
           })
           setTemplateContent(resolved)
         } else {
@@ -350,7 +328,7 @@ export default function ContratoDetalhes() {
   useRealtime('contract_templates', loadAll)
   useRealtime('invoices', loadAll)
   useRealtime('services', loadAll)
-  useRealtime('office_settings', loadAll)
+  useRealtime('escritorios', loadAll)
 
   // Calculations
   const servicesTotal = useMemo(() => {
@@ -418,14 +396,6 @@ export default function ContratoDetalhes() {
         }
 
         const customVars: Record<string, string> = {}
-        if (Array.isArray(officeSettings?.contract_variables)) {
-          for (const cv of officeSettings.contract_variables) {
-            if (cv && cv.name) {
-              customVars[cv.name] = cv.default_value || ''
-            }
-          }
-        }
-
         const resolved = renderContractTemplate(base, {
           client: targetClient,
           contract: {
@@ -435,7 +405,7 @@ export default function ContratoDetalhes() {
             start_date: startDate,
             end_date: endDate,
           },
-          office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+          office: officeSettings || undefined,
           customVariables: customVars,
         })
 
@@ -507,10 +477,7 @@ export default function ContratoDetalhes() {
 
     if (contractorType === 'custom') {
       return {
-        name:
-          customContractorName.trim() ||
-          officeSettings?.office_name ||
-          DEFAULT_OFFICE_SETTINGS.office_name,
+        name: customContractorName.trim() || officeSettings?.nome || 'Escritório Contábil',
         docType: customContractorDocType,
         taxId: customContractorTaxId.trim(),
       }
@@ -518,15 +485,18 @@ export default function ContratoDetalhes() {
 
     // Default: 'office'
     return {
-      name: officeSettings?.office_name || DEFAULT_OFFICE_SETTINGS.office_name,
-      docType: officeSettings?.doc_type || DEFAULT_OFFICE_SETTINGS.doc_type,
-      taxId: officeSettings?.tax_id || '',
+      name: officeSettings?.nome || 'Escritório Contábil & Financeiro',
+      docType: officeSettings?.doc_type || 'CNPJ',
+      taxId: getEscritorioTaxId(officeSettings),
       email: officeSettings?.email,
-      phone: officeSettings?.phone,
-      address: officeSettings?.address,
-      cityState: officeSettings?.city_state,
-      representativeName: officeSettings?.representative_name,
-      representativeRole: officeSettings?.representative_role,
+      phone: officeSettings?.telefone,
+      address: officeSettings?.endereco_logradouro,
+      cityState:
+        [officeSettings?.endereco_cidade, officeSettings?.endereco_uf]
+          .filter(Boolean)
+          .join(' - ') || undefined,
+      representativeName: officeSettings?.representante_nome,
+      representativeRole: officeSettings?.representante_cargo,
     }
   }, [
     contractorType,
@@ -805,14 +775,6 @@ export default function ContratoDetalhes() {
         let finalContent = res.extracted_content
         if (currentClient && res.extracted_content.includes('{{')) {
           const customVars: Record<string, string> = {}
-          if (Array.isArray(officeSettings?.contract_variables)) {
-            for (const cv of officeSettings.contract_variables) {
-              if (cv && cv.name) {
-                customVars[cv.name] = cv.default_value || ''
-              }
-            }
-          }
-
           finalContent = renderContractTemplate(res.extracted_content, {
             client: currentClient,
             contract: {
@@ -822,7 +784,7 @@ export default function ContratoDetalhes() {
               start_date: startDate,
               end_date: endDate,
             },
-            office: officeSettings || DEFAULT_OFFICE_SETTINGS,
+            office: officeSettings || undefined,
             customVariables: customVars,
           })
         }
@@ -1341,8 +1303,7 @@ export default function ContratoDetalhes() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="office">
-                      🏢 Dados do Escritório ({officeSettings?.office_name || 'Escritório Contábil'}
-                      )
+                      🏢 Dados do Escritório ({officeSettings?.nome || 'Escritório Contábil'})
                     </SelectItem>
                     <SelectItem value="user">
                       👤 Usuário Atual ({currentUser?.name || 'Eu'})
@@ -1369,20 +1330,22 @@ export default function ContratoDetalhes() {
                     </Badge>
                   </div>
                   <p className="font-bold text-slate-900 text-sm">
-                    {officeSettings?.office_name || 'Escritório Contábil & Financeiro'}
+                    {officeSettings?.nome || 'Escritório Contábil & Financeiro'}
                   </p>
                   <p className="text-slate-600 text-xs">
                     {officeSettings?.doc_type || 'CNPJ'}:{' '}
                     <strong>
-                      {officeSettings?.tax_id ||
+                      {getEscritorioTaxId(officeSettings) ||
                         'Não informado (clique em "Configurar Escritório")'}
                     </strong>
                   </p>
                   {officeSettings?.email && (
                     <p className="text-slate-500 text-[11px]">E-mail: {officeSettings.email}</p>
                   )}
-                  {officeSettings?.phone && (
-                    <p className="text-slate-500 text-[11px]">Telefone: {officeSettings.phone}</p>
+                  {officeSettings?.telefone && (
+                    <p className="text-slate-500 text-[11px]">
+                      Telefone: {officeSettings.telefone}
+                    </p>
                   )}
                 </div>
               )}
@@ -2095,7 +2058,7 @@ export default function ContratoDetalhes() {
         currentUser={currentUser}
         onOfficeSaved={(updated) => setOfficeSettings(updated)}
         onContractorChange={(c) => {
-          if (c.name === officeSettings?.office_name) {
+          if (c.name === officeSettings?.nome) {
             setContractorType('office')
           } else if (c.name === currentUser?.name) {
             setContractorType('user')

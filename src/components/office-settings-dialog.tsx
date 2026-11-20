@@ -114,9 +114,11 @@ const setFieldOf = (fd: EscritorioFormData, docType: EscritorioDocType, v: strin
 export function OfficeSettingsDialog({
   open,
   onOpenChange,
+  onSaved,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
+  onSaved?: (escritorio: Escritorio) => void
 }) {
   const { user } = useAuth()
   const [escritorio, setEscritorio] = useState<Escritorio | null>(null)
@@ -201,6 +203,7 @@ export function OfficeSettingsDialog({
       setForm(toForm(updated))
       setSaved(true)
       setMode('view')
+      onSaved?.(updated)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao salvar os dados do escritório.')
     } finally {

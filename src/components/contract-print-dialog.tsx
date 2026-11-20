@@ -20,16 +20,16 @@ import {
 import { toast } from 'sonner'
 import { OFFICE_TIMEZONE } from '@/lib/timezone'
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
-import { type OfficeSettings } from '@/services/office-settings'
+import { getEscritorioTaxId, type Escritorio } from '@/services/escritorios'
 
 interface ContractPrintDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   contractData: ContractDocumentData
   onContractorChange?: (contractor: ContractorInfo) => void
-  officeSettings?: OfficeSettings | null
+  officeSettings?: Escritorio | null
   currentUser?: { name: string; tax_id?: string; email?: string } | null
-  onOfficeSaved?: (settings: OfficeSettings) => void
+  onOfficeSaved?: (settings: Escritorio) => void
 }
 
 export function ContractPrintDialog({
@@ -157,15 +157,18 @@ export function ContractPrintDialog({
                     onClick={() => {
                       if (officeSettings) {
                         onContractorChange({
-                          name: officeSettings.office_name || 'Escritório Contábil & Financeiro',
+                          name: officeSettings.nome || 'Escritório Contábil & Financeiro',
                           docType: officeSettings.doc_type || 'CNPJ',
-                          taxId: officeSettings.tax_id || '',
+                          taxId: getEscritorioTaxId(officeSettings),
                           email: officeSettings.email,
-                          phone: officeSettings.phone,
-                          address: officeSettings.address,
-                          cityState: officeSettings.city_state,
-                          representativeName: officeSettings.representative_name,
-                          representativeRole: officeSettings.representative_role,
+                          phone: officeSettings.telefone,
+                          address: officeSettings.endereco_logradouro,
+                          cityState:
+                            [officeSettings.endereco_cidade, officeSettings.endereco_uf]
+                              .filter(Boolean)
+                              .join(' - ') || undefined,
+                          representativeName: officeSettings.representante_nome,
+                          representativeRole: officeSettings.representante_cargo,
                         })
                         toast.success('Identificação alterada para: Dados do Escritório')
                       }
@@ -456,15 +459,18 @@ export function ContractPrintDialog({
           onOfficeSaved?.(newSettings)
           if (onContractorChange) {
             onContractorChange({
-              name: newSettings.office_name || 'Escritório Contábil & Financeiro',
+              name: newSettings.nome || 'Escritório Contábil & Financeiro',
               docType: newSettings.doc_type || 'CNPJ',
-              taxId: newSettings.tax_id || '',
+              taxId: getEscritorioTaxId(newSettings),
               email: newSettings.email,
-              phone: newSettings.phone,
-              address: newSettings.address,
-              cityState: newSettings.city_state,
-              representativeName: newSettings.representative_name,
-              representativeRole: newSettings.representative_role,
+              phone: newSettings.telefone,
+              address: newSettings.endereco_logradouro,
+              cityState:
+                [newSettings.endereco_cidade, newSettings.endereco_uf]
+                  .filter(Boolean)
+                  .join(' - ') || undefined,
+              representativeName: newSettings.representante_nome,
+              representativeRole: newSettings.representante_cargo,
             })
           }
         }}

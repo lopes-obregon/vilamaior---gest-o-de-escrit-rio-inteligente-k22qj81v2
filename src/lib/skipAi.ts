@@ -30,18 +30,6 @@ export interface AgentChatResult {
   iterations: number
 }
 
-// Proposta de ação do gate do Ô Vila (fence ```o-vila-acao```), registrada no
-// backend via POST /backend/v1/o-vila/propose-action e executada via
-// POST /backend/v1/o-vila/execute-action. Fonte única do tipo: NÃO redefinir
-// localmente (consumidores: action-proposal-card.tsx, ovila-gate.ts).
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created: string
-}
-
 // Raw `listMessages` row (full audit trail — pipe through displayableMessages for the streamed view).
 export interface AgentMessage {
   id: string
@@ -180,7 +168,7 @@ function isOpenAIChatStreamChunk(v: unknown): v is OpenAIChatStreamChunk {
   const c = (v as { choices?: unknown }).choices
   if (!Array.isArray(c)) return false
   return c.every((choice) => {
-    if (!choice || typeof choice === 'object') return false
+    if (!choice || typeof choice !== 'object') return false
     const ch = choice as Record<string, unknown>
     return typeof ch.index === 'number' && !!ch.delta && typeof ch.delta === 'object'
   })
@@ -360,4 +348,18 @@ export async function streamAgentChat(
   }
 
   return { content, conversation_id: conversationId, message_id: messageId, citations, toolCalls }
+}
+
+/**
+ * Proposta de ação de gravação emitida pelo gate do Ô Vila
+ * (fence ```o-vila-acao```), registrada em /backend/v1/o-vila/propose-action
+ * e aguardando confirmação humana no card Confirmar/Cancelar.
+ * NÃO remover: importado pelo gate (ovila-gate), pelo card de ação e pelo chat.
+ */
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
 }
