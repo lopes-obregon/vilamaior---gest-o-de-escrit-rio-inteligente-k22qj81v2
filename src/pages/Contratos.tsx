@@ -57,11 +57,7 @@ import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { printContractDocument, type ContractorInfo } from '@/lib/contract-document'
-import {
-  getOfficeSettings,
-  type OfficeSettings,
-  DEFAULT_OFFICE_SETTINGS,
-} from '@/services/office-settings'
+import { getMeuEscritorio, getEscritorioTaxId, type Escritorio } from '@/services/escritorios'
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
@@ -77,7 +73,7 @@ export default function Contratos() {
   const { user: currentUser, canWrite, canDelete } = useAuth()
   const [contracts, setContracts] = useState<Contract[]>([])
   const [clients, setClients] = useState<any[]>([])
-  const [officeSettings, setOfficeSettings] = useState<OfficeSettings | null>(null)
+  const [officeSettings, setOfficeSettings] = useState<Escritorio | null>(null)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -111,7 +107,7 @@ export default function Contratos() {
       const [contractsList, usersList, officeData] = await Promise.all([
         getContracts(),
         getUsers({ sort: 'name' }),
-        getOfficeSettings(),
+        getMeuEscritorio(),
       ])
       setContracts(contractsList)
       setClients(usersList.filter((u) => u.role === 'client' || !u.role))
@@ -675,26 +671,26 @@ export default function Contratos() {
                               }
                             } else if (contract.contractor_type === 'custom') {
                               contractor = {
-                                name:
-                                  contract.contractor_name ||
-                                  officeSettings?.office_name ||
-                                  DEFAULT_OFFICE_SETTINGS.office_name,
+                                name: contract.contractor_name || officeSettings?.nome || '',
                                 docType: contract.contractor_doc_type || 'CNPJ',
                                 taxId: contract.contractor_tax_id || '',
                               }
                             } else {
                               contractor = {
-                                name:
-                                  officeSettings?.office_name ||
-                                  DEFAULT_OFFICE_SETTINGS.office_name,
+                                name: officeSettings?.nome || '',
                                 docType: officeSettings?.doc_type || 'CNPJ',
-                                taxId: officeSettings?.tax_id || '',
+                                taxId: getEscritorioTaxId(
+                                  officeSettings ?? { doc_type: 'CNPJ', cnpj: '', cpf: '' },
+                                ),
                                 email: officeSettings?.email,
-                                phone: officeSettings?.phone,
-                                address: officeSettings?.address,
-                                cityState: officeSettings?.city_state,
-                                representativeName: officeSettings?.representative_name,
-                                representativeRole: officeSettings?.representative_role,
+                                phone: officeSettings?.telefone,
+                                address: officeSettings?.endereco_logradouro,
+                                cityState:
+                                  [officeSettings?.endereco_cidade, officeSettings?.endereco_uf]
+                                    .filter(Boolean)
+                                    .join(' - ') || undefined,
+                                representativeName: officeSettings?.representante_nome,
+                                representativeRole: officeSettings?.representante_cargo,
                               }
                             }
 
@@ -867,8 +863,7 @@ export default function Contratos() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="office">
-                        🏢 Dados do Escritório (
-                        {officeSettings?.office_name || 'Escritório Contábil'})
+                        🏢 Dados do Escritório ({officeSettings?.nome || 'Escritório Contábil'})
                       </SelectItem>
                       <SelectItem value="user">
                         👤 Usuário Atual ({currentUser?.name || 'Eu'})

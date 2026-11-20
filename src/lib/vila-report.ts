@@ -2,7 +2,7 @@
  * Utilitário para detecção, extração, geração de PDF baixável e impressão
  * de relatórios estruturados gerados pelo assistente nativo Ô Vila!
  */
-import { getOfficeSettings } from '@/services/office-settings'
+import { formatDoc, getEscritorioTaxId, getMeuEscritorio } from '@/services/escritorios'
 import { OFFICE_TIMEZONE } from '@/lib/timezone'
 
 // html2pdf.js é carregado sob demanda (dynamic import): um módulo pesado com
@@ -167,33 +167,22 @@ export function getReportFileName(title: string): string {
  * Monta o documento HTML completo e timbrado com a identidade visual da Vilamaior Contabilidade
  */
 export async function buildVilaReportHtml(report: VilaReportData): Promise<string> {
-  let office = {
-    office_name: 'Vilamaior Organização Contábil & Assessoria Contábil LT',
-    tax_id: '00.000.000/0001-00',
-    doc_type: 'CNPJ',
-    phone: '(67) 99999-9999',
-    email: 'contato@vilamaior.com.br',
-    city_state: 'Campo Grande - MS',
-    representative_name: 'Felipe Vilamaior',
-    representative_role: 'Contador Responsável • CRA / CRC',
-  }
+  // Dados do escritório vêm da tabela `escritorios` (fundação multi-escritório), sem
+  // valores fixos no código — campos ausentes são simplesmente omitidos do timbre.
+  const fetched = await getMeuEscritorio()
 
-  try {
-    const fetched = await getOfficeSettings()
-    if (fetched) {
-      office = {
-        office_name: fetched.office_name || office.office_name,
-        tax_id: fetched.tax_id || office.tax_id,
-        doc_type: fetched.doc_type || office.doc_type,
-        phone: fetched.phone || office.phone,
-        email: fetched.email || office.email,
-        city_state: fetched.city_state || office.city_state,
-        representative_name: fetched.representative_name || office.representative_name,
-        representative_role: fetched.representative_role || office.representative_role,
-      }
-    }
-  } catch {
-    // Mantém o padrão
+  const office = {
+    office_name: fetched?.nome || '',
+    tax_id: formatDoc(
+      fetched?.doc_type,
+      getEscritorioTaxId(fetched ?? { doc_type: 'CNPJ', cnpj: '', cpf: '' }),
+    ),
+    doc_type: fetched?.doc_type || 'CNPJ',
+    phone: fetched?.telefone || '',
+    email: fetched?.email || '',
+    city_state: [fetched?.endereco_cidade, fetched?.endereco_uf].filter(Boolean).join(' - ') || '',
+    representative_name: fetched?.representante_nome || '',
+    representative_role: fetched?.representante_cargo || '',
   }
 
   const dateFormatted = new Date().toLocaleDateString('pt-BR', {
