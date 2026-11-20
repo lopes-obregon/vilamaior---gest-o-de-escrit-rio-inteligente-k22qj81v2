@@ -796,10 +796,38 @@ routerAdd(
       // -------------------------------------------------------------
       // 8. EXECUÇÃO DO AGENTE Ô VILA! EM STREAM
       // -------------------------------------------------------------
-      const conv = $ai.agent('o-vila').getOrCreateConversation({
-        user_id: userId,
-        id: body.conversation_id || null,
-      })
+      // CORREÇÃO "conversation not found" (evidência 20/11 23:04): a lista
+      // "Conversas Anteriores" do frontend é RECONSTRUÍDA a partir de
+      // ai_usage_logs — pode conter ids de conversa que não existem mais como
+      // conversa real do agente. Nesse caso getOrCreateConversation(id) LANÇA
+      // "conversation not found" e derrubava o turno inteiro. Agora: se o id
+      // informado não resolver, cai no mesmo caminho de criação/reutilização
+      // usado quando nenhum id é enviado — a pergunta é gravada na conversa
+      // nova/válida (conv.id), que vira o id definitivo via X-Conversation-Id
+      // e no payload do done.
+      let conv = null
+      const requestedConvId = String(body.conversation_id || '')
+      if (requestedConvId) {
+        try {
+          conv = $ai.agent('o-vila').getOrCreateConversation({
+            user_id: userId,
+            id: requestedConvId,
+          })
+        } catch (convErr) {
+          conv = null
+          try {
+            console.warn(
+              '[o-vila-stream] conversation_id informado não encontrado (' +
+                requestedConvId +
+                '): tratando como conversa inexistente e criando/reutilizando nova — motivo: ' +
+                String((convErr && convErr.message) || convErr),
+            )
+          } catch (_) {}
+        }
+      }
+      if (!conv) {
+        conv = $ai.agent('o-vila').getOrCreateConversation({ user_id: userId })
+      }
 
       // -------------------------------------------------------------
       // 8.0 PERSISTÊNCIA DO HISTÓRICO: grava a mensagem de ENTRADA do usuário
@@ -1211,7 +1239,24 @@ routerAdd(
               : String(err.message || 'Requisição inválida ao agente.'),
         })
       }
-      throw err
+      // Fallback final (CORREÇÃO "conversation not found"): nenhum erro residual
+      // derruba a rota sem resposta — o frontend recebe um evento SSE de erro
+      // com mensagem clara em português (formato que streamAgentChat já consome)
+      // ou, na impossibilidade, um JSON 500 amigável.
+      const fallbackMsg =
+        'Ocorreu um erro inesperado ao processar sua mensagem no agente Ô Vila. Tente novamente em instantes — se persistir, verifique os logs do backend.'
+      try {
+        e.response.header().set('Content-Type', 'text/event-stream')
+        e.response.header().set('Cache-Control', 'no-cache')
+        e.response.write('event: error\ndata: ' + JSON.stringify({ message: fallbackMsg }) + '\n\n')
+        return
+      } catch (sseErr) {
+        console.error(
+          '[o-vila-stream] Falha ao emitir SSE de erro no catch final:',
+          sseErr && sseErr.message,
+        )
+      }
+      return e.json(500, { error: fallbackMsg })
     }
   },
   $apis.requireAuth(),
