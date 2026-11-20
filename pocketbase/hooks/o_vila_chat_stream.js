@@ -957,6 +957,7 @@ routerAdd(
       e.response.header().set('Content-Type', 'text/event-stream')
       e.response.header().set('Cache-Control', 'no-cache')
       e.response.header().set('X-Conversation-Id', conv.id)
+      e.response.header().set('Access-Control-Expose-Headers', 'X-Conversation-Id')
 
       // -------------------------------------------------------------
       // 8.3 DRENO DO STREAM + PERSISTÊNCIA DA RESPOSTA (CORREÇÃO DEFINITIVA):
@@ -1057,7 +1058,22 @@ routerAdd(
             continue
           }
 
-          if (evType === 'done') sawDoneEvent = true
+          if (evType === 'done') {
+            sawDoneEvent = true
+            // CORREÇÃO conversation_id (evidência 20/11 16:29): o runtime do
+            // agente pode devolver um id de conversa DIFERENTE do que este
+            // hook criou/reutilizou — o navegador então gravava a resposta do
+            // assistente em outra conversa (pergunta em 1q6q8su58gkelmx,
+            // resposta em 5bdun911scy00kz). O id definitivo é conv.id: é nele
+            // que a mensagem do usuário (seção 8.0) e a resposta (8.3) são
+            // gravadas. Sobrescreve SEMPRE o payload do done.
+            if (!payload || typeof payload !== 'object') payload = {}
+            payload.conversation_id = conv.id
+            // O frontend (parseAgentChatStream) só aceita o done se AMBOS os
+            // campos forem string — garante message_id para o done não ser
+            // descartado depois de sawDoneEvent=true (sem done novo depois).
+            if (typeof payload.message_id !== 'string') payload.message_id = ''
+          }
           if (evType === 'error') {
             streamErrText = String((payload && payload.message) || 'erro no stream do agente')
           }

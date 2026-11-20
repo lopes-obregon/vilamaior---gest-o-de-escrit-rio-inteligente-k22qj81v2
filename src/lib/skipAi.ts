@@ -49,6 +49,20 @@ export interface DisplayMessage {
   created: string
 }
 
+// Proposta de ação de gravação do gate do Ô Vila (Fase 1.1): criada pelo
+// backend (POST /backend/v1/o-vila/propose-action) e exibida no card
+// Confirmar/Cancelar (ActionProposalCard). NUNCA remover esta exportação —
+// 4 arquivos importam este tipo daqui (agent.ts, ovila-gate.ts,
+// AssistenteVila.tsx, action-proposal-card.tsx) e o typecheck quebra quando
+// ele some (regressão recorrente — restaurar sempre via arquivo completo).
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
+}
+
 export interface OpenAIChatStreamChunk {
   id?: string
   model?: string
@@ -255,6 +269,8 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  /** Proposta do gate do Ô Vila (quando o runtime emitir o evento `action_proposal`). */
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -348,18 +364,4 @@ export async function streamAgentChat(
   }
 
   return { content, conversation_id: conversationId, message_id: messageId, citations, toolCalls }
-}
-
-/**
- * Proposta de ação de gravação emitida pelo gate do Ô Vila
- * (fence ```o-vila-acao```), registrada em /backend/v1/o-vila/propose-action
- * e aguardando confirmação humana no card Confirmar/Cancelar.
- * NÃO remover: importado pelo gate (ovila-gate), pelo card de ação e pelo chat.
- */
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created: string
 }

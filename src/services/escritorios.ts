@@ -82,6 +82,43 @@ export function getEscritorioTaxId(e: Pick<Escritorio, 'doc_type' | 'cnpj' | 'cp
   return e.doc_type === 'CPF' ? e.cpf || '' : e.cnpj || ''
 }
 
+/**
+ * Adapta o Escritorio (coleção `escritorios`) ao formato `office` esperado
+ * por renderContractTemplate (contract-templates.ts).
+ */
+export function escritorioToTemplateOffice(e?: Escritorio | null): {
+  office_name?: string
+  tax_id?: string
+  address?: string
+  city_state?: string
+  representative_name?: string
+  representative_role?: string
+  contract_variables?: Array<{ name: string; default_value?: string }>
+} {
+  if (!e) return {}
+  const endereco = [
+    e.endereco_logradouro || '',
+    e.endereco_numero ? `nº ${e.endereco_numero}` : '',
+    e.endereco_complemento || '',
+    e.endereco_bairro || '',
+  ]
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .join(', ')
+  return {
+    office_name: e.nome || '',
+    tax_id: getEscritorioTaxId(e),
+    address: endereco,
+    city_state: [e.endereco_cidade || '', e.endereco_uf || '']
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .join(' - '),
+    representative_name: e.representante_nome || '',
+    representative_role: e.representante_cargo || '',
+    contract_variables: [],
+  }
+}
+
 /** Busca o escritório do usuário logado (1 requisição por tela, em cache). */
 export async function getMeuEscritorio(): Promise<Escritorio | null> {
   return dedupeRequest('escritorios:meu', async () =>
@@ -171,7 +208,7 @@ export async function saveEscritorio(
       requestKey: null,
     })
     record = await pb.collection('escritorios').update<Escritorio>(existingId, payload)
-    const changes = diffOfficeData(before, payload)
+    const changes = diffOfficeData(before as unknown as Record<string, unknown>, payload)
     if (changes.length > 0) {
       auditService
         .logCustomAudit({

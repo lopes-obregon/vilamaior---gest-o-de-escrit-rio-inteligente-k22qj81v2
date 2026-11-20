@@ -106,7 +106,12 @@ import {
   printContractDocument,
   downloadContractDocument,
 } from '@/lib/contract-document'
-import { getMeuEscritorio, getEscritorioTaxId, type Escritorio } from '@/services/escritorios'
+import {
+  getMeuEscritorio,
+  getEscritorioTaxId,
+  escritorioToTemplateOffice,
+  type Escritorio,
+} from '@/services/escritorios'
 
 export default function ContratoDetalhes() {
   const { id } = useParams<{ id: string }>()
@@ -279,7 +284,7 @@ export default function ContratoDetalhes() {
               start_date: contractData.start_date,
               end_date: contractData.end_date,
             },
-            office: officeData || undefined,
+            office: escritorioToTemplateOffice(officeData) || undefined,
             customVariables: {},
           })
           setTemplateContent(resolved)
@@ -300,7 +305,7 @@ export default function ContratoDetalhes() {
               start_date: contractData.start_date,
               end_date: contractData.end_date,
             },
-            office: officeData || undefined,
+            office: escritorioToTemplateOffice(officeData) || undefined,
             customVariables: {},
           })
           setTemplateContent(resolved)
@@ -405,7 +410,7 @@ export default function ContratoDetalhes() {
             start_date: startDate,
             end_date: endDate,
           },
-          office: officeSettings || undefined,
+          office: escritorioToTemplateOffice(officeSettings) || undefined,
           customVariables: customVars,
         })
 
@@ -784,7 +789,7 @@ export default function ContratoDetalhes() {
               start_date: startDate,
               end_date: endDate,
             },
-            office: officeSettings || undefined,
+            office: escritorioToTemplateOffice(officeSettings) || undefined,
             customVariables: customVars,
           })
         }

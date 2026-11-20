@@ -328,8 +328,13 @@ export default function AssistenteVila() {
         }
       }
 
+      // CORREÇÃO conversation_id: o id retornado pelo SERVIDOR é o definitivo
+      // (é nele que a pergunta foi gravada). Atualiza o estado da thread —
+      // nunca manter/regenerar um id local quando o servidor forneceu um.
       if (result?.conversationId && result.conversationId !== activeConvId) {
         setActiveConvId(result.conversationId)
+        // Reassina também as mensagens em tela? Não — os ids locais das
+        // bolhas são efêmeros; a thread correta é recarregada ao reabrir.
       }
       // A lista de conversas (histórico) é recarregada para trazer a conversa
       // atualizada (nova conversa criada ou última mensagem atualizada).

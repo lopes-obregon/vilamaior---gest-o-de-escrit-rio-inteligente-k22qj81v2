@@ -91,8 +91,22 @@ export const oVilaAgentService = {
       signal,
     })
 
-    const resolvedConvId =
-      res.headers.get('X-Conversation-Id') || streamResult.conversation_id || conversationId || ''
+    // CORREÇÃO conversation_id (evidência 20/11 16:29): o id DEFINITIVO é o
+    // que o SERVIDOR usou ao gravar a mensagem do usuário (hook o-vila-stream,
+    // seção 8.0). Chega por (1) header X-Conversation-Id e (2) evento done do
+    // stream — ambos agora normalizados pelo hook para o mesmo conv.id.
+    // Um id local (conversationId) é apenas SUGESTÃO inicial: nunca prevalece
+    // sobre o id do servidor, senão a resposta é gravada em outra conversa e
+    // a thread nunca se monta ("Conversas Anteriores" vazia).
+    const headerConvId = res.headers.get('X-Conversation-Id') || ''
+    const resolvedConvId = headerConvId || streamResult.conversation_id || conversationId || ''
+    if (resolvedConvId && resolvedConvId !== (conversationId || '')) {
+      console.log(
+        '[oVilaAgentService] conversation_id do servidor prevalece: ' +
+          resolvedConvId +
+          (conversationId ? ' (sugestão local era ' + conversationId + ')' : ' (novo turno)'),
+      )
+    }
 
     // -------------------------------------------------------------
     // PERSISTÊNCIA DA RESPOSTA (definitiva): o texto completo só existe

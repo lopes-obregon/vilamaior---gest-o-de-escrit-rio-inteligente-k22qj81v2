@@ -214,7 +214,7 @@ export function OfficeSettingsDialog({
   const readOnly = !canEdit || mode === 'view'
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} onInteractOutside={(e) => e.preventDefault()}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
