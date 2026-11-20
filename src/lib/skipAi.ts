@@ -30,6 +30,18 @@ export interface AgentChatResult {
   iterations: number
 }
 
+// Proposta de ação do gate do Ô Vila (Fase 1.1). Registrada no backend via
+// POST /backend/v1/o-vila/propose-action (ovila-gate.ts) e consumida pelo
+// ActionProposalCard: Confirmar → execute-action { proposal_id }.
+// NÃO redefinir localmente — este é o único ponto de verdade do tipo.
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
+}
+
 // Raw `listMessages` row (full audit trail — pipe through displayableMessages for the streamed view).
 export interface AgentMessage {
   id: string
@@ -46,20 +58,6 @@ export interface DisplayMessage {
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
-  created: string
-}
-
-// Proposta de ação de gravação do gate do Ô Vila (Fase 1.1): criada pelo
-// backend (POST /backend/v1/o-vila/propose-action) e exibida no card
-// Confirmar/Cancelar (ActionProposalCard). NUNCA remover esta exportação —
-// 4 arquivos importam este tipo daqui (agent.ts, ovila-gate.ts,
-// AssistenteVila.tsx, action-proposal-card.tsx) e o typecheck quebra quando
-// ele some (regressão recorrente — restaurar sempre via arquivo completo).
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
   created: string
 }
 
@@ -269,7 +267,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta do gate do Ô Vila (quando o runtime emitir o evento `action_proposal`). */
+  /** Proposta de ação do gate Ô Vila (fence ```o-vila-acao```), aguardando confirmação humana. */
   onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
