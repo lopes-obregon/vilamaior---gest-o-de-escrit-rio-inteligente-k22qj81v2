@@ -21,7 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import pb from '@/lib/pocketbase/client'
 import { useAuth } from '@/hooks/use-auth'
-import { useRealtime } from '@/hooks/use-realtime'
+import { useRealtimeSafe } from '@/hooks/use-realtime-safe'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { OFFICE_TIMEZONE } from '@/lib/timezone'
@@ -76,7 +76,7 @@ export function NotificationBell() {
     }, 300)
   }, [loadNotifications])
 
-  useRealtime('notifications', debouncedReload)
+  useRealtimeSafe('notifications', debouncedReload)
 
   const markAsRead = async (id: string) => {
     try {

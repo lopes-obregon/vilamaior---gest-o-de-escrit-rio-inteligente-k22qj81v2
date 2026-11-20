@@ -1,6 +1,7 @@
 import React, { Component, type ReactNode } from 'react'
 import { AlertCircle, RefreshCw, Home, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { reportFrontendError } from '@/lib/frontend-error-report'
 
 interface Props {
   children: ReactNode
@@ -71,6 +72,15 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     this.setState({ errorInfo })
     console.error('[ErrorBoundary] Capturou erro em tempo de execução:', error, errorInfo)
+    // Envia o crash para o backend (POST /frontend-error-log → log [FRONTEND
+    // ERROR] no servidor). Sem isso o stack do crash da rota "/" só existia no
+    // console do dispositivo do usuário. Fire-and-forget: nunca bloqueia.
+    reportFrontendError('error-boundary', {
+      message: error?.message,
+      stack: [error?.stack, errorInfo?.componentStack]
+        .filter(Boolean)
+        .join('\n---component stack---\n'),
+    })
     try {
       console.warn('[ErrorBoundary Detail]', {
         message: error?.message,

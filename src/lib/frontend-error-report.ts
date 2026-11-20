@@ -36,10 +36,19 @@ export function reportFrontendError(kind: string, detail: unknown) {
     if (recentKeys.length > 30) recentKeys = []
     recentKeys.push(key)
 
+    // user: melhor esforço — o crash pode ocorrer com a sessão já corrompida.
+    let user = ''
+    try {
+      user = pb.authStore.record?.id || ''
+    } catch {
+      user = ''
+    }
+
     const payload = {
       kind: String(kind).slice(0, 60),
       message: String(message).slice(0, 1200),
       stack: String(stack).slice(0, 4000),
+      user,
       path: (() => {
         try {
           return window.location.pathname

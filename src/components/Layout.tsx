@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
-import { useRealtime } from '@/hooks/use-realtime'
+import { useRealtimeSafe } from '@/hooks/use-realtime-safe'
 import { api } from '@/services/api'
 import { cn } from '@/lib/utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -113,12 +113,12 @@ export default function Layout() {
   useEffect(() => {
     loadNotifs()
   }, [user])
-  useRealtime('notifications', loadNotifs)
+  useRealtimeSafe('notifications', loadNotifs)
 
   useEffect(() => {
     loadWaUnread()
   }, [isAuthenticated, location.pathname])
-  useRealtime('whatsapp_messages', loadWaUnread)
+  useRealtimeSafe('whatsapp_messages', loadWaUnread)
 
   if (loading)
     return <div className="min-h-screen flex items-center justify-center">Carregando...</div>
