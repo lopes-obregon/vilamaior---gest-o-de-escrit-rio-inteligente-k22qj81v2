@@ -18,6 +18,7 @@ import {
 import { PendingTransactionsDetailedList } from '@/components/dashboard/pending-transactions-widget'
 import { QuickStatusStrip } from '@/components/dashboard/quick-status-strip'
 import { RecentActivityWidget } from '@/components/dashboard/recent-activity-widget'
+import { DataIntegrityCard } from '@/components/dashboard/data-integrity-card'
 
 interface DashboardData {
   openInvoicesCount: number
@@ -409,6 +410,11 @@ export default function Index() {
           </button>
         </div>
       )}
+
+      {/* Cartão de Integridade dos Dados (admin/desenvolvedor) */}
+      <ErrorBoundary inline fallbackTitle="Integridade dos dados indisponível">
+        <DataIntegrityCard />
+      </ErrorBoundary>
 
       {/* 3 Widgets Resumidos no Topo com Boundary individual */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

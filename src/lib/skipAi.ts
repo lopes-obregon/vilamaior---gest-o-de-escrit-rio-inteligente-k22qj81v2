@@ -250,15 +250,17 @@ export async function* parseAgentChatStream(
   }
 }
 
-// Proposta de ação emitida pelo gate do Ô Vila (fence ```o-vila-acao``` no
-// stream; o frontend confirma via /o-vila/execute-action antes de executar).
-// Regressão recorrente: este export é apagado de skipAi.ts — mantê-lo aqui.
 export interface AgentActionProposal {
+  /** Id único da proposta gerado no backend (rota /backend/v1/o-vila/propose-action). */
   proposal_id: string
-  action_type: string
+  /** Ferramenta solicitada: create_invoice | pay_invoice | cancel_invoice | update_invoice */
+  tool_name: string
+  /** Payload da ação proposto pelo agente (formato depende do tool_name). */
+  payload: Record<string, unknown>
+  /** Descrição em português do que a ação fará, exibida no card de confirmação. */
   summary: string
-  params?: Record<string, unknown>
-  created: string
+  /** Momento da criação (ISO) — usado apenas para exibição/expiração. */
+  created?: string
 }
 
 export interface StreamAgentChatHandlers {
@@ -266,8 +268,9 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
+  /** Proposta de ação emitida pelo backend (gate de confirmação humana, Fase 1.1). */
+  onActionProposal?: (proposal: AgentActionProposal) => void
   signal?: AbortSignal
 }
 
