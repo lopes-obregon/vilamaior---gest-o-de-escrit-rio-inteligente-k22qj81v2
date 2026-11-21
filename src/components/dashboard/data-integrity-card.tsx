@@ -128,7 +128,7 @@ export function DataIntegrityCard() {
                           isAlta ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
                         }`}
                       >
-                        {SEVERITY_LABEL[parsed.severity]}
+                        {SEVERITY_LABEL[severityOf(a)]}
                       </span>
                       <span className="text-[10px] text-slate-400">
                         {a.created ? formatBRDateTime(a.created) : ''}

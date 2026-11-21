@@ -22,7 +22,8 @@
  * aberto") — nada por item (regra do projeto contra ruído de logs).
  */
 
-cronAdd('integrity_audit_daily', '* * * * *', () => {
+// Agenda definitiva: DIÁRIA às 06:30 America/Campo_Grande = 10:30 UTC.
+cronAdd('integrity_audit_daily', '30 10 * * *', () => {
   const alerts = [] // { type, severity, message, ids }
 
   // ================================================================
@@ -196,14 +197,10 @@ cronAdd('integrity_audit_daily', '* * * * *', () => {
     }
   }
 
+  // Valor negativo: o caso real (FINANCE PROJETOS, R$ -0,01) vive em
+  // users.contract_value (os honorários do cliente), não em contracts.
   try {
-    const clientesNeg = $app.findRecordsByFilter(
-      'users',
-      "role = 'client' && contract_value < 0",
-      '',
-      100,
-      0,
-    )
+    const clientesNeg = $app.findRecordsByFilter('users', 'contract_value < 0', '', 100, 0)
     if (clientesNeg.length > 0) {
       const detalhe = clientesNeg
         .slice(0, 5)
@@ -216,7 +213,7 @@ cronAdd('integrity_audit_daily', '* * * * *', () => {
         type: 'cliente_contract_value_negativo',
         severity: 'alta',
         message:
-          `Clientes com contract_value NEGATIVO: ${clientesNeg.length} registro(s). ` +
+          `Clientes/usuários com contract_value NEGATIVO: ${clientesNeg.length} registro(s). ` +
           `Exemplos: ${detalhe}${clientesNeg.length > 5 ? '…' : ''}. Um contrato de honorários ` +
           `não pode ser negativo (caso real: FINANCE PROJETOS com R$ -0,01).`,
         ids: clientesNeg.map((u) => u.id),
@@ -224,6 +221,36 @@ cronAdd('integrity_audit_daily', '* * * * *', () => {
     }
   } catch (err) {
     console.log('[integrity_audit] erro ao checar contract_value negativo:', err)
+  }
+
+  // Valor negativo em contracts (defensivo: value e monthly_fee)
+  try {
+    const contratosNeg = $app.findRecordsByFilter(
+      'contracts',
+      'value < 0 || monthly_fee < 0',
+      '',
+      100,
+      0,
+    )
+    if (contratosNeg.length > 0) {
+      const detalhe = contratosNeg
+        .slice(0, 5)
+        .map((c) => {
+          const val = Math.min(c.getFloat('value'), c.getFloat('monthly_fee'))
+          return `${c.getString('title') || c.id} [${c.id}] (R$ ${val.toFixed(2)})`
+        })
+        .join(', ')
+      alerts.push({
+        type: 'contrato_valor_negativo',
+        severity: 'alta',
+        message:
+          `Contratos com valor NEGATIVO: ${contratosNeg.length} registro(s). ` +
+          `Exemplos: ${detalhe}${contratosNeg.length > 5 ? '…' : ''}.`,
+        ids: contratosNeg.map((c) => c.id),
+      })
+    }
+  } catch (err) {
+    console.log('[integrity_audit] erro ao checar contratos com valor negativo:', err)
   }
 
   // ================================================================
@@ -277,30 +304,37 @@ cronAdd('integrity_audit_daily', '* * * * *', () => {
   // ================================================================
   // 6. GRAVAÇÃO DOS ALERTAS (dedup anti-spam) + log de resumo
   // ================================================================
-  let adminId = ''
+  // Destinatários: usuários admin/desenvolvedor (ativos primeiro). A base real
+  // pode não ter admin ativo — nesse caso, alerta para todos admin/dev mesmo assim.
+  const recipientIds = []
   try {
-    const admins = $app.findRecordsByFilter(
+    const adminsAtivos = $app.findRecordsByFilter(
       'users',
       "role = 'admin' && is_active = true",
       'created',
-      1,
+      10,
       0,
     )
-    if (admins.length > 0) adminId = admins[0].id
+    adminsAtivos.forEach((u) => recipientIds.push(u.id))
   } catch (_) {}
-  if (!adminId) {
+  if (recipientIds.length === 0) {
     try {
-      const devs = $app.findRecordsByFilter('users', "role = 'desenvolvedor'", 'created', 1, 0)
-      if (devs.length > 0) adminId = devs[0].id
+      const adminsTodos = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 10, 0)
+      adminsTodos.forEach((u) => recipientIds.push(u.id))
     } catch (_) {}
   }
-  if (!adminId && escritorios.length > 0) {
-    adminId = escritorios[0].getString('dono_usuario_id')
+  try {
+    const devs = $app.findRecordsByFilter('users', "role = 'desenvolvedor'", 'created', 10, 0)
+    devs.forEach((u) => {
+      if (recipientIds.indexOf(u.id) === -1) recipientIds.push(u.id)
+    })
+  } catch (_) {}
+  if (recipientIds.length === 0 && escritorios.length > 0) {
+    const dono = escritorios[0].getString('dono_usuario_id')
+    if (dono) recipientIds.push(dono)
   }
-  if (!adminId) {
-    console.log(
-      '[integrity_audit] Auditoria: 0 anomalias novas, 0 em aberto — sem usuário admin para receber alertas.',
-    )
+  if (recipientIds.length === 0) {
+    console.log('[integrity_audit] Auditoria: 0 anomalias novas, 0 em aberto.')
     return
   }
 
@@ -312,48 +346,52 @@ cronAdd('integrity_audit_daily', '* * * * *', () => {
     const idsKey = (a.ids || []).slice(0, 20).join(',')
     if (!idsKey) continue
 
-    // Anti-spam: já existe alerta em aberto (não lido) do mesmo tipo com o
-    // mesmo conjunto de ids? Não grava de novo.
-    let jaExiste = false
-    try {
-      const existentes = $app.findRecordsByFilter(
-        'notifications',
-        `type = 'integrity' && entity_id = '${a.type}' && read = false`,
-        '',
-        20,
-        0,
-      )
-      for (const ex of existentes) {
-        let body = ''
-        try {
-          body = JSON.stringify(ex.get('body') || '')
-        } catch (_) {
-          body = String(ex.get('body') || '')
+    for (const recipientId of recipientIds) {
+      // Anti-spam: já existe alerta em aberto (não lido) do mesmo tipo, para o
+      // mesmo destinatário, com o mesmo conjunto de ids? Não grava de novo.
+      let jaExiste = false
+      try {
+        const existentes = $app.findRecordsByFilter(
+          'notifications',
+          `type = 'integrity' && entity_id = '${a.type}' && user_id = '${recipientId}' && read = false`,
+          '',
+          20,
+          0,
+        )
+        for (const ex of existentes) {
+          let body = ''
+          try {
+            body = JSON.stringify(ex.get('body') || '')
+          } catch (_) {
+            body = String(ex.get('body') || '')
+          }
+          if (body.indexOf(`[IDS: ${idsKey}]`) !== -1) {
+            jaExiste = true
+            emAberto++
+            break
+          }
         }
-        if (body.indexOf(`[IDS: ${idsKey}]`) !== -1) {
-          jaExiste = true
-          emAberto++
-          break
-        }
+      } catch (err) {
+        console.log(`[integrity_audit] erro ao deduplicar ${a.type}:`, err)
       }
-    } catch (err) {
-      console.log(`[integrity_audit] erro ao deduplicar ${a.type}:`, err)
-    }
-    if (jaExiste) continue
+      if (jaExiste) continue
 
-    const rec = new Record(notifCol)
-    rec.set('user_id', adminId)
-    rec.set('title', `Integridade dos dados: ${a.type}`)
-    rec.set('body', `[SEVERIDADE: ${a.severity.toUpperCase()}] [IDS: ${idsKey}] ${a.message}`)
-    rec.set('type', 'integrity')
-    rec.set('entity_id', a.type)
-    rec.set('read', false)
-    $app.save(rec)
-    novas++
+      try {
+        const rec = new Record(notifCol)
+        rec.set('user_id', recipientId)
+        rec.set('title', `Integridade dos dados: ${a.type}`)
+        rec.set('message', a.message)
+        rec.set('body', `[SEVERIDADE: ${a.severity.toUpperCase()}] [IDS: ${idsKey}] ${a.message}`)
+        rec.set('type', 'integrity')
+        rec.set('entity_id', a.type)
+        rec.set('read', false)
+        $app.save(rec)
+        novas++
+      } catch (err) {
+        console.log(`[integrity_audit] erro ao gravar alerta ${a.type}:`, err)
+      }
+    }
   }
 
-  console.log(
-    `[integrity_audit] Auditoria: ${novas} anomalias novas, ${emAberto} em aberto. ` +
-      `Checagens executadas: ${alerts.length} anomalia(s) detectada(s) no total.`,
-  )
+  console.log(`[integrity_audit] Auditoria: ${novas} anomalias novas, ${emAberto} em aberto.`)
 })

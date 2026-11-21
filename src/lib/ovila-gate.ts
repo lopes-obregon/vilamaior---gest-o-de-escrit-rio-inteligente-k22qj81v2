@@ -98,9 +98,9 @@ export async function proposeOvilaAction(args: {
   }
   return {
     proposal_id: data.proposal_id,
-    action_type: args.action,
+    tool_name: args.action,
     summary: args.summary,
-    params: args.payload,
+    payload: args.payload,
     created: new Date().toISOString(),
   }
 }
