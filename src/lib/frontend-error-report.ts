@@ -9,6 +9,11 @@
  *
  * Regras: nunca lança, nunca bloqueia (fire-and-forget), deduplica por
  * kind+mensagem para não gerar tempestade de requisições em loops de erro.
+ *
+ * A URL base é SEMPRE `import.meta.env.VITE_POCKETBASE_URL` — exatamente o
+ * mesmo mecanismo dos clientes que funcionam (agent.ts, client-chat.tsx,
+ * ovila-gate.ts). pb.baseUrl não é confiável aqui (o SDK não reflete a env
+ * corretamente neste contexto e o POST morria em silêncio).
  */
 import pb from '@/lib/pocketbase/client'
 
@@ -65,11 +70,12 @@ export function reportFrontendError(kind: string, detail: unknown) {
       })(),
     }
 
-    // Base normalizada + prefixo OBRIGATÓRIO /backend/v1: os hosts *.goskip.app
-    // servem apenas o frontend estático — rotas de hook sem esse prefixo caem no
-    // SPA (HTML) e o POST falhava em silêncio (coleção frontend_errors vazia).
-    // A barra final é removida para garantir URL relativa correta em qualquer build.
-    const base = String((pb as { baseUrl?: string })?.baseUrl || '/')
+    // Mesma mecânica dos clientes que funcionam: VITE_POCKETBASE_URL do
+    // import.meta.env + prefixo OBRIGATÓRIO /backend/v1 (hosts *.goskip.app
+    // servem apenas o frontend estático — rotas de hook sem esse prefixo caem
+    // no SPA e o POST falhava em silêncio). Barra final removida para URL
+    // correta em qualquer build.
+    const base = String(import.meta.env.VITE_POCKETBASE_URL || '')
       .trim()
       .replace(/\/+$/, '')
     // fetch nativo: não depende do estado da sessão/auth e nunca rejeita para fora
