@@ -49,6 +49,19 @@ export interface DisplayMessage {
   created: string
 }
 
+// Proposta de ação de gravação emitida pelo gate do Ô Vila
+// (fence ```o-vila-acao``` → POST /backend/v1/o-vila/propose-action).
+// Export crônico: várias rodadas o removeram acidentalmente e o
+// typecheck quebrou (ovila-gate.ts, agent.ts, AssistenteVila.tsx e
+// action-proposal-card.tsx importam este tipo daqui).
+export interface AgentActionProposal {
+  proposal_id: string
+  tool_name: string
+  summary: string
+  payload: Record<string, unknown>
+  created: string
+}
+
 export interface OpenAIChatStreamChunk {
   id?: string
   model?: string
@@ -250,27 +263,12 @@ export async function* parseAgentChatStream(
   }
 }
 
-export interface AgentActionProposal {
-  /** Id único da proposta gerado no backend (rota /backend/v1/o-vila/propose-action). */
-  proposal_id: string
-  /** Ferramenta solicitada: create_invoice | pay_invoice | cancel_invoice | update_invoice */
-  tool_name: string
-  /** Payload da ação proposto pelo agente (formato depende do tool_name). */
-  payload: Record<string, unknown>
-  /** Descrição em português do que a ação fará, exibida no card de confirmação. */
-  summary: string
-  /** Momento da criação (ISO) — usado apenas para exibição/expiração. */
-  created?: string
-}
-
 export interface StreamAgentChatHandlers {
   onChunk?: (deltaText: string, accumulatedText: string) => void
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
   onError?: (message: string) => void
-  /** Proposta de ação emitida pelo backend (gate de confirmação humana, Fase 1.1). */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   signal?: AbortSignal
 }
 

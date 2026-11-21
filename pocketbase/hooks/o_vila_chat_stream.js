@@ -1051,6 +1051,7 @@ routerAdd(
           e.response.write('event: ' + eventName + '\ndata: ' + JSON.stringify(dataObj) + '\n\n')
         } catch (_) {}
       }
+      let loggedFirstNext = false
       try {
         for (let guard = 0; guard < 100000; guard++) {
           let step = null
@@ -1059,6 +1060,28 @@ routerAdd(
           } catch (nextErr) {
             streamErrText = String((nextErr && nextErr.message) || nextErr || 'erro no stream')
             break
+          }
+          // Diagnóstico do runtime (uma vez por turno): o que iter.next()
+          // devolveu de fato — prova nos logs se o iterador entrega chunk,
+          // sentinel {done:true} ou undefined imediatamente.
+          if (!loggedFirstNext) {
+            loggedFirstNext = true
+            try {
+              let stepDesc = 'null/undefined'
+              if (step !== null && step !== undefined) {
+                if (typeof step === 'string') {
+                  stepDesc = 'string len=' + String(step.length)
+                } else if (typeof step === 'object') {
+                  stepDesc = 'object keys=[' + Object.keys(step).join(',') + ']'
+                  try {
+                    stepDesc += ' json=' + JSON.stringify(step).substring(0, 300)
+                  } catch (_) {}
+                } else {
+                  stepDesc = 'typeof=' + typeof step
+                }
+              }
+              console.log('[o-vila-stream] iter.next() 1a chamada: ' + stepDesc)
+            } catch (_) {}
           }
           if (!step) break
           let v = step
@@ -1118,16 +1141,86 @@ routerAdd(
       } catch (drainErr) {
         streamErrText = String((drainErr && drainErr.message) || drainErr || 'erro no drain')
       }
-      // O frontend (streamAgentChat) exige um evento done para encerrar o
-      // turno — sintetiza com o conversation_id local se o runtime não enviou.
-      if (!sawDoneEvent) {
-        sseWrite('done', { conversation_id: conv.id, message_id: '' })
-      }
       if (streamErrText) {
         console.error('[o-vila-stream] erro sinalizado pelo stream do agente:', streamErrText)
       }
 
       let replyText = streamReplyText
+      // -------------------------------------------------------------
+      // 8.4 FALLBACK NÃO-STREAMING (PROVA 21/11 04:23): no JSVM o iterador
+      // do agente nativo devolve NADA na primeira chamada (sem erro, sem
+      // done, turno de ~3s) — nenhuma variação de dreno entrega chunks.
+      // Quando o dreno síncrono termina com texto vazio, refaz a chamada ao
+      // MESMO agente nativo em modo BLOQUEANTE ($ai.agent(slug).chat sem
+      // stream) e usa o texto completo. Emitimos então a resposta inteira
+      // como um único evento 'chunk' + 'done' — formato que o frontend já
+      // consome em streamAgentChat.
+      // -------------------------------------------------------------
+      if (!replyText || replyText.trim().length === 0) {
+        let syncResult = null
+        let syncErr = null
+        try {
+          syncResult = $ai.agent('o-vila').chat({
+            user_id: userId,
+            conversation_id: conv.id,
+            message: finalAgentMessage.trim(),
+          })
+        } catch (syncErr1) {
+          syncErr = syncErr1
+          console.warn(
+            '[o-vila-stream] Fallback bloqueante (1a tentativa) falhou:',
+            syncErr1 && syncErr1.message,
+          )
+          try {
+            syncResult = $ai.agent('o-vila').chat({
+              user_id: userId,
+              conversation_id: conv.id,
+              message: finalAgentMessage.trim(),
+            })
+          } catch (syncErr2) {
+            syncErr = syncErr2
+            console.error(
+              '[o-vila-stream] Fallback bloqueante falhou no retry:',
+              syncErr2 && syncErr2.message,
+            )
+          }
+        }
+        if (syncResult) {
+          const syncText = String((syncResult && syncResult.content) || '')
+          if (syncText.trim().length > 0) {
+            replyText = syncText
+            try {
+              console.log(
+                '[o-vila-stream] fallback bloqueante OK conversation=' +
+                  conv.id +
+                  ' reply_len=' +
+                  String(syncText.length),
+              )
+            } catch (_) {}
+            // Reemite a resposta inteira como um 'chunk' único + 'done' —
+            // o cliente já renderiza chunk acumulado seguido de done.
+            sseWrite('chunk', { content: syncText })
+            sseWrite('done', {
+              conversation_id: conv.id,
+              message_id: String((syncResult && syncResult.message_id) || ''),
+            })
+            sawDoneEvent = true
+          }
+        } else if (
+          syncErr instanceof SkipAiError ||
+          syncErr instanceof SkipAiAgentsError ||
+          syncErr instanceof SkipAiConfigError
+        ) {
+          console.error(
+            '[o-vila-stream] Fallback bloqueante: erro de IA (' +
+              String((syncErr && syncErr.message) || '') +
+              ')',
+          )
+        }
+      }
+      // Fallback listMessages rodando DEPOIS da chamada bloqueante: o runtime
+      // do agente persiste a mensagem do assistente em outro momento — só
+      // depois de ambos os caminhos é que o histórico pode ter conteúdo.
       if (!replyText) {
         // Fallback: última mensagem de assistente com conteúdo real no
         // histórico do agente nativo (bolhas vazias de tool-call não contam).
@@ -1147,6 +1240,17 @@ routerAdd(
         } catch (listErr) {
           console.warn('[o-vila-stream] Fallback listMessages falhou:', listErr && listErr.message)
         }
+      }
+
+      // Turno terminou SEM texto nenhum (dreno vazio + fallback bloqueante
+      // falhou + listMessages vazio): emite SSE 'error' amigável — sem isto o
+      // cliente recebe o stream fechado sem done e mostra o erro genérico
+      // "stream ended before the done event".
+      if (!replyText || replyText.trim().length === 0) {
+        sseWrite('error', {
+          message:
+            'O agente não conseguiu gerar uma resposta agora. Tente novamente em instantes — se persistir, verifique os logs do backend.',
+        })
       }
 
       try {
