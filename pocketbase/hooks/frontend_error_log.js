@@ -3,13 +3,18 @@
  * Hook: POST /frontend-error-log
  *
  * Recebe erros capturados no NAVEGADOR (window.onerror, unhandledrejection e
- * componentDidCatch dos ErrorBoundary) e os registra no stream de logs do
- * backend. Motivo: até a 0.0.237 o crash da rota "/" era 100% invisível para
- * o servidor — o stack só existia no console do dispositivo do usuário.
+ * componentDidCatch dos ErrorBoundary) e:
+ *  1. grava um registro na coleção `frontend_errors` (criada pela migration 0114);
+ *  2. imprime no stream de logs do backend (console.log) — diagnóstico imediato.
+ *
+ * Antes da 0114 a coleção não existia e o POST respondia 404 — os crashes da
+ * rota "/" eram 100% invisíveis para o servidor.
  *
  * Endpoint deliberadamente público (sem auth): um crash pode acontecer antes
  * do login ou com a sessão corrompida — exigir token perderia justamente os
- * erros que precisamos ver. Não grava nada no banco, só console.log.
+ * erros que precisamos ver. A coleção aceita create de autenticados (regra da
+ * 0114); aqui a gravação é server-side com $app, best-effort: qualquer falha
+ * não derruba o endpoint e o erro segue para o console.log.
  */
 routerAdd(
   'POST',
@@ -41,6 +46,24 @@ routerAdd(
         userId = auth && auth.id ? String(auth.id) : 'anônimo'
       } catch {
         userId = 'anônimo'
+      }
+
+      // Gravação na coleção frontend_errors (best-effort — nunca quebra o endpoint)
+      try {
+        const col = $app.findCollectionByNameOrId('frontend_errors')
+        const rec = new Record(col)
+        rec.set('level', 'error')
+        rec.set('kind', kind)
+        rec.set('message', message)
+        rec.set('stack', stack)
+        rec.set('url', path)
+        rec.set('user_agent', ua)
+        if (userId && userId !== 'anônimo') {
+          rec.set('user_id', userId)
+        }
+        $app.save(rec)
+      } catch (err) {
+        console.warn('[FRONTEND ERROR] falha ao gravar em frontend_errors:', err)
       }
 
       console.log(

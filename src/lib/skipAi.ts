@@ -21,17 +21,6 @@ export interface AgentCitation {
   excerpt: string
 }
 
-// Proposta de ação crítica emitida pelo gate do Ô Vila (SSE `action_proposal`
-// ou extraída do fence ```o-vila-acao``` pelo ovila-gate.ts). Exige confirmação
-// humana antes de qualquer gravação — ver ActionProposalCard.
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created: string
-}
-
 export interface AgentChatResult {
   content: string
   conversation_id: string
@@ -75,7 +64,6 @@ export type AgentChatStreamEvent =
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
-  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -151,22 +139,6 @@ function narrowCitations(v: unknown): AgentCitation[] | undefined {
   if (!Array.isArray(v)) return undefined
   const out = v.filter(isAgentCitation)
   return out.length > 0 ? out : undefined
-}
-
-function narrowProposal(v: unknown): AgentActionProposal | null {
-  if (!v || typeof v !== 'object') return null
-  const p = v as Record<string, unknown>
-  if (typeof p.proposal_id !== 'string' || typeof p.summary !== 'string') return null
-  return {
-    proposal_id: p.proposal_id,
-    action_type: typeof p.action_type === 'string' ? p.action_type : '',
-    summary: p.summary,
-    params:
-      p.params && typeof p.params === 'object' && !Array.isArray(p.params)
-        ? (p.params as Record<string, unknown>)
-        : {},
-    created: typeof p.created === 'string' ? p.created : new Date().toISOString(),
-  }
 }
 
 // Filter `listMessages` to match the streamed view (drops empty-content tool-call assistants and role:'tool' rows).
@@ -261,11 +233,6 @@ export async function* parseAgentChatStream(
         if (items) yield { type: 'citations', items }
         break
       }
-      case 'action_proposal': {
-        const proposal = narrowProposal(parsed)
-        if (proposal) yield { type: 'action_proposal', proposal }
-        break
-      }
       case 'done': {
         const v = parsed as { conversation_id?: unknown; message_id?: unknown }
         if (typeof v?.conversation_id === 'string' && typeof v?.message_id === 'string') {
@@ -288,8 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação crítica emitida pelo gate do Ô Vila (SSE `action_proposal`). */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -300,7 +265,6 @@ export interface StreamAgentChatResult {
   message_id: string
   citations?: AgentCitation[]
   toolCalls: Array<{ id: string; name: string; ok: boolean }>
-  actionProposal?: AgentActionProposal
 }
 
 // Drive an agent stream end-to-end. Resolves only after `done` (turn fully persisted);
@@ -329,7 +293,6 @@ export async function streamAgentChat(
   let conversationId = ''
   let messageId = ''
   let citations: AgentCitation[] | undefined
-  let actionProposal: AgentActionProposal | undefined
   let sawDone = false
   const toolCallNames = new Map<string, string>()
   const toolCalls: StreamAgentChatResult['toolCalls'] = []
@@ -368,10 +331,6 @@ export async function streamAgentChat(
         citations = event.items
         handlers.onCitations?.(event.items)
         break
-      case 'action_proposal':
-        actionProposal = event.proposal
-        handlers.onActionProposal?.(event.proposal)
-        break
       case 'done':
         sawDone = true
         conversationId = event.conversation_id
@@ -388,12 +347,5 @@ export async function streamAgentChat(
     throw new Error('Agent stream ended before the done event')
   }
 
-  return {
-    content,
-    conversation_id: conversationId,
-    message_id: messageId,
-    citations,
-    toolCalls,
-    actionProposal,
-  }
+  return { content, conversation_id: conversationId, message_id: messageId, citations, toolCalls }
 }
