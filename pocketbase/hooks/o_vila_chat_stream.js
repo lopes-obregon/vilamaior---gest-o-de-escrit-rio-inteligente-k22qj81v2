@@ -1,3 +1,8 @@
+// ITEM 1 (pacote 0.0.258): gravação de respostas longas do assistente em
+// chunks defensivos — o campo content de ai_chat_messages tinha max 5000 na
+// base real ("Must be no more than 5000 character(s)" nos logs, 500 derrubava
+// o turno). Helper compartilhado: única → chunks → truncado, nunca lança.
+
 routerAdd(
   'POST',
   '/backend/v1/o-vila-stream',
@@ -830,6 +835,69 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
+      // PERSISTÊNCIA CHUNKED INLINE: definida no CORPO do callback da rota
+      // (regra da JSVM — nada de escopo top-level). Estratégia: texto ≤ 4800
+      // → 1 registro; maior → fatias de 4800 (cabe no max antigo de 5000 e no
+      // novo de 100000 da migration 0120); cap de 20 fatias com aviso de
+      // truncamento. NUNCA lança.
+      // -------------------------------------------------------------
+      const persistChatMessageChunked = function (conversationId, role, uid, text) {
+        const out = { ok: false, ids: [], truncated: false }
+        try {
+          const raw = String(text || '')
+          if (raw.trim().length === 0) return out
+          const msgCol = $app.findCollectionByNameOrId('ai_chat_messages')
+          const savePiece = function (piece) {
+            const rec = new Record(msgCol)
+            rec.set('conversation_id', conversationId)
+            rec.set('agent_slug', 'o-vila')
+            rec.set('role', role)
+            rec.set('content', piece)
+            rec.set('user_id', uid)
+            $app.save(rec)
+            out.ids.push(rec.id)
+          }
+          if (raw.length <= 4800) {
+            try {
+              savePiece(raw)
+              out.ok = true
+              return out
+            } catch (singleErr) {
+              // base ainda com max antigo menor que o texto: cai no chunking
+              console.warn(
+                '[o-vila-chat] gravação única falhou (' +
+                  String((singleErr && singleErr.message) || singleErr) +
+                  ') — usando chunks',
+              )
+            }
+          }
+          const CHUNK = 4800
+          const MAX_PIECES = 20
+          let pieces = []
+          for (let i = 0; i < raw.length && pieces.length < MAX_PIECES; i += CHUNK) {
+            pieces.push(raw.substring(i, i + CHUNK))
+          }
+          if (raw.length > pieces.length * CHUNK) {
+            pieces[pieces.length - 1] =
+              pieces[pieces.length - 1] +
+              '\n\n(resposta truncada pelo sistema por limite de tamanho)'
+            out.truncated = true
+          }
+          for (let p = 0; p < pieces.length; p++) {
+            savePiece(pieces[p])
+          }
+          out.ok = true
+          return out
+        } catch (chunkErr) {
+          console.error(
+            '[o-vila-chat] falha na persistência chunked: ' +
+              String((chunkErr && chunkErr.message) || chunkErr),
+          )
+          return out
+        }
+      }
+
+      // -------------------------------------------------------------
       // 8.0 PERSISTÊNCIA DO HISTÓRICO: grava a mensagem de ENTRADA do usuário
       // em ai_chat_messages (best-effort — qualquer falha aqui NUNCA quebra o
       // stream). A resposta do assistente é gravada na seção 8.3, após o fim do
@@ -841,9 +909,24 @@ routerAdd(
         userMsg.set('conversation_id', conv.id)
         userMsg.set('agent_slug', 'o-vila')
         userMsg.set('role', 'user')
-        userMsg.set('content', rawMessage || '(Anexo enviado sem texto adicional)')
-        userMsg.set('user_id', userId)
-        $app.save(userMsg)
+        // ITEM 1 (0.0.258): campo content com max — transcrição de áudio +
+        // anexos podiam estourar e quebrar a gravação. Persistência chunked
+        // INLINE (função local deste callback, regra da JSVM): única →
+        // chunks de 4800 → truncado com aviso. Nunca lança.
+        const userText = rawMessage || '(Anexo enviado sem texto adicional)'
+        const savedUser = persistChatMessageChunked(conv.id, 'user', userId, userText)
+        if (savedUser.ok) {
+          try {
+            console.log(
+              '[o-vila-stream] user message saved ids=[' +
+                savedUser.ids.join(',') +
+                '] len=' +
+                String(userText.length),
+            )
+          } catch (_) {}
+        } else {
+          console.warn('[o-vila-stream] Falha ao gravar ai_chat_messages (user)')
+        }
       } catch (persistErr) {
         console.warn(
           '[o-vila-stream] Falha ao gravar ai_chat_messages (user):',
@@ -1026,18 +1109,31 @@ routerAdd(
               (typeof v.event === 'string' && v.event) ||
               ''
             if ((ev === 'done' || ev === 'error') && cbText.trim().length > 0) {
+              // ITEM 1 (0.0.258): gravação com chunks defensivos INLINE —
+              // persistChatMessageChunked é função local do corpo deste
+              // callback (regra da JSVM): resposta maior que o max do campo
+              // content nunca mais derruba o turno nem perde o texto.
               try {
-                const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
-                botMsg.set('conversation_id', conv.id)
-                botMsg.set('agent_slug', 'o-vila')
-                botMsg.set('role', 'assistant')
-                botMsg.set('content', cbText)
-                botMsg.set('user_id', userId)
-                $app.save(botMsg)
-                console.log('[o-vila-stream] assistant saved (callback-drain) id=' + botMsg.id)
+                const saved = persistChatMessageChunked(conv.id, 'assistant', userId, cbText)
+                if (saved.ok) {
+                  console.log(
+                    '[o-vila-stream] assistant saved (callback-drain) ids=[' +
+                      saved.ids.join(',') +
+                      '] len=' +
+                      String(cbText.length) +
+                      ' chunks=' +
+                      String(saved.ids.length) +
+                      ' truncated=' +
+                      String(saved.truncated),
+                  )
+                } else {
+                  console.error(
+                    '[o-vila-stream] callback-drain: persistência falhou (texto segue entregue ao cliente pelo stream)',
+                  )
+                }
               } catch (cbSaveErr) {
                 console.error(
-                  '[o-vila-stream] ERRO ao gravar resposta (callback-drain):',
+                  '[o-vila-stream] ERRO ao gravar resposta (callback-drain, não bloqueando o stream):',
                   cbSaveErr && cbSaveErr.message,
                 )
               }
@@ -1295,21 +1391,36 @@ routerAdd(
 
       if (replyText && replyText.trim().length > 0 && !alreadySaved) {
         try {
-          const botMsg = new Record($app.findCollectionByNameOrId('ai_chat_messages'))
-          botMsg.set('conversation_id', conv.id)
-          botMsg.set('agent_slug', 'o-vila')
-          botMsg.set('role', 'assistant')
-          botMsg.set('content', replyText)
-          botMsg.set('user_id', userId)
-          $app.save(botMsg)
-          try {
-            console.log(
-              '[o-vila-stream] assistant saved id=' + botMsg.id + ' conversation=' + conv.id,
+          // ITEM 1 (0.0.258): persistência chunked INLINE (função local do
+          // callback — regra da JSVM): única → chunks de 4800 → truncado com
+          // "(resposta truncada)". NUNCA perde o texto e NUNCA lança — um
+          // erro de gravação não pode derrubar o turno com 500.
+          const saved = persistChatMessageChunked(conv.id, 'assistant', userId, replyText.trim())
+          if (saved.ok) {
+            try {
+              console.log(
+                '[o-vila-stream] assistant saved ids=[' +
+                  saved.ids.join(',') +
+                  '] conversation=' +
+                  conv.id +
+                  ' len=' +
+                  String(replyText.length) +
+                  ' chunks=' +
+                  String(saved.ids.length) +
+                  ' truncated=' +
+                  String(saved.truncated),
+              )
+            } catch (_) {}
+          } else {
+            // Persistência falhou por completo: a resposta JÁ foi entregue ao
+            // cliente pelo stream — registrar e seguir, sem derrubar o turno.
+            console.error(
+              '[o-vila-stream] persistência da resposta falhou por completo (texto segue entregue ao cliente pelo stream)',
             )
-          } catch (_) {}
+          }
         } catch (saveErr) {
           console.error(
-            '[o-vila-stream] ERRO ao gravar resposta do assistente em ai_chat_messages:',
+            '[o-vila-stream] ERRO inesperado ao gravar resposta do assistente (não bloqueando o turno):',
             saveErr && saveErr.message,
           )
         }
