@@ -431,7 +431,7 @@ export default function AssistenteVila() {
   // de 16:29 em ai_chat_messages deixado por turno interrompido).
   const safeMessages = useMemo(() => {
     if (!Array.isArray(messages)) return []
-    const normalized = messages
+    const normalized: DisplayMessage[] = messages
       .map((m, idx) => ({
         id: m?.id || `msg-${idx}-${Date.now()}`,
         role: m?.role === 'user' ? ('user' as const) : ('assistant' as const),
@@ -866,7 +866,7 @@ export default function AssistenteVila() {
                             sinalizou que produziu um). Resposta comum ('Qual o
                             MRR?') não mostra botões. */}
                         {cleanText.trim().length > 0 &&
-                          ((msg as any).docRequest || hasOvilaActionBlock(content)) && (
+                          (msg.docRequest || hasOvilaActionBlock(content)) && (
                             <AssistantExportButtons content={cleanText} />
                           )}
                       </div>
