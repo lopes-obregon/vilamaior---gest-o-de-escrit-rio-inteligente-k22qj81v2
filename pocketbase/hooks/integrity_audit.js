@@ -13,17 +13,30 @@
  * `notifications` (user_id do admin, type='integrity'), que é o canal de leitura
  * do frontend. Nunca apaga, nunca reponta, nunca corrige registro de negócio.
  *
+ * CORREÇÃO 0.0.255 (causa raiz do GoError "cannot be blank"): `notifications`
+ * tem DOIS campos obrigatórios — user_id (relation) e message (text). Quando a
+ * rotina montava o alerta com valor undefined/null (ou destinatário vazio), o
+ * $app.save() explodia com "cannot be blank" e o job inteiro falhava. Agora:
+ *  - user_id e message recebem GUARD com fallback seguro (sempre string não-vazia);
+ *  - alerta sem ids ou sem destinatário válido é PULADO (nunca monta record vazio);
+ *  - "nenhuma anomalia" termina sem criar notificação nenhuma.
+ *
  * Anti-spam: um alerta só é gravado se ainda NÃO existir alerta em aberto
- * (não lido) do MESMO tipo com o MESMO conjunto de ids — rodar 2× seguidas não
- * duplica nada. Alerta dispensado (read=true) pode reaparecer no dia seguinte
- * de propósito, se a anomalia persistir.
+ * (não lido) do MESMO tipo, mesmo destinatário e MESMO conjunto de ids — rodar
+ * 2× seguidas não duplica nada. Alerta dispensado (read=true) pode reaparecer
+ * no dia seguinte de propósito, se a anomalia persistir.
  *
  * Log: UMA linha de resumo por execução ("Auditoria: N anomalias novas, M em
  * aberto") — nada por item (regra do projeto contra ruído de logs).
+ *
+ * Trigger manual (ops): POST /backend/v1/integrity-audit/run (requireAuth) —
+ * executa a MESMA função do cron, para prova em runtime sem esperar 06:30.
  */
 
-// Agenda definitiva: DIÁRIA às 06:30 America/Campo_Grande = 10:30 UTC.
-cronAdd('integrity_audit_daily', '30 10 * * *', () => {
+// JSVM: nenhuma variável top-level é referenciada DENTRO dos callbacks
+// (limitação conhecida do PocketBase JSVM) — a lógica vive em UMA função
+// publicada em globalThis, chamada pelo cron e pela rota de trigger manual.
+globalThis.__runIntegrityAudit = function () {
   const alerts = [] // { type, severity, message, ids }
 
   // ================================================================
@@ -304,6 +317,13 @@ cronAdd('integrity_audit_daily', '30 10 * * *', () => {
   // ================================================================
   // 6. GRAVAÇÃO DOS ALERTAS (dedup anti-spam) + log de resumo
   // ================================================================
+  // Nenhuma anomalia: termina SEM criar notificação nenhuma (nunca grava
+  // alerta vazio — campo obrigatório 'message' explodiria o $app.save).
+  if (alerts.length === 0) {
+    console.log('[integrity_audit] Auditoria: 0 anomalias novas, 0 em aberto.')
+    return
+  }
+
   // Destinatários: usuários admin/desenvolvedor (ativos primeiro). A base real
   // pode não ter admin ativo — nesse caso, alerta para todos admin/dev mesmo assim.
   const recipientIds = []
@@ -315,18 +335,22 @@ cronAdd('integrity_audit_daily', '30 10 * * *', () => {
       10,
       0,
     )
-    adminsAtivos.forEach((u) => recipientIds.push(u.id))
+    adminsAtivos.forEach((u) => {
+      if (u.id) recipientIds.push(u.id)
+    })
   } catch (_) {}
   if (recipientIds.length === 0) {
     try {
       const adminsTodos = $app.findRecordsByFilter('users', "role = 'admin'", 'created', 10, 0)
-      adminsTodos.forEach((u) => recipientIds.push(u.id))
+      adminsTodos.forEach((u) => {
+        if (u.id) recipientIds.push(u.id)
+      })
     } catch (_) {}
   }
   try {
     const devs = $app.findRecordsByFilter('users', "role = 'desenvolvedor'", 'created', 10, 0)
     devs.forEach((u) => {
-      if (recipientIds.indexOf(u.id) === -1) recipientIds.push(u.id)
+      if (u.id && recipientIds.indexOf(u.id) === -1) recipientIds.push(u.id)
     })
   } catch (_) {}
   if (recipientIds.length === 0 && escritorios.length > 0) {
@@ -334,26 +358,48 @@ cronAdd('integrity_audit_daily', '30 10 * * *', () => {
     if (dono) recipientIds.push(dono)
   }
   if (recipientIds.length === 0) {
-    console.log('[integrity_audit] Auditoria: 0 anomalias novas, 0 em aberto.')
+    // Anomalias existem mas ninguém para notificar: loga e sai SEM salvar
+    // (notifications.user_id é obrigatório — sem destinatário, o record não pode existir).
+    console.log(
+      `[integrity_audit] Auditoria: ${alerts.length} anomalia(s) detectada(s), mas nenhum destinatário admin/dev/dono encontrado — nada gravado.`,
+    )
     return
   }
 
   let novas = 0
   let emAberto = 0
-  const notifCol = $app.findCollectionByNameOrId('notifications')
+  let notifCol = null
+  try {
+    notifCol = $app.findCollectionByNameOrId('notifications')
+  } catch (err) {
+    console.log('[integrity_audit] coleção notifications inacessível:', err)
+    return
+  }
 
   for (const a of alerts) {
-    const idsKey = (a.ids || []).slice(0, 20).join(',')
-    if (!idsKey) continue
+    const idsKey = (a.ids || []).filter(Boolean).slice(0, 20).join(',')
+    if (!idsKey) continue // sem ids não há dedupe possível — não grava
+
+    // GUARDS dos campos obrigatórios (causa raiz do "cannot be blank"):
+    // type, message e título SEMPRE string não-vazia, com fallback legível.
+    const typeSafe = String(a.type || '').trim() || 'anomalia_integridade'
+    const msgSafe =
+      String(a.message || '').trim() ||
+      `Anomalia de integridade "${typeSafe}" detectada na base (sem detalhes).`
+    const titleSafe = `Integridade dos dados: ${typeSafe}`.slice(0, 200)
 
     for (const recipientId of recipientIds) {
+      // Guard do campo obrigatório user_id: destinatário vazio/undefined NUNCA
+      // chega ao $app.save (era o segundo caminho do GoError "cannot be blank").
+      if (!recipientId || String(recipientId).trim() === '') continue
+
       // Anti-spam: já existe alerta em aberto (não lido) do mesmo tipo, para o
       // mesmo destinatário, com o mesmo conjunto de ids? Não grava de novo.
       let jaExiste = false
       try {
         const existentes = $app.findRecordsByFilter(
           'notifications',
-          `type = 'integrity' && entity_id = '${a.type}' && user_id = '${recipientId}' && read = false`,
+          `type = 'integrity' && entity_id = '${typeSafe}' && user_id = '${recipientId}' && read = false`,
           '',
           20,
           0,
@@ -372,26 +418,56 @@ cronAdd('integrity_audit_daily', '30 10 * * *', () => {
           }
         }
       } catch (err) {
-        console.log(`[integrity_audit] erro ao deduplicar ${a.type}:`, err)
+        console.log(`[integrity_audit] erro ao deduplicar ${typeSafe}:`, err)
       }
       if (jaExiste) continue
 
       try {
         const rec = new Record(notifCol)
         rec.set('user_id', recipientId)
-        rec.set('title', `Integridade dos dados: ${a.type}`)
-        rec.set('message', a.message)
-        rec.set('body', `[SEVERIDADE: ${a.severity.toUpperCase()}] [IDS: ${idsKey}] ${a.message}`)
+        rec.set('title', titleSafe)
+        rec.set('message', msgSafe)
+        rec.set(
+          'body',
+          `[SEVERIDADE: ${String(a.severity || 'media').toUpperCase()}] [IDS: ${idsKey}] ${msgSafe}`,
+        )
         rec.set('type', 'integrity')
-        rec.set('entity_id', a.type)
+        rec.set('entity_id', typeSafe)
         rec.set('read', false)
         $app.save(rec)
         novas++
       } catch (err) {
-        console.log(`[integrity_audit] erro ao gravar alerta ${a.type}:`, err)
+        console.log(`[integrity_audit] erro ao gravar alerta ${typeSafe}:`, err)
       }
     }
   }
 
   console.log(`[integrity_audit] Auditoria: ${novas} anomalias novas, ${emAberto} em aberto.`)
+}
+
+// Agenda definitiva: DIÁRIA às 06:30 America/Campo_Grande = 10:30 UTC.
+cronAdd('integrity_audit_daily', '30 10 * * *', () => {
+  if (globalThis.__runIntegrityAudit) globalThis.__runIntegrityAudit()
 })
+
+// Trigger manual (ops/prova em runtime): mesma função do cron, sob autenticação.
+routerAdd(
+  'POST',
+  '/backend/v1/integrity-audit/run',
+  (e) => {
+    try {
+      const run = globalThis.__runIntegrityAudit
+      if (!run) return e.json(500, { success: false, error: 'rotina de auditoria não carregada' })
+      run()
+      return e.json(200, {
+        success: true,
+        message:
+          'Auditoria de integridade executada. Ver o card Integridade dos dados e os logs [integrity_audit].',
+      })
+    } catch (err) {
+      console.error('[integrity_audit] falha no trigger manual:', err)
+      return e.json(500, { success: false, error: (err && err.message) || String(err) })
+    }
+  },
+  $apis.requireAuth(),
+)
