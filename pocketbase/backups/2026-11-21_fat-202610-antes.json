@@ -1,0 +1,90 @@
+{
+  "backup": "Pré-alteração da migration 0121 — as 12 faturas FAT-202610 estavam com status 'em_atraso' e voltam para 'pendente' (decisão aprovada pelo usuário em 21/11/2026). FAT-202608 (JAKSON) não é tocado. Cada registro guarda o estado completo do campo alterado + updated prévio, para auditoria/reversão.",
+  "data_backup": "2026-11-21",
+  "records": [
+    {
+      "id": "zzeaods5exagx7i",
+      "invoice_number": "FAT-202610-185l4r",
+      "client_id": "185l4ruvi3mou45",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.451Z"
+    },
+    {
+      "id": "4gh9rxmm3a69v0n",
+      "invoice_number": "FAT-202610-27hlok",
+      "client_id": "27hlok2n2c5rzef",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.450Z"
+    },
+    {
+      "id": "09db0uqpd77pba8",
+      "invoice_number": "FAT-202610-5zcyj2",
+      "client_id": "5zcyj272k20p9ox",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.451Z"
+    },
+    {
+      "id": "d61unj7zcm28fan",
+      "invoice_number": "FAT-202610-b69x2y",
+      "client_id": "b69x2y6aezess4k",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.450Z"
+    },
+    {
+      "id": "ikjucurvgrfqcz4",
+      "invoice_number": "FAT-202610-ezhf3e",
+      "client_id": "ezhf3esqp3j0t0w",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.449Z"
+    },
+    {
+      "id": "3u5nuzt2gh78uga",
+      "invoice_number": "FAT-202610-gflg8s",
+      "client_id": "gflg8sosy8j1hll",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.450Z"
+    },
+    {
+      "id": "ojb3avv5lwxtvre",
+      "invoice_number": "FAT-202610-gv95aq",
+      "client_id": "gv95aqwd1ce78dz",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.449Z"
+    },
+    {
+      "id": "k4xxty8o3b7ngb3",
+      "invoice_number": "FAT-202610-lsmfng",
+      "client_id": "lsmfngjcvrlqnj5",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.452Z"
+    },
+    {
+      "id": "b60snyizegbrsg8",
+      "invoice_number": "FAT-202610-r8pv2i",
+      "client_id": "r8pv2iw47g3t0zs",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.450Z"
+    },
+    {
+      "id": "ehtgp3udlz33eea",
+      "invoice_number": "FAT-202610-uzl49a",
+      "client_id": "uzl49a97ucfb2s2",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.451Z"
+    },
+    {
+      "id": "91wpxgd7bieyawn",
+      "invoice_number": "FAT-202610-wjibon",
+      "client_id": "kw6cu6wwbsspp7s",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.452Z"
+    },
+    {
+      "id": "6zlczldellbs9xp",
+      "invoice_number": "FAT-202610-nick6c",
+      "client_id": "nick6c0xwgsvo2q",
+      "status_antes": "em_atraso",
+      "updated_antes": "2026-11-21 01:09:31.449Z"
+    }
+  ]
+}
