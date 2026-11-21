@@ -94,6 +94,7 @@ import {
 } from '@/services/invoices'
 import { getUsers } from '@/services/users'
 import { formatBRDate } from '@/lib/date-utils'
+import { todayInOfficeTZ } from '@/lib/timezone'
 import { Unlink, Link2, CheckCheck, ExternalLink, Receipt } from 'lucide-react'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useAuth } from '@/hooks/use-auth'
@@ -181,9 +182,14 @@ export default function ContratoDetalhes() {
   const [isCreateInvoiceModalOpen, setIsCreateInvoiceModalOpen] = useState(false)
   const [selectedInvoiceToLink, setSelectedInvoiceToLink] = useState<string>('')
   const [linkingLoading, setLinkingLoading] = useState(false)
-  const [newInvDueDate, setNewInvDueDate] = useState(
-    new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-  )
+  const [newInvDueDate, setNewInvDueDate] = useState(() => {
+    // Fuso do escritório: hoje+10 dias calculado em America/Campo_Grande,
+    // não em UTC (que após 20h locais apontava o dia seguinte).
+    const base = todayInOfficeTZ()
+    const [y, m, d] = base.split('-').map(Number)
+    const plus10 = new Date(Date.UTC(y, m - 1, d + 10))
+    return plus10.toISOString().slice(0, 10)
+  })
   const [newInvAmount, setNewInvAmount] = useState<number>(0)
   const [newInvDesc, setNewInvDesc] = useState('Honorários Contratuais')
 

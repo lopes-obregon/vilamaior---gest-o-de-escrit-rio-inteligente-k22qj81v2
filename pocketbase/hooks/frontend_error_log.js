@@ -1,6 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
 /**
- * Hook: POST /frontend-error-log
+ * Hook: POST /backend/v1/frontend-error-log
  *
  * Recebe erros capturados no NAVEGADOR (window.onerror, unhandledrejection e
  * componentDidCatch dos ErrorBoundary) e:
@@ -18,7 +18,7 @@
  */
 routerAdd(
   'POST',
-  '/frontend-error-log',
+  '/backend/v1/frontend-error-log',
   (e) => {
     try {
       const info = e.requestInfo()

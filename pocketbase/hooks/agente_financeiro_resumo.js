@@ -100,6 +100,12 @@ routerAdd(
       // 2. Faturas por status (pendente / em_atraso) e inadimplência
       //    (regra do Checklist: ignora 'cancelado'; atraso = status
       //    'em_atraso'; pendente = status 'pendente')
+      //    Exclusões provadas no banco (21/11/2026):
+      //      - faturas de teste/QA: FAT-TESTE-* e FAT-202611-TESTE01
+      //        (número e description "[TESTE QA]...");
+      //      - status vazio (3 linhas reais) — fora dos 4 status válidos
+      //        (pago/em_atraso/pendente/cancelado) não podem entrar como
+      //        nem em_atraso nem em_aberto.
       // ---------------------------------------------------------------
       let invoices = []
       try {
@@ -112,6 +118,13 @@ routerAdd(
       for (let i = 0; i < invoices.length; i++) {
         const inv = invoices[i]
         const status = String(inv.getString('status') || '')
+        if (!status) continue // status vazio: dado inválido, fora do cálculo
+        const num = String(inv.getString('invoice_number') || '')
+        const numUp = num.toUpperCase()
+        const isTestInvoice = numUp.indexOf('FAT-TESTE') === 0 || numUp.indexOf('-TESTE') > 0
+        const itemsRaw = String(inv.get('items') || '')
+        const isTestQA = itemsRaw.indexOf('[TESTE QA]') !== -1
+        if (isTestInvoice || isTestQA) continue // fatura de teste/QA: fora do cálculo
         const amount = safeNumber(inv.get('amount'))
         if (status === 'em_atraso') {
           res.faturas_em_atraso_qtd++

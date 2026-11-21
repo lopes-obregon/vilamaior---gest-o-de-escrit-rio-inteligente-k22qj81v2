@@ -23,7 +23,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
 
   return (
     <div
-      className={`prose prose-sm max-w-none text-slate-800 leading-relaxed break-words
+      className={`prose prose-sm max-w-none text-slate-800 leading-relaxed overflow-wrap-anywhere
         prose-headings:font-bold prose-headings:text-slate-900 prose-headings:tracking-tight
         prose-h1:text-base prose-h1:font-extrabold prose-h1:mt-4 prose-h1:mb-2 prose-h1:border-b prose-h1:border-slate-200 prose-h1:pb-1.5 prose-h1:text-slate-900
         prose-h2:text-sm prose-h2:font-bold prose-h2:mt-3.5 prose-h2:mb-1.5 prose-h2:text-emerald-950

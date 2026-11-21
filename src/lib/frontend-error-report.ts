@@ -65,16 +65,15 @@ export function reportFrontendError(kind: string, detail: unknown) {
       })(),
     }
 
-    // Base normalizada: se VITE_POCKETBASE_URL chegar vazia ao build, pb.baseUrl
-    // é "/" e a interpolação produziria "//frontend-error-log" (protocol-relative,
-    // host inválido) — o fetch falhava em silêncio e o crash nunca chegava ao
-    // servidor (coleção frontend_errors vazia, sem POST nos logs). Aqui a barra
-    // final é removida para garantir URL relativa correta em qualquer build.
+    // Base normalizada + prefixo OBRIGATÓRIO /backend/v1: os hosts *.goskip.app
+    // servem apenas o frontend estático — rotas de hook sem esse prefixo caem no
+    // SPA (HTML) e o POST falhava em silêncio (coleção frontend_errors vazia).
+    // A barra final é removida para garantir URL relativa correta em qualquer build.
     const base = String((pb as { baseUrl?: string })?.baseUrl || '/')
       .trim()
       .replace(/\/+$/, '')
     // fetch nativo: não depende do estado da sessão/auth e nunca rejeita para fora
-    fetch(`${base}/frontend-error-log`, {
+    fetch(`${base}/backend/v1/frontend-error-log`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
