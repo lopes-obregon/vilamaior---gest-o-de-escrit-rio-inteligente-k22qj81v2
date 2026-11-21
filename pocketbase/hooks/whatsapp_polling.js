@@ -1496,9 +1496,7 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
     }
 
     if (remoteMessages.length === 0) {
-      console.log(
-        `[whatsapp_cron] Ciclo finalizado: Nenhuma mensagem retornada pelos endpoints da Evolution API (${baseUrl}/chat/findMessages). Instância: ${instanceName}.`,
-      )
+      // Sem mensagens: silencioso (logando 1 linha/minuto tomava o log do sistema)
       return
     }
 
@@ -2476,10 +2474,13 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE - Ô VILA
       }
     }
 
-    // Ao fim de cada execução, logar info com resultado: mensagens novas buscadas, importadas, e quantas dispararam auto-reply
-    console.log(
-      `[whatsapp_cron] Ciclo finalizado com sucesso: ${remoteMessages.length} mensagens remotas buscadas, ${importedCount} importadas, ${duplicatesCount} duplicadas ignoradas, ${autoRepliesTriggered} auto-replies disparados.`,
-    )
+    // Ao fim de cada execução, logar apenas quando houve trabalho (mensagens
+    // importadas ou auto-replies) — ciclos vazios não produzem log
+    if (importedCount > 0 || autoRepliesTriggered > 0) {
+      console.log(
+        `[whatsapp_cron] Ciclo finalizado com sucesso: ${remoteMessages.length} mensagens remotas buscadas, ${importedCount} importadas, ${duplicatesCount} duplicadas ignoradas, ${autoRepliesTriggered} auto-replies disparados.`,
+      )
+    }
   } catch (cronErr) {
     console.error('[whatsapp_cron] Erro no job de cron:', cronErr)
   }
