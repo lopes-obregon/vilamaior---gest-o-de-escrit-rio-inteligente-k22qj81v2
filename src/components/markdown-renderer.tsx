@@ -23,7 +23,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
 
   return (
     <div
-      className={`prose prose-sm max-w-none text-slate-800 leading-relaxed overflow-wrap-anywhere
+      className={`prose prose-sm max-w-none min-w-0 text-slate-800 leading-relaxed break-words [overflow-wrap:anywhere] [word-break:break-word]
         prose-headings:font-bold prose-headings:text-slate-900 prose-headings:tracking-tight
         prose-h1:text-base prose-h1:font-extrabold prose-h1:mt-4 prose-h1:mb-2 prose-h1:border-b prose-h1:border-slate-200 prose-h1:pb-1.5 prose-h1:text-slate-900
         prose-h2:text-sm prose-h2:font-bold prose-h2:mt-3.5 prose-h2:mb-1.5 prose-h2:text-emerald-950
@@ -45,8 +45,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
         components={{
           // Tabelas GFM completas com scroll horizontal, zebra striping, cabeçalho destacado e bordas elegantes
           table: ({ children }) => (
-            <div className="my-3 overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
-              <table className="w-full min-w-full text-xs text-left border-collapse not-prose">
+            <div className="my-3 max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+              <table className="max-w-full text-xs text-left border-collapse not-prose">
                 {children}
               </table>
             </div>
@@ -87,20 +87,26 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
             </a>
           ),
           // Parágrafos com espaçamento equilibrado
-          p: ({ children }) => <p className="my-2 leading-relaxed text-slate-700">{children}</p>,
+          p: ({ children }) => (
+            <p className="my-2 leading-relaxed text-slate-700 break-words [overflow-wrap:anywhere]">
+              {children}
+            </p>
+          ),
           // Listas ordenadas e não ordenadas com marcadores bem espaçados
           ul: ({ children }) => (
-            <ul className="my-2 pl-5 list-disc space-y-1 text-slate-700 marker:text-emerald-600">
+            <ul className="my-2 pl-5 list-disc space-y-1 text-slate-700 marker:text-emerald-600 break-words [overflow-wrap:anywhere]">
               {children}
             </ul>
           ),
           ol: ({ children }) => (
-            <ol className="my-2 pl-5 list-decimal space-y-1 text-slate-700 marker:font-semibold marker:text-emerald-700">
+            <ol className="my-2 pl-5 list-decimal space-y-1 text-slate-700 marker:font-semibold marker:text-emerald-700 break-words [overflow-wrap:anywhere]">
               {children}
             </ol>
           ),
           li: ({ children }) => (
-            <li className="my-0.5 leading-relaxed text-slate-700 pl-0.5">{children}</li>
+            <li className="my-0.5 leading-relaxed text-slate-700 pl-0.5 break-words [overflow-wrap:anywhere]">
+              {children}
+            </li>
           ),
           // Citação em bloco com destaque
           blockquote: ({ children }) => (
@@ -123,7 +129,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
             }
             return (
               <code
-                className="text-emerald-800 bg-emerald-50/90 border border-emerald-200/70 px-1.5 py-0.5 rounded-md text-[12px] font-mono font-medium not-prose inline-block"
+                className="text-emerald-800 bg-emerald-50/90 border border-emerald-200/70 px-1.5 py-0.5 rounded-md text-[12px] font-mono font-medium not-prose inline-block break-words [overflow-wrap:anywhere] whitespace-normal"
                 {...props}
               >
                 {children}
@@ -131,7 +137,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
             )
           },
           pre: ({ children }) => (
-            <div className="my-3 overflow-x-auto rounded-xl bg-slate-900 border border-slate-800 p-3.5 text-slate-100 shadow-xs">
+            <div className="my-3 max-w-full overflow-x-auto rounded-xl bg-slate-900 border border-slate-800 p-3.5 text-slate-100 shadow-xs">
               <pre className="text-xs font-mono leading-relaxed m-0 p-0 overflow-x-auto">
                 {children}
               </pre>

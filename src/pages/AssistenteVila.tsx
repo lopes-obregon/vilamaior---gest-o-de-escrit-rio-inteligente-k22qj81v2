@@ -43,6 +43,7 @@ import { extractOvilaAction, cleanOvilaActionContent, proposeOvilaAction } from 
 import { toast } from 'sonner'
 import { formatBRDateTime } from '@/lib/date-utils'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { AssistantExportButtons } from '@/components/assistant/assistant-export-buttons'
 
 // Sugestões rápidas por perfil de agente
 const QUICK_PROMPTS_ATENDIMENTO = [
@@ -424,7 +425,7 @@ export default function AssistenteVila() {
   // de 16:29 em ai_chat_messages deixado por turno interrompido).
   const safeMessages = useMemo(() => {
     if (!Array.isArray(messages)) return []
-    return messages
+    const normalized = messages
       .map((m, idx) => ({
         id: m?.id || `msg-${idx}-${Date.now()}`,
         role: m?.role === 'user' ? ('user' as const) : ('assistant' as const),
@@ -433,6 +434,21 @@ export default function AssistenteVila() {
         citations: Array.isArray(m?.citations) ? m.citations : undefined,
       }))
       .filter((m) => m.content.trim().length > 0)
+    // Respostas longas são gravadas em 2+ blocos consecutivos do assistente
+    // (esperado no banco); na thread devem aparecer como UM único balão.
+    // Concatenação apenas na renderização — a gravação no banco não muda.
+    const merged: typeof normalized = []
+    for (const m of normalized) {
+      const prev = merged[merged.length - 1]
+      if (m.role === 'assistant' && prev && prev.role === 'assistant') {
+        prev.content = `${prev.content}\n\n${m.content}`
+        prev.citations = prev.citations || m.citations
+        if (!prev.created && m.created) prev.created = m.created
+      } else {
+        merged.push({ ...m })
+      }
+    }
+    return merged
   }, [messages])
 
   const quickPrompts =
@@ -809,9 +825,10 @@ export default function AssistenteVila() {
                     )}
                   </div>
 
-                  {/* Balão da Mensagem */}
+                  {/* Balão da Mensagem — min-w-0 obrigatório na cadeia flex,
+                      senão o conteúdo estoura na horizontal no mobile. */}
                   <div
-                    className={`p-4 rounded-2xl max-w-[85%] text-xs md:text-sm shadow-2xs leading-relaxed ${
+                    className={`p-4 rounded-2xl max-w-[85%] min-w-0 overflow-hidden text-xs md:text-sm shadow-2xs leading-relaxed ${
                       isUser
                         ? isAtendimento
                           ? 'bg-blue-900 text-white rounded-tr-xs'
@@ -825,8 +842,12 @@ export default function AssistenteVila() {
                         {content}
                       </div>
                     ) : cleanText ? (
-                      <div className="leading-relaxed">
+                      <div className="leading-relaxed min-w-0 [overflow-wrap:anywhere] break-words">
                         <MarkdownRenderer content={cleanText} className="text-slate-800" />
+                        {/* Exportação da resposta em MD/TXT/DOC/PDF (somente balões do assistente) */}
+                        {cleanText.trim().length > 0 && (
+                          <AssistantExportButtons content={cleanText} />
+                        )}
                       </div>
                     ) : loading && idx === safeMessages.length - 1 ? (
                       <div className="flex items-center gap-2 text-slate-500 py-1">

@@ -28,10 +28,7 @@ const FORMATS: Array<{ id: ExportFormat; label: string; icon: typeof FileText }>
  * Toques com área >= 44px (regra mobile). Erros nunca quebram o chat:
  * apenas toast/console silencioso.
  */
-export function AssistantExportButtons({
-  content,
-  title = 'resposta-ovila',
-}: AssistantExportButtonsProps) {
+export function AssistantExportButtons({ content, title }: AssistantExportButtonsProps) {
   const [busy, setBusy] = useState<ExportFormat | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -41,13 +38,13 @@ export function AssistantExportButtons({
     setError(null)
     try {
       if (format === 'md') {
-        exportAssistantMarkdown(content, title)
+        exportAssistantMarkdown(content)
       } else if (format === 'txt') {
-        exportAssistantTxt(content, title)
+        exportAssistantTxt(content)
       } else if (format === 'doc') {
-        exportAssistantDoc(content, title)
+        exportAssistantDoc(content)
       } else {
-        printAssistantPdf(content, title)
+        printAssistantPdf(content)
       }
     } catch (exErr) {
       setError('Falha ao exportar no formato ' + format.toUpperCase() + '.')
@@ -67,7 +64,9 @@ export function AssistantExportButtons({
           onClick={() => handleExport(id)}
           disabled={busy !== null || !content.trim()}
           className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/60 px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:opacity-50 min-h-[32px] sm:min-h-[36px] active:scale-[0.97]"
-          aria-label={'Exportar resposta em ' + label}
+          aria-label={
+            title ? 'Exportar ' + title + ' em ' + label : 'Exportar resposta em ' + label
+          }
           title={'Exportar em ' + label}
         >
           <Icon className="h-3.5 w-3.5" />
