@@ -39,7 +39,13 @@ import {
   printVilaReport,
   type VilaReportData,
 } from '@/lib/vila-report'
-import { extractOvilaAction, cleanOvilaActionContent, proposeOvilaAction } from '@/lib/ovila-gate'
+import {
+  extractOvilaAction,
+  cleanOvilaActionContent,
+  proposeOvilaAction,
+  hasOvilaActionBlock,
+} from '@/lib/ovila-gate'
+import { hasDocumentRequestIntent } from '@/lib/assistant-document-intent'
 import { toast } from 'sonner'
 import { formatBRDateTime } from '@/lib/date-utils'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -438,6 +444,7 @@ export default function AssistenteVila() {
     // (esperado no banco); na thread devem aparecer como UM único balão.
     // Concatenação apenas na renderização — a gravação no banco não muda.
     const merged: typeof normalized = []
+    let lastUserText = ''
     for (const m of normalized) {
       const prev = merged[merged.length - 1]
       if (m.role === 'assistant' && prev && prev.role === 'assistant') {
@@ -445,7 +452,17 @@ export default function AssistenteVila() {
         prev.citations = prev.citations || m.citations
         if (!prev.created && m.created) prev.created = m.created
       } else {
-        merged.push({ ...m })
+        if (m.role === 'user') lastUserText = m.content
+        merged.push({
+          ...m,
+          // Frente "botões sob pedido": flag de intenção de documento gravada
+          // na RESPOSTA a partir da PERGUNTA do usuário do par — roda na
+          // renderização, cobrindo também conversas antigas já gravadas.
+          docRequest:
+            m.role === 'user'
+              ? hasDocumentRequestIntent(m.content)
+              : hasDocumentRequestIntent(lastUserText),
+        })
       }
     }
     return merged
@@ -844,10 +861,14 @@ export default function AssistenteVila() {
                     ) : cleanText ? (
                       <div className="leading-relaxed min-w-0 [overflow-wrap:anywhere] break-words">
                         <MarkdownRenderer content={cleanText} className="text-slate-800" />
-                        {/* Exportação da resposta em MD/TXT/DOC/PDF (somente balões do assistente) */}
-                        {cleanText.trim().length > 0 && (
-                          <AssistantExportButtons content={cleanText} />
-                        )}
+                        {/* Exportação MD/TXT/DOC/PDF — SOMENTE quando o usuário
+                            pediu um documento/relatório/arquivo (ou o agente
+                            sinalizou que produziu um). Resposta comum ('Qual o
+                            MRR?') não mostra botões. */}
+                        {cleanText.trim().length > 0 &&
+                          ((msg as any).docRequest || hasOvilaActionBlock(content)) && (
+                            <AssistantExportButtons content={cleanText} />
+                          )}
                       </div>
                     ) : loading && idx === safeMessages.length - 1 ? (
                       <div className="flex items-center gap-2 text-slate-500 py-1">

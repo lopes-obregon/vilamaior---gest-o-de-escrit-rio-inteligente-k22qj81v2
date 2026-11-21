@@ -1,4 +1,3 @@
-<!-- HTML template for the frontend react app: https://developer.mozilla.org/en-US/docs/Web/HTML -->
 <!doctype html>
 <html lang="pt-BR" translate="no" class="notranslate">
   <head>
@@ -12,6 +11,11 @@
     <meta name="author" content="Vilamaior Contabilidade" />
     <meta property="og:image" content="/og-image.png" />
     <meta name="google" content="notranslate" />
+    <script>
+      // URL do backend exposta ao capturador precoce de crashes (FRENTE 2).
+      // Vite substitui a expressão em build; em dev usa a variável de ambiente.
+      window.__VILAMAIOR_PB_URL__ = '%VITE_POCKETBASE_URL%';
+    </script>
     <script>
       // Desregistra qualquer Service Worker legado e limpa caches HTTP locais para evitar servir bundles defasados
       if ('serviceWorker' in navigator) {
@@ -28,6 +32,62 @@
           }
         }).catch(function () {});
       }
+      // ---- Captura precoce de crashes (FRENTE 2) ----
+      // Enfileira qualquer erro ANTES do bundle React carregar (ex.: crash
+      // durante parse/execução do chunk da home). O main.tsx descarrega a
+      // fila no reportFrontendError quando o módulo finalmente carrega; se
+      // ele não carregar, um retry com atraso tenta o POST direto abaixo.
+      (function () {
+        var Q = [];
+        var sent = false;
+        function post(url, payload, useKeepalive) {
+          try {
+            return fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              keepalive: !!useKeepalive,
+            });
+          } catch (e) {
+            try {
+              if (navigator.sendBeacon) navigator.sendBeacon(url, JSON.stringify(payload));
+            } catch (e2) {}
+          }
+          return null;
+        }
+        function flush() {
+          if (sent || !Q.length || !window.__VILAMAIOR_PB_URL__) return;
+          var url = window.__VILAMAIOR_PB_URL__ + '/backend/v1/frontend-error-log';
+          var items = Q.splice(0, Q.length);
+          sent = true;
+          for (var i = 0; i < items.length; i++) {
+            try {
+              post(url, items[i], true);
+            } catch (e) {}
+          }
+        }
+        function enqueue(type, err) {
+          try {
+            var e = err && (err.error || err.reason || err);
+            Q.push({
+              source: 'early-' + type,
+              message: (e && (e.message || String(e))) || 'Erro desconhecido (pré-bundle)',
+              stack: (e && e.stack) || '',
+              page: location.pathname,
+              ts: new Date().toISOString(),
+            });
+          } catch (e2) {}
+          // tenta descarregar já (o env pode já estar definido por inline script futuro)
+          flush();
+        }
+        window.addEventListener('error', function (ev) { enqueue('error', ev); }, true);
+        window.addEventListener('unhandledrejection', function (ev) { enqueue('rejection', ev); }, true);
+        window.__VILAMAIOR_ERROR_QUEUE__ = Q;
+        window.__VILAMAIOR_FLUSH_ERRORS__ = flush;
+        // Rede de segurança: se em 8s o bundle não tiver descarregado a fila
+        // (crash total no boot), tenta um POST direto.
+        setTimeout(function () { if (!sent && Q.length) flush(); }, 8000);
+      })();
     </script>
   </head>
 

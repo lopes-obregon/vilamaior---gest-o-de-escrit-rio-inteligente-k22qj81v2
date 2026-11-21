@@ -48,13 +48,24 @@ routerAdd(
         userId = 'anônimo'
       }
 
+      // Aceita payload vindo da fila precoce do index.html (campos extras)
+      try {
+        const body2 = info.body || {}
+        const early = body2.source
+        if (early && !kind.startsWith('early-')) {
+          kind = String(early).slice(0, 60)
+        }
+      } catch {
+        /* noop */
+      }
+
       // Gravação na coleção frontend_errors (best-effort — nunca quebra o endpoint)
       try {
         const col = $app.findCollectionByNameOrId('frontend_errors')
         const rec = new Record(col)
         rec.set('level', 'error')
         rec.set('kind', kind)
-        rec.set('message', message)
+        rec.set('message', message || '(sem mensagem)')
         rec.set('stack', stack)
         rec.set('url', path)
         rec.set('user_agent', ua)

@@ -73,22 +73,74 @@ export function reportFrontendError(kind: string, detail: unknown) {
     // Mesma mecânica dos clientes que funcionam: VITE_POCKETBASE_URL do
     // import.meta.env + prefixo OBRIGATÓRIO /backend/v1 (hosts *.goskip.app
     // servem apenas o frontend estático — rotas de hook sem esse prefixo caem
-    // no SPA e o POST falhava em silêncio). Barra final removida para URL
+    // no SPA e o POST morria em silêncio). Barra final removida para URL
     // correta em qualquer build.
-    const base = String(import.meta.env.VITE_POCKETBASE_URL || '')
+    let base = String(import.meta.env.VITE_POCKETBASE_URL || '')
       .trim()
       .replace(/\/+$/, '')
-    // fetch nativo: não depende do estado da sessão/auth e nunca rejeita para fora
-    fetch(`${base}/backend/v1/frontend-error-log`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }).catch(() => {
-      /* backend indisponível: o erro continua no console do navegador */
-    })
+    // Defesa extra: se o placeholder do env não foi substituído no build
+    // (ex.: literal "%VITE_POCKETBASE_URL%" vazando), cai no global do
+    // index.html — e se este também estiver com placeholder, aborta.
+    if (!base || base.includes('%') || /shrd\d+\.internal\.goskip\.dev/.test(base) === false) {
+      const globalUrl = (window as any).__VILAMAIOR_PB_URL__
+      if (
+        typeof globalUrl === 'string' &&
+        globalUrl.startsWith('https://') &&
+        !globalUrl.includes('%')
+      ) {
+        base = globalUrl.replace(/\/+$/, '')
+      } else {
+        return
+      }
+    }
+    const url = `${base}/backend/v1/frontend-error-log`
+
+    // keepalive: sobrevive ao descarregamento da página (crash → reload);
+    // sendBeacon como fallback quando o fetch lança (janela morrendo).
+    try {
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {})
+    } catch {
+      try {
+        navigator.sendBeacon?.(url, JSON.stringify(payload))
+      } catch {
+        /* nada mais a fazer — o erro continua no console do navegador */
+      }
+    }
   } catch {
     /* nunca propagar um erro do próprio relator */
   }
+}
+
+// Descarrega a fila precoce de crashes (index.html) através do emissor
+// completo (com kind, ua, path e dedupe). Roda uma única vez, 1s após o
+// módulo carregar — dá tempo do main.tsx montar o auth store.
+try {
+  const queue = (window as any).__VILAMAIOR_ERROR_QUEUE__ as
+    | Array<{ source: string; message: string; stack: string }>
+    | undefined
+  if (Array.isArray(queue) && queue.length > 0) {
+    setTimeout(() => {
+      try {
+        const items = queue.splice(0, queue.length)
+        for (const item of items) {
+          reportFrontendError(item.source || 'early-error', {
+            message: item.message,
+            stack: item.stack,
+          })
+        }
+        ;(window as any).__VILAMAIOR_FLUSH_ERRORS__?.()
+      } catch {
+        /* noop */
+      }
+    }, 1000)
+  }
+} catch {
+  /* noop */
 }
 
 export default reportFrontendError
