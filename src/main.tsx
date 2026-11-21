@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
 import './main.css'
 import pb from './lib/pocketbase/client'
+import { reportFrontendError } from './lib/frontend-error-report'
 
 // @skip-protected: Do not remove. Required for React rendering.
 createRoot(document.getElementById('root')!).render(<App />)
@@ -21,6 +22,10 @@ function reportGlobalError(kind: string, detail: unknown) {
   } catch {
     /* ignore */
   }
+  // Envia ao backend (POST /frontend-error-log → coleção frontend_errors).
+  // Antes só console.error: o crash da home no celular nunca chegava ao
+  // servidor, e a coleção frontend_errors permanecia vazia.
+  reportFrontendError(kind, detail)
 }
 
 window.addEventListener('error', (event) => {

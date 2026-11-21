@@ -65,8 +65,16 @@ export function reportFrontendError(kind: string, detail: unknown) {
       })(),
     }
 
+    // Base normalizada: se VITE_POCKETBASE_URL chegar vazia ao build, pb.baseUrl
+    // é "/" e a interpolação produziria "//frontend-error-log" (protocol-relative,
+    // host inválido) — o fetch falhava em silêncio e o crash nunca chegava ao
+    // servidor (coleção frontend_errors vazia, sem POST nos logs). Aqui a barra
+    // final é removida para garantir URL relativa correta em qualquer build.
+    const base = String((pb as { baseUrl?: string })?.baseUrl || '/')
+      .trim()
+      .replace(/\/+$/, '')
     // fetch nativo: não depende do estado da sessão/auth e nunca rejeita para fora
-    fetch(`${pb.baseUrl}/frontend-error-log`, {
+    fetch(`${base}/frontend-error-log`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

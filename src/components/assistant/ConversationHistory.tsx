@@ -22,17 +22,46 @@ interface LoadState {
   loadingId: string | null
 }
 
+// Remove markdown cru (**, *, `, #, -) para exibição em uma linha limpa.
+function stripMarkdown(text: string): string {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function truncate(text: string, max: number): string {
+  const t = String(text || '').trim()
+  return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t
+}
+
 function toHistoryItem(conv: AgentConversation): HistoryItem | null {
   if (!conv || typeof conv !== 'object') return null
   const id = String(conv.id || '').trim()
   if (!id) return null
   try {
-    const title = String(conv.title || '').trim() || 'Conversa sem título'
     const updatedAt = String(conv.updated || conv.created || '')
     const messageCount = Number(conv.message_count) || 0
     // A rota /o-vila-chats devolve a prévia em lastMessage; o fallback de
     // logs monta em preview. Aceitamos ambos.
-    const preview = String(conv.lastMessage || conv.preview || '')
+    const rawPreview = String(conv.lastMessage || conv.preview || '')
+    const rawTitle = String(conv.title || '').trim()
+
+    // Bug da lista duplicada (captura do iPhone): título e preview mostravam
+    // o MESMO texto (a resposta em markdown cru, com ** visível). Agora:
+    //   título  = texto limpo, sem markdown, uma linha truncada;
+    //   preview = trecho DIFERENTE do título (ou omitido se redundante).
+    const cleanTitle = stripMarkdown(rawTitle)
+    const cleanPreview = stripMarkdown(rawPreview)
+    const title = truncate(cleanTitle || cleanPreview, 70) || 'Conversa sem título'
+    const preview = cleanPreview && cleanPreview !== cleanTitle ? truncate(cleanPreview, 60) : ''
     return { id, title, updatedAt, messageCount, preview }
   } catch {
     return null
@@ -93,7 +122,8 @@ export function ConversationHistory({
         .filter((c): c is HistoryItem => c !== null)
         // Defensivo: prévias/títulos vazios ou só whitespace não entram na
         // lista — nunca mostra "Mensagem vazia" como prévia de conversa.
-        .filter((c) => c.preview.trim().length > 0 || c.title !== 'Conversa sem título')
+        // (o preview agora é opcional — pode ter sido omitido por redundância)
+        .filter((c) => c.title !== 'Conversa sem título' || c.preview.trim().length > 0)
       if (mountedRef.current) {
         setState({ conversations: items, loading: false, loadingId: null })
       }
@@ -206,9 +236,9 @@ export function ConversationHistory({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium truncate">{conv.title}</p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {formatPreview(conv.preview, 'Sem prévia disponível')}
-                    </p>
+                    {conv.preview ? (
+                      <p className="text-xs text-muted-foreground truncate">{conv.preview}</p>
+                    ) : null}
                   </div>
                   <span className="text-[11px] text-muted-foreground whitespace-nowrap">
                     {formatBRDateTime(conv.updatedAt)}

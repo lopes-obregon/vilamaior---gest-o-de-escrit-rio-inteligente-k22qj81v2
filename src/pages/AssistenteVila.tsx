@@ -18,6 +18,7 @@ import {
   HelpCircle,
   ArrowRightLeft,
   CheckCircle2,
+  History,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,6 +42,7 @@ import {
 import { extractOvilaAction, cleanOvilaActionContent, proposeOvilaAction } from '@/lib/ovila-gate'
 import { toast } from 'sonner'
 import { formatBRDateTime } from '@/lib/date-utils'
+import { useIsMobile } from '@/hooks/use-mobile'
 
 // Sugestões rápidas por perfil de agente
 const QUICK_PROMPTS_ATENDIMENTO = [
@@ -77,6 +79,8 @@ export default function AssistenteVila() {
   const [activeProposal, setActiveProposal] = useState<AgentActionProposal | null>(null)
   // Sinal para o ConversationHistory recarregar a lista após nova mensagem/conversa
   const [historyRefresh, setHistoryRefresh] = useState(0)
+  // Mobile: drawer do histórico/s seletor de agentes (abre pelo botão no topo)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
 
@@ -412,6 +416,7 @@ export default function AssistenteVila() {
     () => (Array.isArray(conversations) ? conversations : []),
     [conversations],
   )
+  const isMobile = useIsMobile()
 
   // Lista segura de mensagens (garante id único, role válida e content em string).
   // Defensivo: mensagens com content vazio ou só whitespace NUNCA chegam ao
@@ -438,10 +443,18 @@ export default function AssistenteVila() {
   return (
     <div
       data-testid="assistente-vila"
-      className="flex flex-col lg:flex-row h-[calc(100vh-5.5rem)] gap-4 animate-fade-in"
+      className="flex flex-col lg:flex-row flex-1 min-h-0 gap-4 animate-fade-in"
     >
-      {/* Sidebar de Histórico de Conversas e Seleção de Agente */}
-      <div className="w-full lg:w-80 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col shrink-0 overflow-hidden">
+      {/* Sidebar de Histórico de Conversas e Seleção de Agente — no mobile
+          fica em um drawer (Sheet) aberto pelo botão no topo do chat, para o
+          chat ocupar a tela inteira e o input não ser empurrado para fora. */}
+      <div
+        className={
+          isMobile
+            ? `${historyOpen ? 'block' : 'hidden'} fixed inset-x-0 top-16 bottom-0 z-40 bg-white p-4 overflow-y-auto`
+            : 'w-full lg:w-80 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col shrink-0 overflow-hidden'
+        }
+      >
         {/* Seletor de Agente Nativo */}
         <div className="p-3 border-b border-slate-100 bg-slate-50/70">
           <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
@@ -573,9 +586,11 @@ export default function AssistenteVila() {
 
       {/* Painel Principal de Mensagens */}
       <div className="flex-1 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col min-w-0 overflow-hidden">
-        {/* Topo do Chat Customizado por Agente */}
+        {/* Topo do Chat Customizado por Agente — no mobile fica compacto
+            (uma linha, sem o subtítulo longo) para não empurrar o chat para
+            fora da tela em ~390px. */}
         <div
-          className={`p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2 text-white transition-colors ${
+          className={`p-2.5 md:p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2 text-white transition-colors ${
             isAtendimento
               ? 'bg-gradient-to-r from-blue-900 to-indigo-900'
               : 'bg-gradient-to-r from-teal-900 to-emerald-900'
@@ -589,43 +604,61 @@ export default function AssistenteVila() {
                 <Sparkles className="w-5 h-5 text-emerald-300" />
               )}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <h3
+                  className={`text-sm md:text-base font-bold text-white ${isMobile ? 'truncate max-w-[190px]' : ''}`}
+                >
                   {isAtendimento
                     ? 'Agente de Atendimento e Triagem (Roteador)'
                     : 'Agente Operacional do Sistema (Ô Vila)'}
                 </h3>
-                <Badge
-                  className={`border-none text-[10px] font-semibold ${
-                    isAtendimento
-                      ? 'bg-blue-400/20 text-blue-200'
-                      : 'bg-emerald-400/20 text-emerald-200'
-                  }`}
-                >
-                  {isAtendimento ? 'Primeira Linha' : 'Execução & Ações'}
-                </Badge>
+                {!isMobile && (
+                  <Badge
+                    className={`border-none text-[10px] font-semibold ${
+                      isAtendimento
+                        ? 'bg-blue-400/20 text-blue-200'
+                        : 'bg-emerald-400/20 text-emerald-200'
+                    }`}
+                  >
+                    {isAtendimento ? 'Primeira Linha' : 'Execução & Ações'}
+                  </Badge>
+                )}
               </div>
-              <p className="text-xs text-slate-200">
-                {isAtendimento
-                  ? 'Recepção cordial • Consulta cadastral de clientes • Triagem para especialista'
-                  : 'Execução de faturas, clientes, finanças e agenda • Validação humana para atos fiscais'}
-              </p>
+              {!isMobile && (
+                <p className="text-xs text-slate-200">
+                  {isAtendimento
+                    ? 'Recepção cordial • Consulta cadastral de clientes • Triagem para especialista'
+                    : 'Execução de faturas, clientes, finanças e agenda • Validação humana para atos fiscais'}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                isAtendimento ? loadConversations(activeAgent) : setHistoryRefresh((n) => n + 1)
-              }
-              className="text-white hover:bg-white/10 h-8 px-2 text-xs"
-              title="Atualizar conversas"
-            >
-              <RefreshCw className="w-3.5 h-3.5 mr-1" /> Atualizar
-            </Button>
+            {isMobile ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setHistoryOpen(true)}
+                className="text-white hover:bg-white/10 h-8 px-2 text-xs min-h-[44px]"
+                title="Abrir histórico de conversas"
+              >
+                <History className="w-4 h-4" /> Conversas
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  isAtendimento ? loadConversations(activeAgent) : setHistoryRefresh((n) => n + 1)
+                }
+                className="text-white hover:bg-white/10 h-8 px-2 text-xs"
+                title="Atualizar conversas"
+              >
+                <RefreshCw className="w-3.5 h-3.5 mr-1" /> Atualizar
+              </Button>
+            )}
           </div>
         </div>
 
@@ -646,8 +679,8 @@ export default function AssistenteVila() {
         )}
 
         {/* Área de Mensagens com Rolagem */}
-        <ScrollArea className="flex-1 p-4 md:p-6 bg-slate-50/60">
-          <div className="space-y-4 max-w-4xl mx-auto pb-4">
+        <ScrollArea className="flex-1 p-3 md:p-6 bg-slate-50/60">
+          <div className="space-y-4 md:space-y-5 max-w-4xl mx-auto pb-4">
             {/* Boas-vindas quando não há mensagens */}
             {safeMessages.length === 0 && !loadingHistory && (
               <div className="py-8 space-y-6 animate-fade-in text-center">
@@ -913,24 +946,26 @@ export default function AssistenteVila() {
           </div>
         )}
 
-        {/* Campo de Envio de Mensagem */}
+        {/* Campo de Envio de Mensagem — fixo no rodapé do painel do chat; no
+            mobile ocupa a largura toda com botões de toque ≥44px. */}
         <form
           onSubmit={(e) => {
             e.preventDefault()
             handleSendMessage()
           }}
-          className="p-3 md:p-4 border-t border-slate-200 bg-white flex items-center gap-2"
+          className="p-2 md:p-4 border-t border-slate-200 bg-white flex items-center gap-2 shrink-0 sticky bottom-0"
         >
           {!isAtendimento && !input && !loading && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="h-11 px-3 text-xs text-emerald-900 border-emerald-300 hover:bg-emerald-50 shrink-0"
+              className="h-11 min-h-[44px] px-3 text-xs text-emerald-900 border-emerald-300 hover:bg-emerald-50 shrink-0"
               onClick={() => setInput(TEST_PROMPTS[0])}
               title="Preencher o campo com uma pergunta de teste"
             >
-              <Sparkles className="w-3.5 h-3.5 mr-1" /> Sugestões
+              <Sparkles className="w-3.5 h-3.5 mr-1" />
+              {!isMobile && <span>Sugestões</span>}
             </Button>
           )}
           <Input
@@ -942,12 +977,12 @@ export default function AssistenteVila() {
                 : 'Solicite operações no sistema (faturas, cadastros, movimentações, agenda)...'
             }
             disabled={loading}
-            className="flex-1 text-xs md:text-sm h-11 border-slate-200 focus-visible:ring-blue-900"
+            className="flex-1 min-w-0 text-xs md:text-sm h-11 min-h-[44px] border-slate-200 focus-visible:ring-blue-900"
           />
           <Button
             type="submit"
             disabled={loading || !input.trim()}
-            className={`h-11 px-4 text-white font-medium text-xs md:text-sm gap-1.5 shadow-sm ${
+            className={`h-11 min-h-[44px] px-4 text-white font-medium text-xs md:text-sm gap-1.5 shadow-sm shrink-0 ${
               isAtendimento
                 ? 'bg-blue-900 hover:bg-blue-800'
                 : 'bg-emerald-900 hover:bg-emerald-800'
