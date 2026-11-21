@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-20T23:06:27.596Z",
+  "generatedAt": "2026-11-21T00:08:52.063Z",
   "collections": [
     {
       "name": "users",
@@ -579,7 +579,11 @@
       ],
       "indexes": [
         "CREATE INDEX `idx_tasks_assignee` ON `tasks` (assignee_id)",
-        "CREATE INDEX idx_tasks_status_due ON tasks (status, due_date)"
+        "CREATE INDEX idx_tasks_status_due ON tasks (status, due_date)",
+        "CREATE INDEX `idx_tasks_client` ON `tasks` (`client_id`)",
+        "CREATE INDEX `idx_tasks_column_order` ON `tasks` (`column_id`, `order`)",
+        "CREATE INDEX `idx_tasks_due_date` ON `tasks` (`due_date`)",
+        "CREATE INDEX `idx_tasks_task_type` ON `tasks` (`task_type`)"
       ]
     },
     {
@@ -1136,7 +1140,8 @@
         "CREATE INDEX `idx_transactions_paid_date` ON `transactions` (paid_date)",
         "CREATE INDEX `idx_transactions_parent` ON `transactions` (parent_transaction_id)",
         "CREATE INDEX idx_transactions_pj_pending ON transactions (account_type, type, paid_date, date)",
-        "CREATE INDEX idx_transactions_active ON transactions (is_active)"
+        "CREATE INDEX idx_transactions_active ON transactions (is_active)",
+        "CREATE INDEX `idx_transactions_account_type` ON `transactions` (`account_type`)"
       ]
     },
     {
@@ -1633,7 +1638,8 @@
         "CREATE INDEX `idx_invoices_inter_nosso_numero` ON `invoices` (inter_nosso_numero)",
         "CREATE INDEX `idx_invoices_nfse_numero` ON `invoices` (nfse_numero)",
         "CREATE INDEX `idx_invoices_nfse_status` ON `invoices` (nfse_status)",
-        "CREATE INDEX idx_invoices_status_due ON invoices (status, due_date)"
+        "CREATE INDEX idx_invoices_status_due ON invoices (status, due_date)",
+        "CREATE INDEX `idx_invoices_due_date` ON `invoices` (`due_date`)"
       ]
     },
     {

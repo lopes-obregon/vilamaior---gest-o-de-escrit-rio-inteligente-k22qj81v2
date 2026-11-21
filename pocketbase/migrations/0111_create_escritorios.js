@@ -1,7 +1,9 @@
 /// <reference path="../pb_data/types.d.ts" />
-// 0108 — Fundação multi-escritório: coleção `escritorios`.
-// Idempotente: cria a coleção/campos apenas se ausentes; semeia 1 registro a partir de
-// office_settings APENAS se a tabela estiver vazia (rodar 2x não duplica).
+// 0111 — Fundação multi-escritório: coleção `escritorios`.
+// (Mesma migration da 0108; a 0108 ficou com registro "aplicado" órfão no banco e o
+// runner nunca a carregava — renumerada para 0111, o próximo número livre, para ser
+// reexecutada. Idempotente: cria a coleção/campos apenas se ausentes; semeia 1 registro
+// a partir de office_settings APENAS se a tabela estiver vazia — rodar 2x não duplica.)
 // Regra permanente: nenhum filtro usa aspas duplas (apenas aspas simples).
 // office_settings NÃO é alterado nem apagado — permanece como fallback técnico
 // (contract_variables, Asaas, Inter), servindo também de backup dos dados de identificação.
@@ -130,10 +132,10 @@ migrate(
         rec.set('dono_usuario_id', dono.id)
       }
     } catch (e) {
-      console.warn('[0108] Usuário dono (admin) não encontrado para escritorios:', e)
+      console.warn('[0111] Usuário dono (admin) não encontrado para escritorios:', e)
     }
     app.save(rec)
-    console.log('[0108] Escritório semeado em `escritorios` a partir de office_settings')
+    console.log('[0111] Escritório semeado em `escritorios` a partir de office_settings')
   },
   (app) => {
     try {

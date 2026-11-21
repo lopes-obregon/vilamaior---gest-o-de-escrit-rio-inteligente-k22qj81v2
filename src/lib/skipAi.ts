@@ -21,6 +21,17 @@ export interface AgentCitation {
   excerpt: string
 }
 
+// Proposta de ação crítica emitida pelo gate do Ô Vila (SSE `action_proposal`
+// ou extraída do fence ```o-vila-acao``` pelo ovila-gate.ts). Exige confirmação
+// humana antes de qualquer gravação — ver ActionProposalCard.
+export interface AgentActionProposal {
+  proposal_id: string
+  action_type: string
+  summary: string
+  params: Record<string, unknown>
+  created: string
+}
+
 export interface AgentChatResult {
   content: string
   conversation_id: string
@@ -67,19 +78,6 @@ export type AgentChatStreamEvent =
   | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
-
-// Proposta de ação de gravação emitida pelo gate do Ô Vila
-// (fence ```o-vila-acao``` → POST /o-vila/propose-action → card Confirmar/Cancelar).
-// CRÍTICO: esta interface JÁ SE PERDIU várias vezes e quebrou o typecheck —
-// NUNCA remover esta exportação (consumida por ovila-gate.ts, services/agent.ts,
-// pages/AssistenteVila.tsx e components/assistant/action-proposal-card.tsx).
-export interface AgentActionProposal {
-  proposal_id: string
-  action_type: string
-  summary: string
-  params: Record<string, unknown>
-  created: string
-}
 
 interface SseBlock {
   event: string
@@ -153,6 +151,22 @@ function narrowCitations(v: unknown): AgentCitation[] | undefined {
   if (!Array.isArray(v)) return undefined
   const out = v.filter(isAgentCitation)
   return out.length > 0 ? out : undefined
+}
+
+function narrowProposal(v: unknown): AgentActionProposal | null {
+  if (!v || typeof v !== 'object') return null
+  const p = v as Record<string, unknown>
+  if (typeof p.proposal_id !== 'string' || typeof p.summary !== 'string') return null
+  return {
+    proposal_id: p.proposal_id,
+    action_type: typeof p.action_type === 'string' ? p.action_type : '',
+    summary: p.summary,
+    params:
+      p.params && typeof p.params === 'object' && !Array.isArray(p.params)
+        ? (p.params as Record<string, unknown>)
+        : {},
+    created: typeof p.created === 'string' ? p.created : new Date().toISOString(),
+  }
 }
 
 // Filter `listMessages` to match the streamed view (drops empty-content tool-call assistants and role:'tool' rows).
@@ -248,22 +262,8 @@ export async function* parseAgentChatStream(
         break
       }
       case 'action_proposal': {
-        const v = parsed as Partial<AgentActionProposal> | undefined
-        if (v && typeof v.proposal_id === 'string' && typeof v.summary === 'string') {
-          yield {
-            type: 'action_proposal',
-            proposal: {
-              proposal_id: v.proposal_id,
-              action_type: typeof v.action_type === 'string' ? v.action_type : '',
-              summary: v.summary,
-              params:
-                v.params && typeof v.params === 'object' && !Array.isArray(v.params)
-                  ? (v.params as Record<string, unknown>)
-                  : {},
-              created: typeof v.created === 'string' ? v.created : new Date().toISOString(),
-            },
-          }
-        }
+        const proposal = narrowProposal(parsed)
+        if (proposal) yield { type: 'action_proposal', proposal }
         break
       }
       case 'done': {
@@ -288,7 +288,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação do gate Ô Vila (gravação exige confirmação humana). */
+  /** Proposta de ação crítica emitida pelo gate do Ô Vila (SSE `action_proposal`). */
   onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
@@ -300,6 +300,7 @@ export interface StreamAgentChatResult {
   message_id: string
   citations?: AgentCitation[]
   toolCalls: Array<{ id: string; name: string; ok: boolean }>
+  actionProposal?: AgentActionProposal
 }
 
 // Drive an agent stream end-to-end. Resolves only after `done` (turn fully persisted);
@@ -328,6 +329,7 @@ export async function streamAgentChat(
   let conversationId = ''
   let messageId = ''
   let citations: AgentCitation[] | undefined
+  let actionProposal: AgentActionProposal | undefined
   let sawDone = false
   const toolCallNames = new Map<string, string>()
   const toolCalls: StreamAgentChatResult['toolCalls'] = []
@@ -367,6 +369,7 @@ export async function streamAgentChat(
         handlers.onCitations?.(event.items)
         break
       case 'action_proposal':
+        actionProposal = event.proposal
         handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
@@ -385,5 +388,12 @@ export async function streamAgentChat(
     throw new Error('Agent stream ended before the done event')
   }
 
-  return { content, conversation_id: conversationId, message_id: messageId, citations, toolCalls }
+  return {
+    content,
+    conversation_id: conversationId,
+    message_id: messageId,
+    citations,
+    toolCalls,
+    actionProposal,
+  }
 }
