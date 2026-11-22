@@ -5,7 +5,7 @@ import { ShieldCheck, AlertTriangle, CheckCircle2, XCircle, RefreshCw } from 'lu
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import type { AgentActionProposal } from '@/lib/skipAi'
+import type { AgentActionProposal } from '@/lib/ovila-types'
 
 interface ActionProposalCardProps {
   proposal: AgentActionProposal
