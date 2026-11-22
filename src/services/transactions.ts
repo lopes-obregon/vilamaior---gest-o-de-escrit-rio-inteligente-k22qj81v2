@@ -1,6 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 import { generateSourceHash } from '@/lib/source-hash'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 
 export type CategoryGroup = 'banking' | 'fixed_expense' | 'contract_revenue'
 export type AccountType = 'pessoal' | 'pj'
@@ -71,11 +72,28 @@ export const getTransactions = () =>
     }),
   )
 
-export const createTransaction = (data: TransactionFormData) =>
-  pb.collection('transactions').create<Transaction>({ ...data, is_active: data.is_active ?? true })
+export const createTransaction = async (data: TransactionFormData): Promise<Transaction> => {
+  try {
+    return await pb.collection('transactions').create<Transaction>({
+      ...data,
+      is_active: data.is_active ?? true,
+    })
+  } catch (err) {
+    // P10.2: mensagem real do servidor na tela, nunca "Failed to create record"
+    throw new Error(getErrorMessage(err))
+  }
+}
 
-export const updateTransaction = (id: string, data: Partial<TransactionFormData>) =>
-  pb.collection('transactions').update<Transaction>(id, data)
+export const updateTransaction = async (
+  id: string,
+  data: Partial<TransactionFormData>,
+): Promise<Transaction> => {
+  try {
+    return await pb.collection('transactions').update<Transaction>(id, data)
+  } catch (err) {
+    throw new Error(getErrorMessage(err))
+  }
+}
 
 export async function deleteTransaction(id: string): Promise<void> {
   let hasInvoiceReference = false

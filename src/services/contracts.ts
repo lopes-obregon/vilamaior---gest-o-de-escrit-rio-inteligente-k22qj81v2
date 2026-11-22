@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 
 export type ContractStatus = 'ativo' | 'inativo' | 'suspenso' | 'rascunho' | 'encerrado'
 export type BillingPeriod = 'mensal' | 'trimestral' | 'anual'
@@ -86,10 +87,24 @@ export const getContractByClient = (clientId: string) =>
     sort: '-created',
   })
 
-export const createContract = (data: Partial<ContractFormData>) =>
-  pb.collection('contracts').create<Contract>(data)
+export const createContract = async (data: Partial<ContractFormData>): Promise<Contract> => {
+  try {
+    return await pb.collection('contracts').create<Contract>(data)
+  } catch (err) {
+    // P11.1 (D29): erro real do servidor em vez de falha silenciosa
+    throw new Error(getErrorMessage(err))
+  }
+}
 
-export const updateContract = (id: string, data: Partial<ContractFormData>) =>
-  pb.collection('contracts').update<Contract>(id, data)
+export const updateContract = async (
+  id: string,
+  data: Partial<ContractFormData>,
+): Promise<Contract> => {
+  try {
+    return await pb.collection('contracts').update<Contract>(id, data)
+  } catch (err) {
+    throw new Error(getErrorMessage(err))
+  }
+}
 
 export const deleteContract = (id: string) => pb.collection('contracts').delete(id)

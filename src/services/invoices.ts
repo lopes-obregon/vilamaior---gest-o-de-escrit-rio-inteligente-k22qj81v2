@@ -1,5 +1,6 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 
 export interface InvoiceItem {
   client_id: string
@@ -227,7 +228,12 @@ export const createInvoice = async (params: CreateInvoiceParams): Promise<Invoic
   if (params.paid_date) payload.paid_date = params.paid_date
   if (params.created_by) payload.created_by = params.created_by
 
-  return pb.collection('invoices').create<Invoice>(payload)
+  try {
+    return await pb.collection('invoices').create<Invoice>(payload)
+  } catch (err) {
+    // P10.2: mensagem real do servidor, nunca "Failed to create record"
+    throw new Error(getErrorMessage(err))
+  }
 }
 
 /**

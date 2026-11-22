@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 
 export interface Task {
   id: string
@@ -48,7 +49,12 @@ export async function getTasks(): Promise<Task[]> {
 }
 
 export async function createTask(data: Partial<Task>): Promise<Task> {
-  return pb.collection('tasks').create<Task>(data)
+  try {
+    return await pb.collection('tasks').create<Task>(data)
+  } catch (err) {
+    // P10.2 (D27): mensagem real do servidor na tela
+    throw new Error(getErrorMessage(err))
+  }
 }
 
 export async function updateTask(id: string, data: Partial<Task>): Promise<Task> {

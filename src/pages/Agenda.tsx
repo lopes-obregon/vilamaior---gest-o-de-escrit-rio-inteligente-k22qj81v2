@@ -247,8 +247,9 @@ export default function Agenda() {
       setForm({ title: '', description: '', start: '', end: '', client_id: '' })
       setConflictWarning(null)
       loadAppointments()
-    } catch {
-      toast.error('Erro ao agendar')
+    } catch (err) {
+      // P10.2: causa real do servidor em vez de "Erro ao agendar" genérico
+      toast.error(err instanceof Error && err.message ? err.message : 'Erro ao agendar')
     }
   }
 

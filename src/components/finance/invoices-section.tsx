@@ -31,6 +31,7 @@ import { calculateInvoiceLateFee } from '@/lib/late-fee'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useRealtime } from '@/hooks/use-realtime'
+import { ClientResponseError } from 'pocketbase'
 import { formatBRDate } from '@/lib/date-utils'
 import { todayInOfficeTZ } from '@/lib/timezone'
 import { ReconciliationPanel } from '@/components/finance/reconciliation-panel'
@@ -222,17 +223,30 @@ export function InvoicesSection({
         }
       }
 
-      await payInvoice(invId, {
+      const res = await payInvoice(invId, {
         paidDate: payDateInput,
         amount: finalAmount,
         paymentMethod: payMethodInput,
       })
-      toast.success('Baixa de pagamento registrada com sucesso!')
+      toast.success(
+        (res as { message?: string })?.message || 'Baixa de pagamento registrada com sucesso!',
+      )
       setPayConfirmInv(null)
       load()
       onReload()
-    } catch {
-      toast.error('Erro ao processar pagamento')
+    } catch (err) {
+      // P11/D28: a mensagem REAL do servidor sai na tela — nada de aviso genérico.
+      const detail =
+        err instanceof ClientResponseError
+          ? String(
+              (err.response as { error?: string; message?: string })?.error ||
+                (err.response as { error?: string; message?: string })?.message ||
+                err.message,
+            )
+          : err instanceof Error
+            ? err.message
+            : 'Erro ao processar pagamento'
+      toast.error(detail || 'Erro ao processar pagamento')
     } finally {
       setPaying(null)
     }

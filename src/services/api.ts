@@ -1,10 +1,18 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 
 export const api = {
   getAppointments: () =>
     pb.collection('appointments').getFullList({ sort: 'start_date', expand: 'client_id' }),
-  createAppointment: (data: any) => pb.collection('appointments').create(data),
+  createAppointment: async (data: any) => {
+    try {
+      return await pb.collection('appointments').create(data)
+    } catch (err) {
+      // P10.2 (D27): "Erro ao agendar" passa a mostrar a causa real
+      throw new Error(getErrorMessage(err))
+    }
+  },
   updateAppointment: (id: string, data: any) => pb.collection('appointments').update(id, data),
   deleteAppointment: (id: string) => pb.collection('appointments').delete(id),
 
@@ -90,7 +98,14 @@ export const api = {
     dedupeRequest('users:fullList', () =>
       withRetry(() => pb.collection('users').getFullList({ sort: 'name' })),
     ),
-  createUser: (data: any) => pb.collection('users').create(data),
+  createUser: async (data: any) => {
+    try {
+      return await pb.collection('users').create(data)
+    } catch (err) {
+      // P10.2 (D30): mensagem real do servidor no cadastro
+      throw new Error(getErrorMessage(err))
+    }
+  },
   updateUser: (id: string, data: any) => pb.collection('users').update(id, data),
   deleteUser: (id: string) => pb.collection('users').delete(id),
 
