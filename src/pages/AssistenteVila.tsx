@@ -28,7 +28,13 @@ import { Card } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { MarkdownRenderer } from '@/components/markdown-renderer'
 import { useAuth } from '@/hooks/use-auth'
-import { oVilaAgentService, type AgentConversation, type AgentTarget } from '@/services/agent'
+import {
+  oVilaAgentService,
+  isNetworkError,
+  FRIENDLY_NETWORK_ERROR,
+  type AgentConversation,
+  type AgentTarget,
+} from '@/services/agent'
 import { type DisplayMessage, type AgentActionProposal } from '@/lib/skipAi'
 import { ActionProposalCard } from '@/components/assistant/action-proposal-card'
 import { ConversationHistory } from '@/components/assistant/ConversationHistory'
@@ -360,16 +366,22 @@ export default function AssistenteVila() {
       }
       console.error('[AssistenteVila] Erro ao enviar mensagem:', err)
       const rawMessage = String(err?.message || '')
+      // Falha de rede (TypeError: Failed to fetch — evidência frontend_errors
+      // em /assistente): mensagem amigável, nunca rejeição não tratada.
+      const isNetwork = isNetworkError(err)
       const isRuntimeError =
-        rawMessage === 'agent runtime error' ||
-        /runtime error|agent request failed|AI temporarily unavailable|Agent chat failed|stream ended before/i.test(
-          rawMessage,
-        )
+        !isNetwork &&
+        (rawMessage === 'agent runtime error' ||
+          /runtime error|agent request failed|AI temporarily unavailable|Agent chat failed|stream ended before/i.test(
+            rawMessage,
+          ))
       // Erros brutos/ingleses do runtime de IA nunca são expostos ao usuário:
       // são mapeados para uma mensagem clara em português.
-      const errText = isRuntimeError
-        ? 'O agente teve um erro interno ao consultar os dados. Tente novamente — se persistir, me avise para verificarmos os logs.'
-        : rawMessage || 'Ocorreu uma falha na comunicação com o agente. Tente novamente.'
+      const errText = isNetwork
+        ? FRIENDLY_NETWORK_ERROR
+        : isRuntimeError
+          ? 'O agente teve um erro interno ao consultar os dados. Tente novamente — se persistir, me avise para verificarmos os logs.'
+          : rawMessage || 'Ocorreu uma falha na comunicação com o agente. Tente novamente.'
       setErrorNotice(errText)
       setMessages((prev) => {
         const safe = Array.isArray(prev) ? prev : []
@@ -379,9 +391,11 @@ export default function AssistenteVila() {
                 ...m,
                 content:
                   m.content ||
-                  (isRuntimeError
-                    ? '⚠️ O agente não conseguiu concluir a consulta agora. Tente novamente em instantes — se persistir, me avise para verificarmos os logs.'
-                    : '⚠️ Desculpe, não consegui processar sua resposta no momento. Por favor, tente novamente.'),
+                  (isNetwork
+                    ? `⚠️ ${FRIENDLY_NETWORK_ERROR}`
+                    : isRuntimeError
+                      ? '⚠️ O agente não conseguiu concluir a consulta agora. Tente novamente em instantes — se persistir, me avise para verificarmos os logs.'
+                      : '⚠️ Desculpe, não consegui processar sua resposta no momento. Por favor, tente novamente.'),
               }
             : m,
         )

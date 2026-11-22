@@ -39,6 +39,21 @@ export interface SendMessageResult {
 
 export type AgentTarget = 'operacional' | 'atendimento'
 
+/** Mensagem apresentável para falha de rede no chat do assistente (frontend_errors: "Failed to fetch"). */
+export const FRIENDLY_NETWORK_ERROR = 'Falha de conexão — tente novamente'
+
+/** true quando o erro é de rede (fetch rejeitado com TypeError), e não de aplicação. */
+export function isNetworkError(err: unknown): boolean {
+  if (!err) return false
+  const msg = String((err as Error)?.message || err || '')
+  return (
+    err instanceof TypeError ||
+    /failed to fetch|networkerror|network error|load failed|err_(internet|name|connection)/i.test(
+      msg,
+    )
+  )
+}
+
 export const oVilaAgentService = {
   /**
    * Envia uma mensagem em streaming para o agente especificado (operacional = "Ô Vila!" ou atendimento = "Atendimento/Triagem")
@@ -65,22 +80,32 @@ export const oVilaAgentService = {
     const endpointPath =
       agentTarget === 'atendimento' ? '/backend/v1/atendimento-stream' : '/backend/v1/o-vila-stream'
     const url = `${import.meta.env.VITE_POCKETBASE_URL}${endpointPath}`
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: pb.authStore.token,
-      },
-      body: JSON.stringify({
-        message,
-        conversation_id: conversationId || null,
-        image_base64: imageBase64 || undefined,
-        image_mime_type: imageMimeType || undefined,
-        audio_base64: audioBase64 || undefined,
-        audio_mime_type: audioMimeType || undefined,
-      }),
-      signal,
-    })
+    let res: Response
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: pb.authStore.token,
+        },
+        body: JSON.stringify({
+          message,
+          conversation_id: conversationId || null,
+          image_base64: imageBase64 || undefined,
+          image_mime_type: imageMimeType || undefined,
+          audio_base64: audioBase64 || undefined,
+          audio_mime_type: audioMimeType || undefined,
+        }),
+        signal,
+      })
+    } catch (fetchErr: any) {
+      // Erro de rede (TypeError: Failed to fetch / timeout / DNS): o frontend
+      // registra como unhandledrejection quando não é tratado aqui. Aborto do
+      // usuário (troca de conversa/desmontagem) NÃO é erro de rede — repassa.
+      if (signal?.aborted) throw fetchErr
+      console.warn('[oVilaAgentService] Falha de rede no stream do agente:', fetchErr)
+      throw new Error(FRIENDLY_NETWORK_ERROR)
+    }
 
     const streamResult = await streamAgentChat(res, {
       onChunk,
