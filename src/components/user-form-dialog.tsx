@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -109,6 +109,18 @@ export function UserFormDialog({
     valid?: boolean
     message?: string
   }>({})
+  // Dirty flags: impedem que um re-init (ex.: realtime atualizando o objeto user)
+  // ou o autofill do navegador sobrescrevam e-mail/senha já digitados pelo usuário.
+  const emailTouched = useRef(false)
+  const passTouched = useRef(false)
+
+  // Ao (re)abrir o diálogo, os campos voltam a aceitar valores do registro.
+  useEffect(() => {
+    if (open) {
+      emailTouched.current = false
+      passTouched.current = false
+    }
+  }, [open])
 
   useEffect(() => {
     if (user) {
@@ -117,11 +129,12 @@ export function UserFormDialog({
         user.has_representative === true ||
         Boolean(user.representative_name || user.representative_cpf || user.representative_position)
 
-      setForm({
+      setForm((prev) => ({
+        ...prev,
         name: user.name || '',
-        email: isPlaceholder ? '' : user.email || '',
+        email: emailTouched.current ? prev.email : isPlaceholder ? '' : user.email || '',
         phone: user.phone || '',
-        pass: '',
+        pass: passTouched.current ? prev.pass : '',
         role: user.role || 'client',
         tax_id: user.tax_id || '',
         description: user.description || '',
@@ -159,16 +172,17 @@ export function UserFormDialog({
         representative_address_city: user.representative_address_city || '',
         representative_address_uf: user.representative_address_uf || '',
         representative_address_zip: user.representative_address_zip || '',
-      })
+      }))
       setHasGroup(!!user.grupo_id)
       setAutoRenew(!!user.auto_renew)
       setRepresentativeOpen(hasRep)
     } else {
-      setForm({
+      setForm((prev) => ({
+        ...prev,
         name: '',
-        email: '',
+        email: emailTouched.current ? prev.email : '',
         phone: '',
-        pass: '',
+        pass: passTouched.current ? prev.pass : '',
         role: 'client',
         tax_id: '',
         description: '',
@@ -199,7 +213,7 @@ export function UserFormDialog({
         representative_address_city: '',
         representative_address_uf: '',
         representative_address_zip: '',
-      })
+      }))
       setHasGroup(false)
       setAutoRenew(false)
       setRepresentativeOpen(false)
@@ -433,7 +447,8 @@ export function UserFormDialog({
             : '',
       }
       if (isEdit) {
-        if (form.email) {
+        // Só envia e-mail se o usuário realmente alterou o valor original.
+        if (form.email && form.email !== (user?.email || '')) {
           data.email = form.email
         }
       } else {
@@ -511,8 +526,13 @@ export function UserFormDialog({
               <Label>Email</Label>
               <Input
                 type="email"
+                name="vila-user-email"
+                autoComplete="off"
                 value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                onChange={(e) => {
+                  emailTouched.current = true
+                  setForm({ ...form, email: e.target.value })
+                }}
               />
             </div>
             <div>
@@ -533,8 +553,13 @@ export function UserFormDialog({
             </Label>
             <Input
               type="password"
+              name="vila-user-pass"
+              autoComplete="new-password"
               value={form.pass}
-              onChange={(e) => setForm({ ...form, pass: e.target.value })}
+              onChange={(e) => {
+                passTouched.current = true
+                setForm({ ...form, pass: e.target.value })
+              }}
             />
           </div>
           <div>

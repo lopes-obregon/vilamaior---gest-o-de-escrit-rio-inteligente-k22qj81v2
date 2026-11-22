@@ -157,18 +157,18 @@ export function ContractPrintDialog({
                     onClick={() => {
                       if (officeSettings) {
                         onContractorChange({
-                          name: officeSettings.nome || 'Escritório Contábil & Financeiro',
-                          docType: officeSettings.doc_type || 'CNPJ',
+                          name: officeSettings?.nome || 'Escritório Contábil & Financeiro',
+                          docType: officeSettings?.doc_type || 'CNPJ',
                           taxId: getEscritorioTaxId(officeSettings),
-                          email: officeSettings.email,
-                          phone: officeSettings.telefone,
-                          address: officeSettings.endereco_logradouro,
+                          email: officeSettings?.email,
+                          phone: officeSettings?.telefone,
+                          address: officeSettings?.endereco_logradouro,
                           cityState:
-                            [officeSettings.endereco_cidade, officeSettings.endereco_uf]
+                            [officeSettings?.endereco_cidade, officeSettings?.endereco_uf]
                               .filter(Boolean)
                               .join(' - ') || undefined,
-                          representativeName: officeSettings.representante_nome,
-                          representativeRole: officeSettings.representante_cargo,
+                          representativeName: officeSettings?.representante_nome,
+                          representativeRole: officeSettings?.representante_cargo,
                         })
                         toast.success('Identificação alterada para: Dados do Escritório')
                       }
@@ -459,18 +459,18 @@ export function ContractPrintDialog({
           onOfficeSaved?.(newSettings)
           if (onContractorChange) {
             onContractorChange({
-              name: newSettings.nome || 'Escritório Contábil & Financeiro',
-              docType: newSettings.doc_type || 'CNPJ',
+              name: newSettings?.nome || 'Escritório Contábil & Financeiro',
+              docType: newSettings?.doc_type || 'CNPJ',
               taxId: getEscritorioTaxId(newSettings),
-              email: newSettings.email,
-              phone: newSettings.telefone,
-              address: newSettings.endereco_logradouro,
+              email: newSettings?.email,
+              phone: newSettings?.telefone,
+              address: newSettings?.endereco_logradouro,
               cityState:
-                [newSettings.endereco_cidade, newSettings.endereco_uf]
+                [newSettings?.endereco_cidade, newSettings?.endereco_uf]
                   .filter(Boolean)
                   .join(' - ') || undefined,
-              representativeName: newSettings.representante_nome,
-              representativeRole: newSettings.representante_cargo,
+              representativeName: newSettings?.representante_nome,
+              representativeRole: newSettings?.representante_cargo,
             })
           }
         }}

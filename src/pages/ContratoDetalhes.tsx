@@ -127,7 +127,12 @@ export default function ContratoDetalhes() {
   const [contractTemplates, setContractTemplates] = useState<ContractTemplateItem[]>([])
   const [officeSettings, setOfficeSettings] = useState<Escritorio | null>(null)
   const [loading, setLoading] = useState(true)
+  const [notFound, setNotFound] = useState(false)
   const [saving, setSaving] = useState(false)
+  // Reflete o carregamento INDEPENDENTE do estado `loading`: real-time pode
+  // re-disparar loadAll a qualquer momento e o render nunca pode expor a tela
+  // com contract/officeSettings ainda nulos (crash TypeError em /contratos/:id).
+  const [baseReady, setBaseReady] = useState(false)
 
   // Contract form fields
   const [title, setTitle] = useState('')
@@ -228,6 +233,8 @@ export default function ContratoDetalhes() {
       setAllInvoices(fullInvoicesList)
       setOfficeSettings(officeData)
       setAvailableMasterTemplates(masterTemplates)
+      setBaseReady(true)
+      setNotFound(!contractData)
       setTitle(contractData.title || 'Contrato de Prestação de Serviços')
       const targetClientId = contractData.client_id || ''
       setClientId(targetClientId)
@@ -324,7 +331,13 @@ export default function ContratoDetalhes() {
         }
       }
     } catch (err) {
-      toast.error('Erro ao carregar dados do contrato: ' + getErrorMessage(err))
+      // 404 (link direto/recarregado com id inexistente) → tela amigável, sem toast de erro.
+      const status = (err as { status?: number })?.status
+      if (status === 404) {
+        setNotFound(true)
+      } else {
+        toast.error('Erro ao carregar dados do contrato: ' + getErrorMessage(err))
+      }
     } finally {
       setLoading(false)
     }
@@ -938,7 +951,9 @@ export default function ContratoDetalhes() {
     }
   }
 
-  if (loading) {
+  // Gate de render: `baseReady` cobre também os re-disparos do realtime
+  // (useRealtime → loadAll), evitando render com contrato/escritório nulos.
+  if (loading || !baseReady) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-slate-500">
         <RefreshCw className="w-8 h-8 animate-spin text-blue-600 mb-3" />
@@ -947,7 +962,7 @@ export default function ContratoDetalhes() {
     )
   }
 
-  if (!contract) {
+  if (notFound || !contract) {
     return (
       <div className="max-w-xl mx-auto py-16 text-center space-y-4">
         <AlertCircle className="w-12 h-12 text-amber-500 mx-auto" />
