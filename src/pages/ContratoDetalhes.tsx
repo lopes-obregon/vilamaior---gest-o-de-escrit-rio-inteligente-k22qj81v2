@@ -235,6 +235,12 @@ export default function ContratoDetalhes() {
       setAvailableMasterTemplates(masterTemplates)
       setBaseReady(true)
       setNotFound(!contractData)
+      // Contrato inexistente/inacessível: encerra SEM ler campos do registro
+      // (o render gate acima exibe 'Contrato não encontrado'). Evita o
+      // TypeError 'Cannot read properties of null' capturado em frontend_errors.
+      if (!contractData) {
+        return
+      }
       setTitle(contractData.title || 'Contrato de Prestação de Serviços')
       const targetClientId = contractData.client_id || ''
       setClientId(targetClientId)

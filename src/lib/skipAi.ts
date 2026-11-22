@@ -2,12 +2,6 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// Fonte única de AgentActionProposal é ovila-types.ts — skipAi.ts apenas
-// reexporta (histórico de regressões: ovila-gate.ts, agent.ts e
-// AssistenteVila.tsx importam o tipo daqui).
-import type { AgentActionProposal } from '@/lib/ovila-types'
-export type { AgentActionProposal }
-
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -53,8 +47,6 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Flag de intenção de documento (pedido do usuário no par da resposta) — usada pela frente de botões de export. */
-  docRequest?: boolean
 }
 
 export interface OpenAIChatStreamChunk {
@@ -263,8 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação do gate do Ô Vila (fence ```o-vila-acao```) aguardando confirmação humana. */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
