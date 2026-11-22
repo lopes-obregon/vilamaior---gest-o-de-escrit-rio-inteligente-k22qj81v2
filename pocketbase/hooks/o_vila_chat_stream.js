@@ -799,6 +799,131 @@ routerAdd(
       }
 
       // -------------------------------------------------------------
+      // 7.3 CONTEXTO DE CONTRATOS + CLIENTES (JOIN CADASTRO): antes o agente
+      // só enxergava contratos e "inventava" dados de cliente (ex.: dizer
+      // "contratos de R$ 250" sem base). Agora o contexto traz, para cada
+      // contrato ativo, o cliente real do cadastro (coleção users): nome,
+      // documento (CPF/CNPJ), telefone, e-mail e cidade/UF. Lógica INLINE no
+      // callback (regra da JSVM) e nunca lança — o chat não pode cair por
+      // causa do contexto. Vai no stream E no fallback bloqueante (ambos
+      // usam finalAgentMessage).
+      // -------------------------------------------------------------
+      let clientesContextNotice = ''
+      try {
+        const fetchPagesInline = function (collection, filter, sort, pageSize) {
+          const all = []
+          for (let p = 0; p < 5; p++) {
+            let batch = []
+            try {
+              batch = $app.findRecordsByFilter(collection, filter, sort, pageSize, p * pageSize)
+            } catch (pgIErr) {
+              break
+            }
+            if (!batch || batch.length === 0) break
+            for (let j = 0; j < batch.length; j++) all.push(batch[j])
+            if (batch.length < pageSize) break
+          }
+          return all
+        }
+        const clientById = {}
+        const collectClient = function (u) {
+          if (!u) return
+          const uid = u.id
+          if (clientById[uid]) return
+          const docId = String(u.getString('tax_id') || '').trim()
+          const docLabel = docId.length > 11 ? 'CNPJ ' + docId : 'CPF ' + docId
+          clientById[uid] = {
+            id: uid,
+            nome: String(u.getString('name') || '(sem nome)'),
+            doc: docId ? docLabel : 'documento não informado',
+            telefone: String(u.getString('phone') || ''),
+            email: String(u.getString('email') || ''),
+            cidade: String(u.getString('address_city') || ''),
+            uf: String(u.getString('address_uf') || ''),
+          }
+        }
+        const activeContracts = fetchPagesInline('contracts', "status = 'ativo'", '', 500)
+        for (let ci = 0; ci < activeContracts.length; ci++) {
+          try {
+            const clientId = activeContracts[ci].getString('client_id')
+            if (clientId && !clientById[clientId]) {
+              try {
+                collectClient($app.findRecordById('users', clientId))
+              } catch (uErr) {}
+            }
+          } catch (relErr) {}
+        }
+        const contractLines = []
+        for (let ci = 0; ci < activeContracts.length; ci++) {
+          const cRec = activeContracts[ci]
+          let val = Number(cRec.get('monthly_fee'))
+          if (!val || isNaN(val) || val <= 0) val = Number(cRec.get('value'))
+          if (!val || isNaN(val) || val <= 0) val = Number(cRec.get('contract_value'))
+          const valTxt = 'R$ ' + (isNaN(val) ? 0 : val).toFixed(2).replace('.', ',')
+          const period = String(cRec.getString('billing_period') || 'mensal')
+          const title = String(cRec.getString('title') || '')
+          const clientId = String(cRec.getString('client_id') || '')
+          const cli = clientById[clientId]
+          contractLines.push(
+            '- Contrato ' +
+              (title || cRec.id) +
+              ' (' +
+              period +
+              '): ' +
+              valTxt +
+              ' — Cliente: ' +
+              (cli
+                ? cli.nome +
+                  ' | ' +
+                  cli.doc +
+                  (cli.telefone ? ' | Tel: ' + cli.telefone : '') +
+                  (cli.email ? ' | Email: ' + cli.email : '') +
+                  (cli.cidade ? ' | ' + cli.cidade + '/' + cli.uf : '')
+                : '(cliente não vinculado no cadastro)') +
+              ' [client_id: ' +
+              clientId +
+              ']',
+          )
+        }
+        const clientProfileLines = []
+        for (const uid in clientById) {
+          const cli = clientById[uid]
+          clientProfileLines.push(
+            '- ' +
+              cli.nome +
+              ' (' +
+              cli.doc +
+              ')' +
+              (cli.telefone ? ' — Tel: ' + cli.telefone : '') +
+              (cli.email ? ' — Email: ' + cli.email : '') +
+              (cli.cidade ? ' — ' + cli.cidade + '/' + cli.uf : ''),
+          )
+        }
+        clientesContextNotice =
+          '[CADASTRO REAL DE CLIENTES E CONTRATOS ATIVOS — FONTE DA VERDADE (Gestor Office)]:\n' +
+          'Contratos ativos (' +
+          activeContracts.length +
+          '):\n' +
+          (contractLines.length > 0 ? contractLines.join('\n') : '(nenhum contrato ativo)') +
+          '\n\n' +
+          'Clientes vinculados no cadastro (' +
+          clientProfileLines.length +
+          '):\n' +
+          (clientProfileLines.length > 0
+            ? clientProfileLines.join('\n')
+            : '(nenhum cliente no cadastro)') +
+          '\n\n' +
+          'Instruções OBRIGATÓRIAS:\n' +
+          '1. Ao citar um contrato ou cliente, use EXATAMENTE estes nomes, documentos e valores do cadastro — NUNCA invente ou estime dados de cliente.\n' +
+          '2. Se um dado do cliente não estiver nesta lista, diga que não consta no cadastro em vez de estimar.\n\n'
+      } catch (cliCtxErr) {
+        console.warn(
+          '[o-vila-stream] Erro ao montar contexto de contratos+clientes:',
+          cliCtxErr && cliCtxErr.message,
+        )
+      }
+
+      // -------------------------------------------------------------
       // 8. EXECUÇÃO DO AGENTE Ô VILA! EM STREAM
       // -------------------------------------------------------------
       // CORREÇÃO "conversation not found" (evidência 20/11 23:04): a lista
@@ -1009,6 +1134,7 @@ routerAdd(
       if (learnedNotice) finalAgentMessage += learnedNotice
       if (retrievedContext) finalAgentMessage += retrievedContext
       if (financeiroContextNotice) finalAgentMessage += financeiroContextNotice
+      if (clientesContextNotice) finalAgentMessage += clientesContextNotice
       if (gateDirective) finalAgentMessage += gateDirective
 
       finalAgentMessage +=
