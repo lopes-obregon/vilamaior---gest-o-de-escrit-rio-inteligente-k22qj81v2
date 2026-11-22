@@ -77,8 +77,11 @@ export function formatDoc(docType: string | undefined, value?: string): string {
   return value || ''
 }
 
-/** CNPJ/CPF do escritório conforme o doc_type. */
-export function getEscritorioTaxId(e: Pick<Escritorio, 'doc_type' | 'cnpj' | 'cpf'>): string {
+/** CNPJ/CPF do escritório conforme o doc_type. Null-safe: registro ausente → ''. */
+export function getEscritorioTaxId(
+  e?: Pick<Escritorio, 'doc_type' | 'cnpj' | 'cpf'> | null,
+): string {
+  if (!e) return ''
   return e.doc_type === 'CPF' ? e.cpf || '' : e.cnpj || ''
 }
 
