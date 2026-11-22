@@ -115,22 +115,27 @@ export const oVilaAgentService = {
     // texto para a rota de persist, que grava em ai_chat_messages
     // (role='assistant', idempotente). Falha aqui NUNCA quebra o chat.
     // -------------------------------------------------------------
+    // Rota de persist por alvo: Ô Vila usa /o-vila/assistant-message;
+    // Atendimento usa a rota PRÓPRIA /atendimento/assistant-message (hook
+    // atendimento_chats.js), que grava com agent_slug 'atendimento' — nunca
+    // na trilha do Ô Vila.
+    const persistPath =
+      agentTarget === 'atendimento'
+        ? '/backend/v1/atendimento/assistant-message'
+        : '/backend/v1/o-vila/assistant-message'
     if (resolvedConvId && streamResult.content && streamResult.content.trim()) {
       try {
-        const persistRes = await fetch(
-          `${import.meta.env.VITE_POCKETBASE_URL}/backend/v1/o-vila/assistant-message`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: pb.authStore.token,
-            },
-            body: JSON.stringify({
-              conversation_id: resolvedConvId,
-              content: streamResult.content,
-            }),
+        const persistRes = await fetch(`${import.meta.env.VITE_POCKETBASE_URL}${persistPath}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: pb.authStore.token,
           },
-        )
+          body: JSON.stringify({
+            conversation_id: resolvedConvId,
+            content: streamResult.content,
+          }),
+        })
         if (!persistRes.ok) {
           console.warn(
             '[oVilaAgentService] persist da resposta retornou status ' + persistRes.status,

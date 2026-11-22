@@ -569,6 +569,8 @@ export function Auditoria() {
                       <SelectItem value="critical_action_proposed">
                         Ação Crítica Proposta
                       </SelectItem>
+                      <SelectItem value="chat_direct">Conversa Direta (Chat)</SelectItem>
+                      <SelectItem value="document_analysis">Análise de Documento</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
