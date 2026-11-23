@@ -79,6 +79,12 @@ export const interService = {
     pix_key?: string
     account_number?: string
     environment?: string
+    /** R1: caminho do endpoint separado da URL base (ex.: /banking/v2/webhooks/{tipoWebhook}). */
+    endpoint_path?: string
+    /** R1: método HTTP do endpoint (o token OAuth é POST; cadastro de webhook é PUT no Inter). */
+    endpoint_method?: string
+    /** R2: senha do arquivo .pfx/.p12, quando anexado nesse formato. */
+    pfx_password?: string
     default_payment_provider?: 'asaas' | 'inter'
     clear_client_secret?: boolean
     clear_cert?: boolean
