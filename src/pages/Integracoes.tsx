@@ -103,6 +103,97 @@ export function Integracoes() {
       setActiveTab(tabParam)
     }
   }, [tabParam])
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
+  const { isAdmin } = useAuth()
+=======
+  const { isAdmin } = useAuth()
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
 
   const handleTabChange = (val: string) => {
     setActiveTab(val)
@@ -256,8 +347,24 @@ export function Integracoes() {
   // uma edição em andamento (não é efeito colateral, é ação explícita).
   const handleInterEnvironmentChange = (val: 'sandbox' | 'production') => {
     setInterEnvironment(val)
-    setInterBaseUrl(val === 'sandbox' ? INTER_SANDBOX_BASE_URL : INTER_PRODUCTION_BASE_URL)
+    // Preserva um path editado pelo usuário além do domínio (ex.:
+    // https://cdpj.../banking/v2/webhooks/boleto → troca só o domínio).
+    let editedPath = ''
+    try {
+      const parsed = new URL(interBaseUrl)
+      if (parsed.pathname && parsed.pathname !== '/') editedPath = parsed.pathname
+    } catch (_) {
+      // Sem protocolo: trata tudo após a primeira '/' como path.
+      const slash = interBaseUrl.indexOf('/')
+      if (slash > -1) editedPath = interBaseUrl.slice(slash)
+    }
+    const base = val === 'sandbox' ? INTER_SANDBOX_BASE_URL : INTER_PRODUCTION_BASE_URL
+    setInterBaseUrl(editedPath ? `${base}${editedPath}` : base)
   }
+  /*
+=======
+
+  */
 
   // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
   // campo de texto PEM já persistido no backend (cert_pem / key_pem).
@@ -1981,251 +2088,6 @@ export function Integracoes() {
           </ErrorBoundary>
         </TabsContent>
 
-        {/* TAB GOOGLE CALENDAR */}
-        <TabsContent value="google" className="space-y-6">
-          <ErrorBoundary
-            inline
-            fallbackTitle="Instabilidade na aba Google Calendar"
-            fallbackMessage="Ocorreu um problema ao carregar os dados do Google Calendar. As demais abas do sistema continuam operando normalmente."
-            onReset={loadGoogleStatus}
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Coluna 1 & 2: Status da Conexão & Credenciais OAuth */}
-              <div className="lg:col-span-2 space-y-6">
-                <Card className="border-slate-200 shadow-xs bg-white">
-                  <CardHeader className="pb-3 border-b border-slate-100">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant="outline"
-                            className={
-                              googleStatus?.status === 'conectado'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold'
-                                : googleStatus?.status === 'expirado'
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200 text-[10px] font-bold'
-                                  : 'bg-slate-100 text-slate-700 border-slate-200 text-[10px] font-bold'
-                            }
-                          >
-                            {googleStatus?.status === 'conectado'
-                              ? '● Conectado & Sincronizando'
-                              : googleStatus?.status === 'expirado'
-                                ? '⚠ Sessão Expirada'
-                                : '○ Desconectado'}
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold"
-                          >
-                            Google Calendar API v3
-                          </Badge>
-                        </div>
-                        <CardTitle className="text-lg font-bold text-slate-900 mt-1">
-                          Vínculo Direto com Google Calendar
-                        </CardTitle>
-                        <CardDescription className="text-xs text-slate-500">
-                          Sincronização bidirecional em tempo real entre a aba Agenda do sistema e o
-                          Google Agenda.
-                        </CardDescription>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={handleSyncGoogleNow}
-                          disabled={googleSyncing || googleStatus?.status !== 'conectado'}
-                          className="text-xs font-semibold"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 mr-1.5 ${googleSyncing ? 'animate-spin' : ''}`}
-                          />
-                          {googleSyncing ? 'Sincronizando...' : 'Sincronizar Agora'}
-                        </Button>
-                      </div>
-                    </div>
-                  </CardHeader>
-
-                  <CardContent className="pt-5 space-y-5 text-xs">
-                    {/* Card de Estado Conectado / Ação Principal */}
-                    {googleStatus?.status === 'conectado' ? (
-                      <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
-                              <Calendar className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <p className="text-sm font-bold text-emerald-950">
-                                Conta Google Conectada
-                              </p>
-                              <p className="text-xs text-emerald-800 font-mono mt-0.5">
-                                {googleStatus?.connected_email || 'Conta Principal (primary)'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={handleDisconnectGoogle}
-                            disabled={googleDisconnecting}
-                            className="text-xs text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
-                          >
-                            <Unlink className="w-3.5 h-3.5 mr-1" />
-                            {googleDisconnecting ? 'Desconectando...' : 'Desconectar'}
-                          </Button>
-                        </div>
-                      </div>
-                    </CardContent>
-
-                    {/* Configuração de credenciais OAuth e certificados mTLS */}
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold text-slate-800">Client ID</Label>
-                          <Input ... />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold text-slate-800">Client Secret</Label>
-                          <Input ... />
-                        </div>
-                          <Input
-                            value={interEndpointPath}
-                            onChange={(e) => setInterEndpointPath(e.target.value)}
-                            placeholder="/banking/v2/webhooks/{tipoWebhook}"
-                            className="font-mono text-xs"
-                          />
-                          <p className="text-[10px] text-slate-400">
-                            Ex.: <code>/banking/v2/webhooks/{'{tipoWebhook}'}</code> — edite o path e
-                            preencha os parâmetros como <code>{'{tipoWebhook}'}</code> conforme o
-                            endpoint do Inter que será chamado. Mantido separado da URL base.
-                          </p>
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold text-slate-800">
-                            Método HTTP do Endpoint
-                          </Label>
-                          <Select
-                            value={interHttpMethod}
-                            onValueChange={(val: any) => setInterHttpMethod(val)}
-                          >
-                            <SelectTrigger className="bg-white text-xs">
-                              <SelectValue placeholder="Selecione o método..." />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="PUT">
-                                PUT (ex.: cadastro de webhook)
-                              </SelectItem>
-                              <SelectItem value="POST">POST (ex.: token OAuth)</SelectItem>
-                              <SelectItem value="GET">GET (ex.: consultas)</SelectItem>
-                              <SelectItem value="DELETE">DELETE (ex.: remover webhook)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <p className="text-[10px] text-slate-400">
-                            O token OAuth do Inter é POST; cadastro de webhook é PUT.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                        <div className="text-[11px] text-slate-500">
-                          {interConfig?.last_sync ? (
-                            <span>
-                              Último handshake:{' '}
-                              <strong>
-                                {formatBRDateTime(interConfig?.last_sync, { fallback: 'Pendente' })}
-                              </strong>
-                            </span>
-                          ) : (
-                            <span>Nenhum teste de conexão executado ainda.</span>
-                          )}
-                        </div>
-
-                        <Button
-                          type="submit"
-                          disabled={interSaving}
-                          className="bg-orange-600 hover:bg-orange-700 text-white text-xs gap-1.5"
-                        >
-                          {interSaving ? (
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Save className="w-3.5 h-3.5" />
-                          )}
-                          {interSaving ? 'Salvando...' : 'Salvar Configuração Banco Inter'}
-                        </Button>
-                      </div>
-                    </form>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Coluna 3: Guia e Requisitos */}
-              <div className="space-y-4">
-                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-orange-600" />
-                      Como Obter as Credenciais Inter
-                    </CardTitle>
-                    <CardDescription className="text-xs text-slate-500">
-                      Requisitos da API de Cobrança e Pix do Banco Inter.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-3 text-xs text-slate-600">
-                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 1. Internet
-                        Banking PJ
-                      </p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Acesse sua conta PJ no Banco Inter e vá em{' '}
-                        <strong>Conta Digital PJ &gt; Gestão de Acessos &gt; APIs</strong>.
-                      </p>
-                    </div>
-
-                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 2. Criar
-                        Aplicação
-                      </p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Crie uma nova aplicação e selecione os escopos de{' '}
-                        <strong>Cobrança (Boleto)</strong> e <strong>Pix</strong>. Faça o download
-                        do arquivo de certificados mTLS (.crt e .key).
-                      </p>
-                    </div>
-
-                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 3. Client
-                        ID &amp; Secret
-                      </p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Copie o Client ID e Client Secret gerados pelo Inter e cole nos campos ao
-                        lado junto com o conteúdo dos certificados PEM.
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-orange-50/60 rounded-lg border border-orange-200/60 text-[11px] text-orange-950 space-y-1">
-                      <p className="font-bold flex items-center gap-1">
-                        <Info className="w-3.5 h-3.5 text-orange-700" /> Bolepix e Baixa Automática:
-                      </p>
-                      <p className="text-slate-600 text-[10px] leading-relaxed">
-                        As cobranças geradas geram tanto o código de barras tradicional quanto o QR
-                        Code Pix Copia e Cola. Quando o cliente paga, a fatura recebe baixa
-                        automática e gera o lançamento financeiro de receita.
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          </ErrorBoundary>
-        </TabsContent>
-
-        {/* TAB GOOGLE CALENDAR */}
         <TabsContent value="google" className="space-y-6">
           <ErrorBoundary
             inline
@@ -3537,132 +3399,6 @@ export function Integracoes() {
           </ErrorBoundary>
         </TabsContent>
       </Tabs>
-
-      {/* MODAL CONFIGURAR SERVIÇO */}
-      {editingService && (
-        <Dialog open={!!editingService} onOpenChange={() => setEditingService(null)}>
-          <DialogContent className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Key className="w-5 h-5 text-blue-900" />
-                Configurar {editingService.name}
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Preencha a Base URL e credenciais de acesso fornecidas pelo serviço externo.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-3.5 text-xs py-2">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Base URL do Serviço (API)</Label>
-                <Input
-                  value={formData.base_url}
-                  onChange={(e) => setFormData({ ...formData, base_url: e.target.value })}
-                  placeholder="https://api.servico.com.br"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">API Key / Token</Label>
-                  <Input
-                    type="password"
-                    value={formData.api_key}
-                    onChange={(e) => setFormData({ ...formData, api_key: e.target.value })}
-                    placeholder="Chave pública ou token"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">API Secret / Webhook Secret</Label>
-                  <Input
-                    type="password"
-                    value={formData.api_secret}
-                    onChange={(e) => setFormData({ ...formData, api_secret: e.target.value })}
-                    placeholder="Chave secreta"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold">Certificado Digital (A1 / Arquivo)</Label>
-                <Input
-                  value={formData.certificate_filename}
-                  onChange={(e) =>
-                    setFormData({ ...formData, certificate_filename: e.target.value })
-                  }
-                  placeholder="Nome do arquivo ou identificador do certificado na nuvem"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="enabled-toggle"
-                  checked={formData.enabled}
-                  onChange={(e) => setFormData({ ...formData, enabled: e.target.checked })}
-                  className="rounded border-slate-300 text-blue-900 focus:ring-blue-900 w-4 h-4"
-                />
-                <Label htmlFor="enabled-toggle" className="cursor-pointer font-medium text-xs">
-                  Ativar integração para sincronização contínua
-                </Label>
-              </div>
-
-              {testResult && (
-                <div
-                  className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
-                    testResult.success
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-rose-50 border-rose-200 text-rose-900'
-                  }`}
-                >
-                  {testResult.success ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  )}
-                  <span>{testResult.message}</span>
-                </div>
-              )}
-            </div>
-
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleTestConnection}
-                disabled={testing}
-                className="text-xs mr-auto"
-              >
-                {testing ? (
-                  <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                ) : (
-                  <Plug className="w-3.5 h-3.5 mr-1.5" />
-                )}
-                {testing ? 'Testando conexão...' : 'Testar Conexão'}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setEditingService(null)}
-                className="text-xs"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleSaveConfig}
-                disabled={saving}
-                className="bg-blue-900 hover:bg-blue-950 text-white text-xs"
-              >
-                {saving ? 'Salvando...' : 'Salvar Configuração'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
 
       {/* MODAL CONFIGURAR SERVIÇO */}
       <ErrorBoundary
