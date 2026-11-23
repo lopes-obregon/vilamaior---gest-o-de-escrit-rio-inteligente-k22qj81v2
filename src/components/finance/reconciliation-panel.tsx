@@ -32,6 +32,7 @@ const statusLabel: Record<string, string> = {
   pago: 'Pago',
   cancelado: 'Cancelado',
   em_atraso: 'Em Atraso',
+  parcial: 'Parcial',
 }
 
 export function ReconciliationPanel() {
@@ -121,7 +122,9 @@ export function ReconciliationPanel() {
 
   const safeInvoices = Array.isArray(invoices) ? invoices : []
   const paid = safeInvoices.filter((i) => i && i.status === 'pago')
-  const pending = safeInvoices.filter((i) => i && i.status === 'pendente')
+  const pending = safeInvoices.filter(
+    (i) => i && (i.status === 'pendente' || i.status === 'parcial'),
+  )
   const overdue = safeInvoices.filter((i) => i && i.status === 'em_atraso')
   const totalPaid = paid.reduce((s, i) => s + (Number(i?.amount) || 0), 0)
   const totalPending = pending.reduce((s, i) => s + (Number(i?.amount) || 0), 0)

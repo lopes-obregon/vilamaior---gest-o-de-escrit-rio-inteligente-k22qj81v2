@@ -104,7 +104,7 @@ export function AppointmentContextDialog({
           pb
             .collection('invoices')
             .getList(1, 10, {
-              filter: `client_id = '${clientId}' && (status = 'pendente' || status = 'em_atraso')`,
+              filter: `client_id = '${clientId}' && (status = 'pendente' || status = 'em_atraso' || status = 'parcial')`,
               sort: 'due_date',
             })
             .catch(() => ({ items: [] })),

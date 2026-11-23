@@ -1,8 +1,8 @@
 /// <reference path="../pb_data/types.d.ts" />
 // invoice_pay.js — P11.2 (D28): "Confirmar Pagamento" 500 sem aviso na tela.
 // Reforços nesta versão:
-// 1) created_by usa o campo real da coleção transactions (user_id — a coleção não
-//    tem created_by; criava 500 silencioso ao setar campo inexistente).
+// 1) created_by usa o campo real da coleção transactions (relation required → users,
+//    confirmado no schema ao vivo — user_id NÃO existe e causava o 500).
 // 2) Transação de receita recebe escritorio_id da fatura (regra office_stamp).
 // 3) Pagamento parcial: fatura volta/permanece 'parcial' SEM paid_date gravado
 //    (paid_date preenchido = pago em todas as telas); quitada mantém paid_date.
@@ -61,11 +61,20 @@ routerAdd(
     tx.set('category', 'Honorarios')
     tx.set('category_group', 'contract_revenue')
     tx.set('account_type', 'pj')
-    // A coleção transactions NÃO tem campo created_by — o usuário real vai em user_id
-    tx.set('user_id', e.auth ? e.auth.id : '')
+    // created_by é relation required → users (schema ao vivo): usuário da sessão
+    var authId = e.auth ? String(e.auth.id) : ''
+    if (!authId) {
+      return e.json(401, {
+        error: 'Sessão expirada. Faça login novamente para confirmar o pagamento.',
+      })
+    }
+    tx.set('created_by', authId)
     tx.set('is_active', true)
-    // Carimbo do escritório (mesma origem da fatura) — regra das regras 0114
+    // Carimbo do escritório (mesma origem da fatura; fallback: escritório do usuário)
     var invoiceOffice = invoice.getString('escritorio_id')
+    if (!invoiceOffice && e.auth) {
+      invoiceOffice = String(e.auth.get('escritorio_id') || '')
+    }
     if (invoiceOffice) tx.set('escritorio_id', invoiceOffice)
     $app.save(tx)
     var txId = tx.id

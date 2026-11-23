@@ -212,7 +212,7 @@ export default function Index() {
         safeQuery(
           () =>
             pb.collection('invoices').getList(1, 500, {
-              filter: "status = 'pendente' || status = 'em_atraso'",
+              filter: "status = 'pendente' || status = 'em_atraso' || status = 'parcial'",
               sort: 'due_date',
               expand: 'client_id',
               fields: 'id,amount,due_date,invoice_number,expand.client_id.name',
@@ -302,7 +302,7 @@ export default function Index() {
         })
         .slice(0, 5)
 
-      // Faturas em aberto — lista completa (todas pendente/em_atraso), para que
+      // Faturas em aberto — lista completa (todas pendente/em_atraso/parcial), para que
       // o total dos cards bata com o Checklist do Gestor e com o banco.
       const openInvoicesItems = Array.isArray(openInvoicesRes?.items)
         ? openInvoicesRes.items.filter(Boolean)

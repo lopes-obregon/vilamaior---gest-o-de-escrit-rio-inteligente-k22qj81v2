@@ -2,9 +2,8 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// CRÔNICO (15ª regressão): AgentActionProposal vive em ovila-types.ts e DEVE
-// ser reexportado daqui (import type + export type) — AssistantVila/ovila-gate
-// importam de '@/lib/skipAi'.
+// Regressão crônica (14ª ocorrência): AgentActionProposal deve SEMPRE ser
+// reexportado daqui — agent.ts e ovila-gate.ts consomem este caminho.
 import type { AgentActionProposal } from './ovila-types'
 export type { AgentActionProposal } from './ovila-types'
 

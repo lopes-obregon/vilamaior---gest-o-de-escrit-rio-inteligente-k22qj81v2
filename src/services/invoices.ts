@@ -17,7 +17,7 @@ export interface Invoice {
   contract_id?: string
   amount: number
   due_date: string
-  status: 'pendente' | 'pago' | 'cancelado' | 'em_atraso'
+  status: 'pendente' | 'pago' | 'cancelado' | 'em_atraso' | 'parcial'
   items: string
   paid_date?: string
   transaction_id?: string
@@ -98,8 +98,9 @@ export interface Invoice {
  * Garante que:
  * 1) Se tiver paid_date preenchido (ou status pago), é 'pago'.
  * 2) Se estiver cancelado, é 'cancelado'.
- * 3) Se não pago: se vencida (due_date < hoje), retorna 'em_atraso' mesmo sem ninguém ter gravado.
- * 4) Caso contrário, retorna 'pendente'.
+ * 3) 'parcial' (pagamento parcial) permanece 'parcial' — conta como em aberto (não é pago).
+ * 4) Se não pago: se vencida (due_date < hoje), retorna 'em_atraso' mesmo sem ninguém ter gravado.
+ * 5) Caso contrário, retorna 'pendente'.
  */
 export function deriveInvoiceStatus(
   inv: Pick<Invoice, 'status' | 'due_date' | 'paid_date'>,
@@ -113,6 +114,9 @@ export function deriveInvoiceStatus(
   }
   if (inv.status === 'cancelado') {
     return 'cancelado'
+  }
+  if (inv.status === 'parcial') {
+    return 'parcial'
   }
 
   const today = todayStr || new Date().toISOString().slice(0, 10)
@@ -207,7 +211,7 @@ export interface CreateInvoiceParams {
   group_id?: string
   contract_id?: string
   items?: InvoiceItem[] | string
-  status?: 'pendente' | 'pago' | 'cancelado' | 'em_atraso'
+  status?: 'pendente' | 'pago' | 'cancelado' | 'em_atraso' | 'parcial'
   paid_date?: string
   created_by?: string
 }
@@ -246,7 +250,7 @@ export const updateOpenInvoicesAmountForContract = async (
 ): Promise<{ updatedCount: number }> => {
   // Busca faturas em aberto vinculadas diretamente pelo contract_id
   const openInvoices = await pb.collection('invoices').getFullList<Invoice>({
-    filter: `contract_id = "${contractId}" && (status = "pendente" || status = "em_atraso")`,
+    filter: `contract_id = "${contractId}" && (status = "pendente" || status = "em_atraso" || status = "parcial")`,
   })
 
   let count = 0

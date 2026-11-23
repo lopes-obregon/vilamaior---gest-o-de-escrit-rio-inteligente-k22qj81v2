@@ -362,6 +362,11 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       toast.error('O valor não pode ser negativo.')
       return
     }
+    // P11.5a: data de término não pode ser anterior à data de início
+    if (genStartDate && genEndDate && genEndDate < genStartDate) {
+      toast.error('A data de término não pode ser anterior à data de início do contrato.')
+      return
+    }
     if (!selectedServiceId && servicesCatalog.length > 0) {
       toast.error('Selecione ao menos um serviço para vincular ao contrato')
       return
@@ -471,6 +476,11 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     const parsedEditVal = Number(form.value)
     if (isNaN(parsedEditVal) || parsedEditVal < 0) {
       toast.error('O valor não pode ser negativo.')
+      return
+    }
+    // P11.5a: data de término não pode ser anterior à data de início
+    if (form.start_date && form.end_date && form.end_date < form.start_date) {
+      toast.error('A data de término não pode ser anterior à data de início do contrato.')
       return
     }
 

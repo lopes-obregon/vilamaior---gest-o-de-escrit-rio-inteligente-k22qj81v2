@@ -187,6 +187,7 @@ export function InvoiceEditDialog({ open, onOpenChange, invoice, onSaved }: Prop
                 <SelectItem value="pago">Pago</SelectItem>
                 <SelectItem value="cancelado">Cancelado</SelectItem>
                 <SelectItem value="em_atraso">Em Atraso</SelectItem>
+                <SelectItem value="parcial">Parcial</SelectItem>
               </SelectContent>
             </Select>
           </div>

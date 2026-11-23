@@ -100,6 +100,9 @@ export function UserFormDialog({
   const [autoRenew, setAutoRenew] = useState(false)
   const [representativeOpen, setRepresentativeOpen] = useState(false)
   const [searchingCnpj, setSearchingCnpj] = useState(false)
+  const [pendingCnpjConflicts, setPendingCnpjConflicts] = useState<
+    { field: 'name' | 'phone' | 'email'; label: string; from: string; to: string }[]
+  >([])
   const [docValidation, setDocValidation] = useState<{
     valid?: boolean
     message?: string
@@ -324,11 +327,56 @@ export function UserFormDialog({
         const newUf = data.uf || prev.address_uf
         const newZip = data.cep ? data.cep.replace(/\D/g, '') : prev.address_zip
 
+        // P11.5b: NÃO sobrescrever nome/telefone/email já digitados sem
+        // confirmação do usuário — guarda o que veio da Receita e pergunta.
+        const incomingName = data.razao_social || data.nome_fantasia || ''
+        const incomingPhone = data.ddd_telefone_1 ? `+55 ${data.ddd_telefone_1}` : ''
+        const incomingEmail = data.email ? data.email.toLowerCase() : ''
+        const conflicts: {
+          field: 'name' | 'phone' | 'email'
+          label: string
+          from: string
+          to: string
+        }[] = []
+        if (incomingName && prev.name && prev.name.trim() && prev.name.trim() !== incomingName) {
+          conflicts.push({ field: 'name', label: 'Nome', from: prev.name.trim(), to: incomingName })
+        }
+        if (
+          incomingPhone &&
+          prev.phone &&
+          prev.phone.trim() &&
+          prev.phone.trim() !== incomingPhone
+        ) {
+          conflicts.push({
+            field: 'phone',
+            label: 'Telefone',
+            from: prev.phone.trim(),
+            to: incomingPhone,
+          })
+        }
+        if (
+          incomingEmail &&
+          prev.email &&
+          prev.email.trim() &&
+          prev.email.trim() !== incomingEmail
+        ) {
+          conflicts.push({
+            field: 'email',
+            label: 'E-mail',
+            from: prev.email.trim(),
+            to: incomingEmail,
+          })
+        }
+        setPendingCnpjConflicts(conflicts)
+
         return {
           ...prev,
-          name: data.razao_social || data.nome_fantasia || prev.name,
-          phone: data.ddd_telefone_1 ? `+55 ${data.ddd_telefone_1}` : prev.phone,
-          email: data.email ? data.email.toLowerCase() : prev.email,
+          // Campos não preenchidos (ou vazios) são preenchidos direto;
+          // campos já digitados NÃO são sobrescritos aqui — cabe ao usuário
+          // aceitar ou recusar no aviso exibido no form.
+          name: !prev.name || !prev.name.trim() ? incomingName || prev.name : prev.name,
+          phone: !prev.phone || !prev.phone.trim() ? incomingPhone || prev.phone : prev.phone,
+          email: !prev.email || !prev.email.trim() ? incomingEmail || prev.email : prev.email,
           classification: suggestedClassification || prev.classification,
           description: fullDesc,
           address_street: newStreet,
@@ -346,6 +394,20 @@ export function UserFormDialog({
     } finally {
       setSearchingCnpj(false)
     }
+  }
+
+  // P11.5b: aplica os dados da Receita por cima do que o usuário digitou,
+  // somente quando ele confirma explicitamente no aviso do form.
+  const applyCnpjConflicts = () => {
+    setForm((prev) => {
+      const next = { ...prev }
+      for (const c of pendingCnpjConflicts) {
+        next[c.field] = c.to
+      }
+      return next
+    })
+    setPendingCnpjConflicts([])
+    toast.success('Dados da Receita aplicados.')
   }
 
   const save = async (e: React.FormEvent) => {
@@ -671,6 +733,40 @@ export function UserFormDialog({
                   <p className="text-xs text-blue-600 mt-1 flex items-center gap-1">
                     <Loader2 className="w-3 h-3 animate-spin" /> Consultando dados na BrasilAPI...
                   </p>
+                )}
+                {pendingCnpjConflicts.length > 0 && (
+                  <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs">
+                    <p className="font-semibold text-amber-800 flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      A Receita retornou dados diferentes dos já digitados. Aplicar?
+                    </p>
+                    <ul className="mt-1.5 space-y-0.5 text-amber-700 list-disc list-inside">
+                      {pendingCnpjConflicts.map((c, i) => (
+                        <li key={i} className="break-all">
+                          {c.label}: "{c.from}" → "{c.to}"
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex gap-2 mt-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-[11px] bg-amber-600 hover:bg-amber-700 text-white"
+                        onClick={() => applyCnpjConflicts()}
+                      >
+                        Sim, aplicar dados da Receita
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px]"
+                        onClick={() => setPendingCnpjConflicts([])}
+                      >
+                        Manter o que digitei
+                      </Button>
+                    </div>
+                  </div>
                 )}
               </div>
 

@@ -1379,7 +1379,7 @@ Mantenha tom profissional, conciso e objetivo.`
       if (activeThread.client_id) {
         try {
           const invs = await pb.collection('invoices').getList(1, 5, {
-            filter: `client_id = "${activeThread.client_id}" && (status = 'pendente' || status = 'em_atraso')`,
+            filter: `client_id = "${activeThread.client_id}" && (status = 'pendente' || status = 'em_atraso' || status = 'parcial')`,
             sort: 'due_date',
             requestKey: null,
           })

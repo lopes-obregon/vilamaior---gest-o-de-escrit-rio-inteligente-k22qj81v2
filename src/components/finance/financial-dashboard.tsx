@@ -639,7 +639,11 @@ function CardDetailDialog({
     if (status === 'pago' || status === 'paga') return 'pago'
     if (status === 'cancelado' || status === 'cancelada') return null
     const due = toISODate(inv.due_date)
-    if (status === 'em_atraso' || (status === 'pendente' && due && due < todayStr)) {
+    if (
+      status === 'em_atraso' ||
+      (status === 'pendente' && due && due < todayStr) ||
+      (status === 'parcial' && due && due < todayStr)
+    ) {
       return 'atrasado'
     }
     return 'pendente'

@@ -96,7 +96,7 @@ export function PendingInvoicesAlert({ onViewInvoices, invoices: propInvoices }:
 
       if (status === 'em_atraso' || (status === 'pendente' && due && due < today)) {
         o++
-      } else if (status === 'pendente') {
+      } else if (status === 'parcial' || status === 'pendente') {
         p++
       }
     }

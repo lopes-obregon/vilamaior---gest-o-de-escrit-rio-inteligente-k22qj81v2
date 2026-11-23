@@ -96,6 +96,10 @@ const statusConfig: Record<string, { label: string; className: string }> = {
     label: 'Em Atraso',
     className: 'bg-rose-100 text-rose-800 border-rose-300 font-semibold',
   },
+  parcial: {
+    label: 'Parcial',
+    className: 'bg-sky-100 text-sky-800 border-sky-300 font-semibold',
+  },
 }
 
 export function InvoicesSection({
@@ -582,6 +586,7 @@ export function InvoicesSection({
               <SelectItem value="pendente">Pendente</SelectItem>
               <SelectItem value="pago">Pago</SelectItem>
               <SelectItem value="em_atraso">Em Atraso</SelectItem>
+              <SelectItem value="parcial">Parcial</SelectItem>
               <SelectItem value="cancelado">Cancelado</SelectItem>
             </SelectContent>
           </Select>
@@ -896,6 +901,7 @@ export function InvoicesSection({
                             <SelectItem value="pendente">Pendente</SelectItem>
                             <SelectItem value="pago">Pago</SelectItem>
                             <SelectItem value="em_atraso">Em Atraso</SelectItem>
+                            <SelectItem value="parcial">Parcial</SelectItem>
                             <SelectItem value="cancelado">Cancelado</SelectItem>
                           </SelectContent>
                         </Select>
@@ -994,7 +1000,9 @@ export function InvoicesSection({
                           >
                             <Pencil className="w-3.5 h-3.5 text-slate-500" />
                           </Button>
-                          {(inv.status === 'pendente' || inv.status === 'em_atraso') && (
+                          {(inv.status === 'pendente' ||
+                            inv.status === 'em_atraso' ||
+                            inv.status === 'parcial') && (
                             <>
                               <Button
                                 size="icon"

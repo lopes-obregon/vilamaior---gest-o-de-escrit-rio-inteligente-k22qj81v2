@@ -98,7 +98,7 @@ export function CashFlowPanel({ invoices = [] }: CashFlowPanelProps) {
     let previsto7 = 0
     safeInvList.forEach((inv) => {
       if (
-        (inv?.status === 'pendente' || inv?.status === 'em_atraso') &&
+        (inv?.status === 'pendente' || inv?.status === 'em_atraso' || inv?.status === 'parcial') &&
         inv?.due_date &&
         typeof inv.due_date === 'string' &&
         inv.due_date.trim()
