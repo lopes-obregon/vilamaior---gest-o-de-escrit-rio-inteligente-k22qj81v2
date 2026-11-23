@@ -104,7 +104,10 @@ routerAdd(
       console.warn('[FRONTEND ERROR] falha ao processar relatório:', err)
     }
 
-    return e.json(204, null)
+    // 204 com corpo é proibido pelo net/http ("jsontext: write error ... does
+    // not allow body") e cada relatório virava um ERROR nos requests log.
+    // 200 sem payload: o frontend só verifica res.ok, status algum é lido.
+    return e.json(200, null)
   },
   /* sem middlewares de auth: endpoint de diagnóstico público */
 )
