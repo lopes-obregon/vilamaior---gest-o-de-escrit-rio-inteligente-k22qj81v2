@@ -35,11 +35,29 @@ routerAdd(
         kind = String(body.kind || 'frontend').slice(0, 60)
         message = String(body.message || '').slice(0, 1200)
         stack = String(body.stack || '').slice(0, 4000)
-        path = String(body.path || '').slice(0, 200)
+        // Fila precoce do index.html envia page/href; módulo React envia path.
+        path = String(body.path || body.href || body.page || '').slice(0, 200)
+        // Fila precoce envia ua; fallback: header User-Agent do próprio request.
         ua = String(body.ua || '').slice(0, 300)
+        if (!ua) {
+          try {
+            ua = String(e.request.header.get('User-Agent') || '').slice(0, 300)
+          } catch (_) {}
+        }
       } catch {
         /* body indisponível: segue com valores vazios */
       }
+
+      // Última linha de defesa: nunca gravar url/ua vazios quando o request
+      // tem a informação (crash de boot gravava url='' e user_agent='').
+      try {
+        if (!path) {
+          path = String(e.request.url || '').slice(0, 200)
+        }
+        if (!ua) {
+          ua = String(e.request.header.get('User-Agent') || '').slice(0, 300)
+        }
+      } catch (_) {}
 
       try {
         const auth = info.auth

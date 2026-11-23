@@ -42,6 +42,10 @@
         var sent = false;
         function post(url, payload, useKeepalive) {
           try {
+            // href/ua SEMPRE no payload: o registro precisa trazer URL e
+            // user_agent mesmo vindo da fila precoce (antes gravavam vazios).
+            payload.href = payload.href || String(window.location.href).slice(0, 300);
+            payload.ua = payload.ua || (navigator && navigator.userAgent ? String(navigator.userAgent).slice(0, 300) : '');
             return fetch(url, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -66,23 +70,47 @@
             } catch (e) {}
           }
         }
+        function circSafe(v) {
+          try {
+            var seen = new WeakSet();
+            return JSON.stringify(v, function (k, val) {
+              if (typeof val === 'object' && val !== null) {
+                if (seen.has(val)) return '[circular]';
+                seen.add(val);
+              }
+              return val;
+            });
+          } catch (e5) { return ''; }
+        }
         function stringifyErr(e) {
           if (!e) return 'Erro desconhecido (pré-bundle)';
           if (e instanceof Error) return e.message || String(e);
           if (typeof e === 'string' && e) return e;
-          if (typeof e === 'object' && e.message) return String(e.message);
-          // Eventos, nodes DOM, funções etc.: extrair o que houver de útil
-          // (tipo, mensagem do alvo, filename/lineno do ErrorEvent) em vez de
-          // serializar o objeto — antes virava "[object Event]" sem stack.
           if (typeof e === 'object') {
             try {
+              // Eventos, wrappers e objetos com shape de erro: extrair o que
+              // houver de útil (message, reason, error, type, target e posição
+              // do script) em vez de serializar o objeto — antes virava
+              // "[object Object]"/"[object Event]" sem stack.
               var parts = [];
+              if (typeof e.message === 'string' && e.message) parts.push('msg=' + e.message);
               if (typeof e.type === 'string' && e.type) parts.push('type=' + e.type);
               if (e.target && e.target.tagName) parts.push('target=' + String(e.target.tagName));
               if (e.target && e.target.src) parts.push('src=' + String(e.target.src).slice(0, 300));
               if (e.filename) parts.push('file=' + String(e.filename).slice(0, 300));
               if (e.lineno) parts.push('line=' + String(e.lineno) + ':' + String(e.colno || 0));
               if (parts.length) return parts.join(' ');
+              // Objeto sem shape de Event: JSON circular-safe; se ainda cair em
+              // "[object Object]", extrai reason/error aninhados manualmente.
+              var j = circSafe(e);
+              if (j && j !== '{}' && j.indexOf('[object ') !== 0) return j.slice(0, 400);
+              var nested = e.reason || e.error;
+              if (nested) {
+                if (typeof nested === 'string' && nested) return nested.slice(0, 400);
+                if (typeof nested === 'object' && typeof nested.message === 'string' && nested.message) return nested.message.slice(0, 400);
+                var jn = circSafe(nested);
+                if (jn && jn !== '{}' && jn.indexOf('[object ') !== 0) return jn.slice(0, 400);
+              }
             } catch (e3) {}
           }
           try { return String(e); } catch (e4) { return 'erro não serializável'; }
@@ -91,7 +119,10 @@
           try {
             // err pode ser um Error, uma string, um Event cru (erro de resource
             // sem .error — antes gerava "[object Event]") ou um PromiseRejectionEvent.
-            var e = ev && (ev.error || ev.reason || ev);
+            // FIX "[object Object]": quando ev.error/ev.reason não existem (erro
+            // de recurso/parse), usar o Event cru (ev.raw) — o wrapper criado
+            // aqui era serializado como "[object Object]" sem informação nenhuma.
+            var e = (ev && (ev.error || ev.reason)) || (ev && ev.raw) || ev;
             var stack = '';
             if (e && typeof e.stack === 'string') stack = e.stack;
             else if (ev && typeof ev.error === 'object' && ev.error && typeof ev.error.stack === 'string') stack = ev.error.stack;
@@ -101,6 +132,8 @@
               message: stringifyErr(e),
               stack: stack,
               page: location.pathname,
+              href: String(location.href).slice(0, 300),
+              ua: (navigator && navigator.userAgent) ? String(navigator.userAgent).slice(0, 300) : '',
               ts: new Date().toISOString(),
             });
           } catch (e2) {}

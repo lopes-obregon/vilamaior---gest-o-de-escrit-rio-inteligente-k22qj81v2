@@ -382,6 +382,19 @@ onRecordAfterCreateSuccess((e) => {
       actorId = e.auth.id || 'system'
       actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
+    } else {
+      // D44/D45: creates vindos de hooks do servidor ($app.save) chegam sem
+      // e.auth. Fallback: created_by da fatura, que os hooks setam com o
+      // usuário da sessão HTTP.
+      try {
+        const cbId = rec.getString('created_by')
+        if (cbId) {
+          const cb = $app.findRecordById('users', cbId)
+          actorId = cb.id
+          actorName = cb.getString('name') || cb.getString('email') || 'Usuário'
+          origin = 'web'
+        }
+      } catch (_) {}
     }
 
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
@@ -426,6 +439,19 @@ onRecordAfterUpdateSuccess((e) => {
       actorId = e.auth.id || 'system'
       actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
+    } else {
+      // D44/D45: updates vindos de hooks do servidor ($app.save — ex. baixa
+      // de fatura em /billing/invoices/{id}/pay) chegam sem e.auth. Fallback:
+      // created_by da fatura.
+      try {
+        const cbId = rec.getString('created_by')
+        if (cbId) {
+          const cb = $app.findRecordById('users', cbId)
+          actorId = cb.id
+          actorName = cb.getString('name') || cb.getString('email') || 'Usuário'
+          origin = 'web'
+        }
+      } catch (_) {}
     }
 
     // Comparação normalizada (String) — evita registro de alteração nula.
@@ -486,6 +512,18 @@ onRecordAfterDeleteSuccess((e) => {
       actorId = e.auth.id || 'system'
       actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
+    } else {
+      // D44/D45: deletes vindos de hooks do servidor chegam sem e.auth.
+      // Fallback: created_by da fatura.
+      try {
+        const cbId = rec.getString('created_by')
+        if (cbId) {
+          const cb = $app.findRecordById('users', cbId)
+          actorId = cb.id
+          actorName = cb.getString('name') || cb.getString('email') || 'Usuário'
+          origin = 'web'
+        }
+      } catch (_) {}
     }
 
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
@@ -771,6 +809,20 @@ onRecordAfterCreateSuccess((e) => {
       actorId = e.auth.id || 'system'
       actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
+    } else {
+      // D44/D45: creates vindos de hooks do servidor ($app.save em rotas como
+      // /billing/invoices/{id}/pay) chegam SEM e.auth e viravam 'Sistema
+      // (rotina)' mesmo com usuário logado. Fallback: o created_by do
+      // lançamento — que os hooks setam com o usuário da sessão HTTP.
+      try {
+        const cbId = rec.getString('created_by')
+        if (cbId) {
+          const cb = $app.findRecordById('users', cbId)
+          actorId = cb.id
+          actorName = cb.getString('name') || cb.getString('email') || 'Usuário'
+          origin = 'web'
+        }
+      } catch (_) {}
     }
 
     const auditCol = $app.findCollectionByNameOrId('audit_logs')
@@ -827,6 +879,20 @@ onRecordAfterUpdateSuccess((e) => {
       actorId = e.auth.id || 'system'
       actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
+    } else {
+      // D44/D45: updates vindos de hooks do servidor ($app.save) chegam sem
+      // e.auth — baixa de fatura gravava 'Sistema (rotina)' mesmo com o
+      // usuário logado. Fallback: created_by do lançamento (os hooks setam
+      // com o usuário da sessão HTTP).
+      try {
+        const cbId = rec.getString('created_by')
+        if (cbId) {
+          const cb = $app.findRecordById('users', cbId)
+          actorId = cb.id
+          actorName = cb.getString('name') || cb.getString('email') || 'Usuário'
+          origin = 'web'
+        }
+      } catch (_) {}
     }
 
     // Comparação normalizada (String) — evita registro de alteração nula.
@@ -926,6 +992,18 @@ onRecordAfterDeleteSuccess((e) => {
       actorId = e.auth.id || 'system'
       actorName = e.auth.getString('email') || e.auth.getString('name') || 'Usuário'
       origin = 'web'
+    } else {
+      // D44/D45: deletes vindos de hooks do servidor ($app.save/$app.delete)
+      // chegam sem e.auth. Fallback: created_by do lançamento.
+      try {
+        const cbId = rec.getString('created_by')
+        if (cbId) {
+          const cb = $app.findRecordById('users', cbId)
+          actorId = cb.id
+          actorName = cb.getString('name') || cb.getString('email') || 'Usuário'
+          origin = 'web'
+        }
+      } catch (_) {}
     }
 
     const auditCol = $app.findCollectionByNameOrId('audit_logs')

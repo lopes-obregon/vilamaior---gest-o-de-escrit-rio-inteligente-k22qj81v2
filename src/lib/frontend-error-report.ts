@@ -116,9 +116,19 @@ export function reportFrontendError(kind: string, detail: unknown) {
           return ''
         }
       })(),
+      // href completo + user_agent sempre preenchidos: o critério de aceitação
+      // 3 exige registro legível com URL e user_agent (antes gravavam vazios
+      // quando o crash acontecia num estágio inicial).
+      href: (() => {
+        try {
+          return String(window.location.href).slice(0, 300)
+        } catch {
+          return ''
+        }
+      })(),
       ua: (() => {
         try {
-          return navigator.userAgent
+          return String(navigator.userAgent).slice(0, 300)
         } catch {
           return ''
         }

@@ -2,12 +2,10 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// Reexport do tipo do gate Ô Vila — histórico de regressão: este export
-// já sumiu 15× em patches e quebrou agent.ts, action-proposal-card.tsx,
-// ovila-gate.ts e AssistenteVila.tsx. A definição vive em ovila-types.ts;
-// NUNCA remova esta linha.
+// Ô Vila Gate: a ação extraída do fence ```o-vila-acao``` trafega com este tipo.
+// Reexport em duas linhas (import type + export type) — o export direto
+// `export type { X } from` disparou TS2304 em builds anteriores.
 import type { AgentActionProposal } from './ovila-types'
-
 export type { AgentActionProposal }
 
 export interface OpenAIChatResult {
@@ -55,8 +53,9 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  // Texto do pedido de documento detectado na mensagem (flag booleana é sempre
-  // undefined — a presença da string é a marcação, ver assistant-document-intent.ts).
+  // Pedido de documento detectado na fala do usuário (ex.: "gerar PDF").
+  // Export buttons aparecem SOMENTE quando docRequest está preenchido
+  // (assistant-document-intent.ts — decisão do usuário 22/11).
   docRequest?: string
 }
 
