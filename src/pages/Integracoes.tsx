@@ -94,8 +94,6 @@ import { readInterCertificateFile } from '@/services/inter-certificates'
 export function Integracoes() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const validTabs = ['asaas', 'inter', 'google', 'services', 'whatsapp', 'fiscal', 'webhook']
-  const initialTab = tabParam && validTabs.includes(tabParam) ? tabParam : 'asaas'
   const [activeTab, setActiveTab] = useState(initialTab)
 
   useEffect(() => {
@@ -103,6 +101,541 @@ export function Integracoes() {
       setActiveTab(tabParam)
     }
   }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
+  const { isAdmin } = useAuth()
+=======
+  const { isAdmin } = useAuth()
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
+  const { isAdmin } = useAuth()
+  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+}
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+=======
+  const { isAdmin } = useAuth()
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
+  const { isAdmin } = useAuth()
+  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
+  const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
+  const [clients, setClients] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+=======
+
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
+  const { isAdmin } = useAuth()
+  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
+  const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
+  const [clients, setClients] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
+  const { isAdmin } = useAuth()
+=======
+  const { isAdmin } = useAuth()
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+    setSearchParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set('tab', val)
+        return p
+      },
+      { replace: true },
+    )
+  }
+
+  const { isAdmin } = useAuth()
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+}
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+
+  const handleTabChange = (val: string) => {
+=======
+  const { isAdmin } = useAuth()
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+    setActiveTab(val)
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  const [activeTab, setActiveTab] = useState(initialTab)
+
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+
+  const handleTabChange = (val: string) => {
+=======
+  useEffect(() => {
+    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam)
+    }
+  }, [tabParam])
+=======
+  }
+
+  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
+  */
+=======
   const [activeTab, setActiveTab] = useState(initialTab)
 
   useEffect(() => {
