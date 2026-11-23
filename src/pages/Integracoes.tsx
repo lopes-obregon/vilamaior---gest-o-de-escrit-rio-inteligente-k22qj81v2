@@ -86,696 +86,13 @@ import { interService, type InterConfig, type InterTestResult } from '@/services
 import {
   INTER_PRODUCTION_BASE_URL,
   INTER_SANDBOX_BASE_URL,
+  INTER_DEFAULT_ENDPOINT_PATH,
   resolveInterEndpointPath,
 } from '@/services/inter-endpoints'
 import type { InterCertificateFileReadResult } from '@/services/inter-certificates'
 import { readInterCertificateFile } from '@/services/inter-certificates'
+import { INTER_CERTIFICATE_ACCEPT } from '@/services/inter-certificates'
 
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-}
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-}
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
-  const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
-  const [clients, setClients] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-=======
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-}
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
-  const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
-  const [clients, setClients] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-
-  // WhatsApp State
-=======
 export function Integracoes() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
@@ -788,651 +105,8 @@ export function Integracoes() {
     if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
       setActiveTab(tabParam)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
-  const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
-  const [clients, setClients] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-
-  // WhatsApp State
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-}
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
-  const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
-  const [clients, setClients] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-=======
-
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-  const [integrations, setIntegrations] = useState<IntegrationServiceConfig[]>([])
-  const [fiscalDocs, setFiscalDocs] = useState<FiscalDocument[]>([])
-  const [clients, setClients] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-}
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-    setSearchParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        p.set('tab', val)
-        return p
-      },
-      { replace: true },
-    )
-  }
-
-  const { isAdmin } = useAuth()
-=======
-  const { isAdmin } = useAuth()
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-    setActiveTab(val)
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  const [activeTab, setActiveTab] = useState(initialTab)
-
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-
-  const handleTabChange = (val: string) => {
-=======
-  useEffect(() => {
-    if (tabParam && validTabs.includes(tabParam) && tabParam !== activeTab) {
-      setActiveTab(tabParam)
-    }
-  }, [tabParam])
-=======
-  }
-
-  // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
-  */
 
   const handleTabChange = (val: string) => {
     setActiveTab(val)
@@ -1528,7 +202,7 @@ export function Integracoes() {
 
   // Banco Inter State
   const [interConfig, setInterConfig] = useState<InterConfig | null>(null)
-  const [interBaseUrl, setInterBaseUrl] = useState('https://cdpj.partners.bancointer.com.br')
+  const [interBaseUrl, setInterBaseUrl] = useState(INTER_PRODUCTION_BASE_URL)
   const [interClientId, setInterClientId] = useState('')
   const [interClientSecretInput, setInterClientSecretInput] = useState('')
   const [interCertPemInput, setInterCertPemInput] = useState('')
@@ -1536,9 +210,7 @@ export function Integracoes() {
   const [interPixKeyInput, setInterPixKeyInput] = useState('')
   const [interAccountNumberInput, setInterAccountNumberInput] = useState('')
   const [interEnvironment, setInterEnvironment] = useState<'sandbox' | 'production'>('production')
-  const [interEndpointPath, setInterEndpointPath] = useState(
-    '/banking/v2/webhooks/{tipoWebhook}',
-  )
+  const [interEndpointPath, setInterEndpointPath] = useState(INTER_DEFAULT_ENDPOINT_PATH)
   const [interHttpMethod, setInterHttpMethod] = useState<'PUT' | 'POST' | 'GET' | 'DELETE'>('PUT')
   const [interPfxPasswordInput, setInterPfxPasswordInput] = useState('')
   const [interDefaultProvider, setInterDefaultProvider] = useState<'asaas' | 'inter'>('asaas')
@@ -1582,28 +254,21 @@ export function Integracoes() {
 
   // R1: trocar o Ambiente auto-preenche a URL base com o endereço oficial
   // (Produção ou Sandbox). O campo continua 100% editável à mão — este
-  // preenchimento só roda NO MOMENTO da troca do select, nunca sobrescreve
-  // uma edição em andamento (não é efeito colateral, é ação explícita).
+  // preenchimento roda só NO MOMENTO da troca do select (ação explícita do
+  // usuário), preservando um path editado além do domínio.
   const handleInterEnvironmentChange = (val: 'sandbox' | 'production') => {
     setInterEnvironment(val)
-    // Preserva um path editado pelo usuário além do domínio (ex.:
-    // https://cdpj.../banking/v2/webhooks/boleto → troca só o domínio).
     let editedPath = ''
     try {
       const parsed = new URL(interBaseUrl)
       if (parsed.pathname && parsed.pathname !== '/') editedPath = parsed.pathname
     } catch (_) {
-      // Sem protocolo: trata tudo após a primeira '/' como path.
       const slash = interBaseUrl.indexOf('/')
       if (slash > -1) editedPath = interBaseUrl.slice(slash)
     }
     const base = val === 'sandbox' ? INTER_SANDBOX_BASE_URL : INTER_PRODUCTION_BASE_URL
     setInterBaseUrl(editedPath ? `${base}${editedPath}` : base)
   }
-  /*
-=======
-
-  */
 
   // R2: leitura de arquivo de certificado/chave anexado, gravando no MESMO
   // campo de texto PEM já persistido no backend (cert_pem / key_pem).
@@ -2091,6 +756,8 @@ export function Integracoes() {
       interConfig?.has_cert &&
       interConfig?.has_key),
   )
+  const hasInterCertSaved = Boolean(interConfig?.has_cert) || interCertPemInput.trim().length > 0
+  const hasInterKeySaved = Boolean(interConfig?.has_key) || interKeyPemInput.trim().length > 0
 
   const handleSaveInterConfig = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -2471,92 +1138,25 @@ export function Integracoes() {
                     </div>
                   </CardHeader>
 
-                  <CardContent className="pt-5 space-y-5 text-xs">
-                    {/* Alerta de erro recente na Sincronização */}
-                    {asaasSyncError && (
-                      <div className="p-3.5 rounded-lg border border-rose-300 bg-rose-50 text-rose-900 text-xs flex items-start justify-between gap-2.5">
-                        <div className="flex items-start gap-2.5">
-                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                          <div className="space-y-0.5">
-                            <p className="font-semibold text-rose-950">
-                              Não foi possível sincronizar os clientes
-                            </p>
-                            <p className="text-[11px] text-rose-800 leading-relaxed">
-                              {asaasSyncError}
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setAsaasSyncError(null)}
-                          className="h-6 px-1.5 text-rose-700 hover:bg-rose-100 hover:text-rose-900 text-[10px]"
-                        >
-                          Fechar
-                        </Button>
-                      </div>
-                    )}
-
-                    {/* Feedback do Teste de Conexão */}
-                    {asaasTestResult && (
-                      <div
-                        className={`p-3.5 rounded-lg border text-xs flex items-start gap-2.5 ${
-                          asaasTestResult.success
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                            : asaasTestResult.status_code === 401
-                              ? 'bg-rose-50 border-rose-300 text-rose-900'
-                              : asaasTestResult.status_code === 403
-                                ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                : 'bg-rose-50 border-rose-200 text-rose-900'
-                        }`}
-                      >
-                        {asaasTestResult.success ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        ) : (
-                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        )}
-                        <div className="space-y-0.5">
-                          <p className="font-semibold">
-                            {asaasTestResult.success
-                              ? 'Conexão Estabelecida com Sucesso!'
-                              : asaasTestResult.status_code === 401
-                                ? 'Chave de API Inválida ou Não Autorizada (HTTP 401)'
-                                : asaasTestResult.status_code === 403
-                                  ? 'Acesso Negado (HTTP 403)'
-                                  : 'Falha na Comunicação com o Servidor Asaas'}
-                          </p>
-                          <p className="text-[11px] leading-relaxed">{asaasTestResult.message}</p>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Formulário de Configuração */}
-                    <form onSubmit={handleSaveAsaasConfig} className="space-y-4">
+                  <CardContent className="pt-5">
+                    <form onSubmit={handleSaveAsaasConfig} className="space-y-4 text-xs">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1 sm:col-span-2">
-                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
-                            <span>URL Base da API do Asaas</span>
-                            <span className="text-[10px] text-slate-400 font-normal">
-                              Defina conforme sua conta (Sandbox ou Produção)
-                            </span>
-                          </Label>
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">URL Base</Label>
                           <Input
                             value={asaasBaseUrl}
                             onChange={(e) => setAsaasBaseUrl(e.target.value)}
-                            placeholder="https://api.asaas.com"
+                            placeholder="https://api.asaas.com/v3"
                             className="font-mono text-xs"
-                            required
                           />
                           <p className="text-[10px] text-slate-400">
-                            Exemplos: <code>https://api.asaas.com</code> (Produção) ou{' '}
-                            <code>https://api-sandbox.asaas.com</code> (Ambiente de Testes).
+                            Produção oficial: https://api.asaas.com/v3
                           </p>
                         </div>
 
                         <div className="space-y-1">
                           <Label className="text-xs font-semibold text-slate-800">
-                            Ambiente da Chave
+                            Ambiente do Asaas
                           </Label>
                           <Select
                             value={asaasEnvironment || 'production'}
@@ -2575,7 +1175,7 @@ export function Integracoes() {
                           </p>
                         </div>
 
-                        <div className="space-y-1">
+                        <div className="space-y-1 sm:col-span-2">
                           <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
                             <span>Chave de API (access_token)</span>
                             {asaasConfig?.has_api_key && (
@@ -2691,117 +1291,118 @@ export function Integracoes() {
                           </div>
                         </div>
 
-                        {/* Listagem de Detalhes de Erro e Atenção com description da documentação */}
-                        {Array.isArray(asaasLastSyncResult.details) &&
-                          (asaasLastSyncResult.details || []).filter(
-                            (d) => d && (d.status === 'error' || d.error || d.reason),
-                          ).length > 0 && (
-                            <div className="space-y-2 pt-2 border-t border-slate-100">
-                              <p className="font-bold text-rose-900 text-xs flex items-center gap-1.5">
-                                <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-                                Detalhamento de Ocorrências &amp; Erros da API:
-                              </p>
-                              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                                {(asaasLastSyncResult.details || [])
-                                  .filter((d) => d && (d.status === 'error' || d.error || d.reason))
-                                  .map((item, idx) => (
-                                    <div
-                                      key={idx}
-                                      className="p-2.5 bg-rose-50/80 rounded-md border border-rose-200 text-[11px] text-rose-950"
-                                    >
-                                      <div className="flex items-center justify-between font-semibold">
-                                        <span>{item.name || 'Cliente sem nome'}</span>
-                                        {item.cpfCnpj && (
-                                          <span className="font-mono text-[10px] text-rose-800">
-                                            {item.cpfCnpj}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="mt-0.5 text-rose-800 text-[11px] leading-relaxed">
-                                        {item.error ||
-                                          item.reason ||
-                                          item.note ||
-                                          'Ocorrência registrada durante a sincronização'}
-                                      </p>
-                                    </div>
-                                  ))}
+                        {asaasLastSyncResult.details && asaasLastSyncResult.details.length > 0 && (
+                          <div className="border border-slate-100 rounded-lg divide-y divide-slate-50 max-h-48 overflow-y-auto">
+                            {asaasLastSyncResult.details.map((d, i) => (
+                              <div
+                                key={`${d.client_id}-${i}`}
+                                className="p-2 flex items-center justify-between gap-2"
+                              >
+                                <span className="truncate text-[11px] text-slate-700">
+                                  {d.name}
+                                </span>
+                                <Badge
+                                  variant="outline"
+                                  className={`text-[9px] ${
+                                    d.status === 'created'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : d.status === 'updated'
+                                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                        : d.status === 'ignored'
+                                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                                  }`}
+                                >
+                                  {d.status === 'created'
+                                    ? 'Criado'
+                                    : d.status === 'updated'
+                                      ? 'Atualizado'
+                                      : d.status === 'ignored'
+                                        ? 'Ignorado'
+                                        : 'Erro'}
+                                </Badge>
                               </div>
-                            </div>
-                          )}
+                            ))}
+                          </div>
+                        )}
                       </>
                     ) : (
                       <div className="text-center py-6 text-slate-400">
-                        <Building className="w-8 h-8 mx-auto text-slate-300 mb-1.5" />
-                        <p>Nenhum resumo de sincronização gravado até o momento.</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Após configurar a URL e Chave, clique em "Sincronizar Clientes Agora".
+                        <Info className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                        <p>
+                          Nenhuma sincronização registrada. Configure a chave de API e clique em
+                          "Sincronizar Clientes Agora".
                         </p>
+                      </div>
+                    )}
+
+                    {asaasSyncError && (
+                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 flex items-start gap-2">
+                        <XCircle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                        <span>{asaasSyncError}</span>
                       </div>
                     )}
                   </CardContent>
                 </Card>
               </div>
 
-              {/* Coluna 3: Guia de Integração em 3 Passos */}
-              <div className="space-y-4">
-                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
-                  <CardHeader className="pb-3">
+              {/* Coluna 3: Dicas & Status */}
+              <div className="space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
                     <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                      Guia de Configuração em 3 Passos
+                      <Info className="w-4 h-4 text-blue-700" />
+                      Como Conectar
                     </CardTitle>
-                    <CardDescription className="text-xs text-slate-500">
-                      Siga as etapas para habilitar a comunicação segura com o Asaas.
-                    </CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-3 text-xs text-slate-600">
+                  <CardContent className="pt-4 space-y-3 text-[11px] text-slate-600">
                     <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
                       <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 1. URL Base
-                        da API
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> 1. Gerar
+                        Chave
                       </p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Informe o endereço do endpoint da sua conta. Em produção utilize{' '}
-                        <code>https://api.asaas.com</code> ou sandbox{' '}
-                        <code>https://api-sandbox.asaas.com</code> para testes.
+                      <p className="text-slate-500 leading-relaxed">
+                        No painel Asaas (Configurações &gt; Integrações), gere uma chave de API e
+                        cole no campo ao lado.
+                      </p>
+                    </div>
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 2. Testar
+                        Conexão
+                      </p>
+                      <p className="text-slate-500 leading-relaxed">
+                        Clique em "Testar Conexão" para validar a chave e a URL base antes de
+                        sincronizar.
+                      </p>
+                    </div>
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 3.
+                        Sincronizar
+                      </p>
+                      <p className="text-slate-500 leading-relaxed">
+                        Clique em "Sincronizar Clientes Agora" para enviar os cadastros com CPF/CNPJ
+                        ao Asaas.
                       </p>
                     </div>
 
-                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 2. Chave de
-                        API (access_token)
-                      </p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        No painel Asaas, acesse{' '}
-                        <strong>Configurações da conta &gt; Integrações &gt; Chaves de API</strong>{' '}
-                        e gere uma chave. Cole no campo correspondente e salve. A chave fica
-                        mascarada por segurança.
-                      </p>
-                    </div>
-
-                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> 3. Testar
-                        &amp; Sincronizar
-                      </p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed">
-                        Clique em <strong>Testar Conexão</strong> para validar a autenticação.
-                        Depois clique em <strong>Sincronizar Clientes Agora</strong> para criar ou
-                        vincular clientes existentes pelo CPF/CNPJ.
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-blue-50/60 rounded-lg border border-blue-200/60 text-[11px] text-blue-900 space-y-1">
-                      <p className="font-bold flex items-center gap-1">
-                        <Info className="w-3.5 h-3.5 text-blue-700" /> Regra anti-duplicidade:
-                      </p>
-                      <p className="text-slate-600 text-[10px] leading-relaxed">
-                        Antes de criar um cliente no Asaas, o sistema busca na API se o CPF/CNPJ já
-                        existe (<code>GET /v3/customers?cpfCnpj=...</code>). Se já existir, vincula
-                        o <code>asaas_customer_id</code> sem criar duplicidade.
-                      </p>
-                    </div>
+                    {asaasTestResult && (
+                      <div
+                        className={`p-2.5 rounded-lg border text-[11px] flex items-start gap-2 ${
+                          asaasTestResult.success
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-rose-50 border-rose-200 text-rose-800'
+                        }`}
+                      >
+                        {asaasTestResult.success ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        ) : (
+                          <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        )}
+                        <span>{asaasTestResult.message}</span>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </div>
@@ -2809,16 +1410,16 @@ export function Integracoes() {
           </ErrorBoundary>
         </TabsContent>
 
-        {/* TAB BANCO INTER (BOLETO E PIX) */}
+        {/* TAB BANCO INTER */}
         <TabsContent value="inter" className="space-y-6">
           <ErrorBoundary
             inline
             fallbackTitle="Instabilidade na aba Banco Inter"
-            fallbackMessage="Ocorreu uma falha ao renderizar as configurações do Banco Inter."
+            fallbackMessage="Ocorreu uma falha ao renderizar as configurações do Banco Inter. Você pode tentar recarregar esta aba."
             onReset={loadInterData}
           >
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Colunas 1 e 2: Formulário e Ações */}
+              {/* Colunas 1 e 2: Formulário */}
               <div className="lg:col-span-2 space-y-6">
                 <Card className="border-slate-200 shadow-xs bg-white">
                   <CardHeader className="pb-3 border-b border-slate-100">
@@ -2834,167 +1435,51 @@ export function Integracoes() {
                             }
                           >
                             {hasInterConfigured
-                              ? '● Banco Inter Conectado'
+                              ? '● Credenciais Configuradas'
                               : '○ Configuração Pendente'}
                           </Badge>
                           <Badge
                             variant="outline"
-                            className="bg-orange-50 text-orange-700 border-orange-200 text-[10px] font-bold uppercase"
+                            className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold uppercase"
                           >
                             {interEnvironment === 'sandbox'
                               ? 'Ambiente Sandbox'
                               : 'Ambiente Produção'}
                           </Badge>
-                          {interDefaultProvider === 'inter' && (
-                            <Badge className="bg-orange-600 text-white text-[10px] font-bold">
-                              Provedor Preferido
-                            </Badge>
-                          )}
                         </div>
                         <CardTitle className="text-lg font-bold text-slate-900 mt-1">
-                          Integração com Banco Inter (Boleto &amp; Pix)
+                          Banco Inter — Cobrança (Boleto & Pix)
                         </CardTitle>
                         <CardDescription className="text-xs text-slate-500">
-                          Emissão de cobranças bancárias com mTLS, baixa automática de faturas e
-                          chave Pix integrada.
+                          Geração de boletos e Pix Copia e Cola com baixa automática via webhook do
+                          Inter.
                         </CardDescription>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={handleTestInterConnection}
-                          disabled={interTesting || interLoading}
-                          className="text-xs font-semibold"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 mr-1.5 ${interTesting ? 'animate-spin' : ''}`}
-                          />
-                          {interTesting ? 'Testando...' : 'Testar Conexão OAuth'}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => handleSetPreferredProvider('inter')}
-                          disabled={!hasInterConfigured || interDefaultProvider === 'inter'}
-                          className="bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold"
-                        >
-                          {interDefaultProvider === 'inter'
-                            ? '✓ Provedor Ativo'
-                            : 'Definir como Preferido'}
-                        </Button>
-                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleTestInterConnection}
+                        disabled={interTesting || interLoading}
+                        className="text-xs font-semibold"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 mr-1.5 ${interTesting ? 'animate-spin' : ''}`}
+                        />
+                        {interTesting ? 'Testando...' : 'Testar Conexão'}
+                      </Button>
                     </div>
                   </CardHeader>
 
-                  <CardContent className="pt-5 space-y-5 text-xs">
-                    {/* Alerta de Preferência de Pagamento */}
-                    <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-slate-900 text-xs">
-                          Provedor Padrão do Escritório para Novas Cobranças:
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {interDefaultProvider === 'inter'
-                            ? 'Banco Inter está configurado como preferido para geração de cobranças.'
-                            : 'Asaas está configurado como preferido para geração de cobranças.'}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={interDefaultProvider === 'inter' ? 'default' : 'outline'}
-                          onClick={() => handleSetPreferredProvider('inter')}
-                          className={
-                            interDefaultProvider === 'inter'
-                              ? 'bg-orange-600 hover:bg-orange-700 text-white text-xs'
-                              : 'text-xs'
-                          }
-                        >
-                          Banco Inter
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={interDefaultProvider === 'asaas' ? 'default' : 'outline'}
-                          onClick={() => handleSetPreferredProvider('asaas')}
-                          className={
-                            interDefaultProvider === 'asaas'
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs'
-                              : 'text-xs'
-                          }
-                        >
-                          Asaas
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Feedback do Teste de Conexão */}
-                    {interTestResult && (
-                      <div
-                        className={`p-3.5 rounded-lg border text-xs flex items-start gap-2.5 ${
-                          interTestResult.success
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                            : interTestResult.status_code === 401
-                              ? 'bg-rose-50 border-rose-300 text-rose-900'
-                              : interTestResult.status_code === 403
-                                ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                : 'bg-rose-50 border-rose-200 text-rose-900'
-                        }`}
-                      >
-                        {interTestResult.success ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        ) : (
-                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        )}
-                        <div className="space-y-0.5">
-                          <p className="font-semibold">
-                            {interTestResult.success
-                              ? 'Conexão com Banco Inter estabelecida com sucesso!'
-                              : interTestResult.status_code === 401
-                                ? 'Credenciais Inválidas no Banco Inter (HTTP 401)'
-                                : interTestResult.status_code === 403
-                                  ? 'Escopos insuficientes ou Acesso Negado (HTTP 403)'
-                                  : 'Falha na Comunicação com Banco Inter'}
-                          </p>
-                          <p className="text-[11px] leading-relaxed">{interTestResult.message}</p>
-                          {interTestResult.scope && (
-                            <p className="text-[10px] font-mono text-slate-600 mt-1">
-                              Escopos autorizados: {interTestResult.scope}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Formulário de Configuração do Inter */}
-                    <form onSubmit={handleSaveInterConfig} className="space-y-4">
+                  <CardContent className="pt-5">
+                    <form onSubmit={handleSaveInterConfig} className="space-y-4 text-xs">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1 sm:col-span-2">
-                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
-                            <span>URL Base da API do Banco Inter</span>
-                            <span className="text-[10px] text-slate-400 font-normal">
-                              Preenchida ao trocar o Ambiente — editável à mão
-                            </span>
-                          </Label>
-                          <Input
-                            value={interBaseUrl}
-                            onChange={(e) => setInterBaseUrl(e.target.value)}
-                            placeholder={INTER_PRODUCTION_BASE_URL}
-                            className="font-mono text-xs"
-                            required
-                          />
-                          <p className="text-[10px] text-slate-400">
-                            Produção: <code>{INTER_PRODUCTION_BASE_URL}</code> | Sandbox:{' '}
-                            <code>{INTER_SANDBOX_BASE_URL}</code>
-                          </p>
-                        </div>
-
+                        {/* R1: Ambiente com auto-preenchimento da URL base */}
                         <div className="space-y-1">
-                          <Label className="text-xs font-semibold text-slate-800">Ambiente</Label>
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Ambiente do Banco Inter
+                          </Label>
                           <Select
                             value={interEnvironment || 'production'}
                             onValueChange={(val: any) => handleInterEnvironmentChange(val)}
@@ -3007,36 +1492,38 @@ export function Integracoes() {
                               <SelectItem value="sandbox">Sandbox (Testes)</SelectItem>
                             </SelectContent>
                           </Select>
+                          <p className="text-[10px] text-slate-400">
+                            Trocar o ambiente auto-preenche a URL base abaixo (editável).
+                          </p>
                         </div>
 
                         <div className="space-y-1">
-                          <Label className="text-xs font-semibold text-slate-800">
-                            Número da Conta Corrente Inter (Opcional)
-                          </Label>
+                          <Label className="text-xs font-semibold text-slate-800">URL Base</Label>
                           <Input
-                            value={interAccountNumberInput}
-                            onChange={(e) => setInterAccountNumberInput(e.target.value)}
-                            placeholder="Ex: 12345678-9"
+                            value={interBaseUrl}
+                            onChange={(e) => setInterBaseUrl(e.target.value)}
+                            placeholder={INTER_PRODUCTION_BASE_URL}
                             className="font-mono text-xs"
                           />
+                          <p className="text-[10px] text-slate-400">
+                            Produção: {INTER_PRODUCTION_BASE_URL} · Sandbox:{' '}
+                            {INTER_SANDBOX_BASE_URL}
+                          </p>
                         </div>
 
                         <div className="space-y-1">
-                          <Label className="text-xs font-semibold text-slate-800">
-                            Client ID da Aplicação Inter
-                          </Label>
+                          <Label className="text-xs font-semibold text-slate-800">Client ID</Label>
                           <Input
                             value={interClientId}
                             onChange={(e) => setInterClientId(e.target.value)}
-                            placeholder="Ex: 9283e32b-34a1-43fd-88a2-..."
+                            placeholder="ID da aplicação criada no Internet Banking"
                             className="font-mono text-xs"
-                            required
                           />
                         </div>
 
                         <div className="space-y-1">
                           <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
-                            <span>Client Secret da Aplicação Inter</span>
+                            <span>Client Secret</span>
                             {interConfig?.has_client_secret && (
                               <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                                 Atual: {interConfig?.masked_client_secret}
@@ -3049,205 +1536,175 @@ export function Integracoes() {
                             onChange={(e) => setInterClientSecretInput(e.target.value)}
                             placeholder={
                               interConfig?.has_client_secret
-                                ? '●●●●●●●●●● (Digite para alterar)'
-                                : 'Insira o Client Secret'
+                                ? '●●●●●●●●●● (Digite um novo para alterar)'
+                                : 'Secret da aplicação'
                             }
                             className="font-mono text-xs"
                           />
                         </div>
 
-                        <div className="space-y-1 sm:col-span-2">
+                        <div className="space-y-1">
                           <Label className="text-xs font-semibold text-slate-800">
-                            Chave Pix Vinculada à Conta Inter (Opcional)
+                            Chave Pix (recebimento)
                           </Label>
                           <Input
                             value={interPixKeyInput}
                             onChange={(e) => setInterPixKeyInput(e.target.value)}
-                            placeholder="Ex: financeiro@escritorio.com.br ou CNPJ"
+                            placeholder="CNPJ do escritório ou chave aleatória"
                             className="font-mono text-xs"
                           />
-                          <p className="text-[10px] text-slate-400">
-                            Utilizada para cobranças com QR Code Pix integrado no Banco Inter.
-                          </p>
                         </div>
 
-                        <div className="space-y-1 sm:col-span-2">
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Número da Conta (com dígito)
+                          </Label>
+                          <Input
+                            value={interAccountNumberInput}
+                            onChange={(e) => setInterAccountNumberInput(e.target.value)}
+                            placeholder="Ex.: 12345678-9"
+                            className="font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {/* R2: Certificados — colar OU anexar arquivo */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                        <div className="space-y-1">
                           <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
-                            <span>Certificado Digital mTLS (.crt / .pem)</span>
-                            {interConfig?.has_cert && (
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
-                              >
+                            <span>Certificado (cert.crt / .pem)</span>
+                            {hasInterCertSaved && (
+                              <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0 h-4">
                                 Certificado Salvo
                               </Badge>
                             )}
                           </Label>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 rounded-md px-2.5 py-1.5 cursor-pointer hover:bg-slate-50 transition-colors">
-                              <Paperclip className="w-3.5 h-3.5 text-slate-500" />
-                              Anexar arquivo
-                              <input
-                                type="file"
-                                accept=".crt,.pem,.cer,.key"
-                                className="hidden"
-                                onChange={(e) => handleInterCertificateFile(e, 'cert')}
-                              />
-                            </label>
-                            <span className="text-[10px] text-slate-400">
-                              ou cole o conteúdo PEM abaixo (.crt, .pem, .cer)
-                            </span>
-                          </div>
                           <Textarea
-                            rows={3}
                             value={interCertPemInput}
                             onChange={(e) => setInterCertPemInput(e.target.value)}
                             placeholder={
                               interConfig?.has_cert
-                                ? '-----BEGIN CERTIFICATE-----\n[Certificado já cadastrado no sistema. Anexe um arquivo ou cole novo conteúdo para substituir]\n-----END CERTIFICATE-----'
-                                : '-----BEGIN CERTIFICATE-----\nAnexe o arquivo .crt/.pem ou cole o conteúdo completo do seu certificado público PEM\n-----END CERTIFICATE-----'
+                                ? '●●● (certificado já salvo — cole um novo para alterar)'
+                                : '-----BEGIN CERTIFICATE----- ...'
                             }
-                            className="font-mono text-xs"
+                            rows={3}
+                            className="font-mono text-[10px]"
                           />
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="file"
+                              accept={INTER_CERTIFICATE_ACCEPT}
+                              onChange={(e) => handleInterCertificateFile(e, 'cert')}
+                              className="text-[10px] h-7 file:text-[10px] file:px-2 file:py-0.5"
+                            />
+                          </div>
                         </div>
 
-                        <div className="space-y-1 sm:col-span-2">
+                        <div className="space-y-1">
                           <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
-                            <span>Chave Privada mTLS (.key / .pem)</span>
-                            {interConfig?.has_key && (
-                              <Badge
-                                variant="outline"
-                                className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
-                              >
+                            <span>Chave Privada (key.key / .pem)</span>
+                            {hasInterKeySaved && (
+                              <Badge className="bg-emerald-600 text-white text-[9px] px-1.5 py-0 h-4">
                                 Chave Privada Salva
                               </Badge>
                             )}
                           </Label>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 rounded-md px-2.5 py-1.5 cursor-pointer hover:bg-slate-50 transition-colors">
-                              <Paperclip className="w-3.5 h-3.5 text-slate-500" />
-                              Anexar arquivo
-                              <input
-                                type="file"
-                                accept=".key,.pem"
-                                className="hidden"
-                                onChange={(e) => handleInterCertificateFile(e, 'key')}
-                              />
-                            </label>
-                            <span className="text-[10px] text-slate-400">
-                              ou cole o conteúdo PEM abaixo (.key, .pem)
-                            </span>
-                          </div>
                           <Textarea
-                            rows={3}
                             value={interKeyPemInput}
                             onChange={(e) => setInterKeyPemInput(e.target.value)}
                             placeholder={
                               interConfig?.has_key
-                                ? '-----BEGIN PRIVATE KEY-----\n[Chave privada já cadastrada no sistema. Anexe um arquivo ou cole nova chave para substituir]\n-----END PRIVATE KEY-----'
-                                : '-----BEGIN PRIVATE KEY-----\nAnexe o arquivo .key/.pem ou cole o conteúdo completo da sua chave privada PEM\n-----END PRIVATE KEY-----'
+                                ? '●●● (chave já salva — cole uma nova para alterar)'
+                                : '-----BEGIN PRIVATE KEY----- ...'
                             }
-                            className="font-mono text-xs"
+                            rows={3}
+                            className="font-mono text-[10px]"
                           />
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="file"
+                              accept={INTER_CERTIFICATE_ACCEPT}
+                              onChange={(e) => handleInterCertificateFile(e, 'key')}
+                              className="text-[10px] h-7 file:text-[10px] file:px-2 file:py-0.5"
+                            />
+                          </div>
                         </div>
 
                         <div className="space-y-1 sm:col-span-2">
-                          <Label className="text-xs font-semibold text-slate-800 flex items-center justify-between">
-                            <span>Senha do Certificado (.pfx / .p12) — Opcional</span>
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Senha do arquivo .pfx/.p12 (opcional)
                           </Label>
                           <Input
                             type="password"
                             value={interPfxPasswordInput}
                             onChange={(e) => setInterPfxPasswordInput(e.target.value)}
-                            placeholder="Somente se o certificado for enviado como .pfx/.p12"
+                            placeholder="Somente se o anexo for .pfx/.p12"
                             className="font-mono text-xs"
                           />
-                          <p className="text-[10px] text-slate-400">
-                            Guardada junto ao certificado para import futuro (a plataforma ainda não
-                            converte .pfx/.p12 para PEM automaticamente).
-                          </p>
-                        </div>
-
-                        {/* Aviso honesto (R2): o certificado NÃO é enviado na requisição hoje */}
-                        <div className="sm:col-span-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                          <p className="text-[11px] leading-relaxed text-amber-900 flex items-start gap-2">
-                            <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                            <span>
-                              <strong>Importante — limitação atual da plataforma:</strong> os
-                              certificados ficam armazenados no sistema (registro e uso futuro), mas
-                              <span className="font-semibold">
-                                {' '}
-                                ainda NÃO são enviados junto às requisições ao Banco Inter
-                              </span>
-                              . A infraestrutura de execução das chamadas ainda não suporta
-                              autenticação mTLS com certificado de cliente, e o teste de conexão
-                              continuará retornando a explicação de mTLS (e falhando) mesmo com
-                              credenciais corretas, até que a plataforma suporte esse recurso.
-                            </span>
-                          </p>
                         </div>
                       </div>
 
-                      {/* R1: path de endpoint separado da URL base + método HTTP do endpoint Inter */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-                        <div className="space-y-1 sm:col-span-2">
-                          <Label className="text-xs font-semibold text-slate-800">
-                            Path do Endpoint (separado da URL Base)
-                          </Label>
-                          <Input
-                            value={interEndpointPath}
-                            onChange={(e) => setInterEndpointPath(e.target.value)}
-                            placeholder="/banking/v2/webhooks/{tipoWebhook}"
-                            className="font-mono text-xs"
-                          />
-                          <p className="text-[10px] text-slate-400">
-                            Ex.: <code>/banking/v2/webhooks/{'{tipoWebhook}'}</code> — edite o path e
-                            preencha os parâmetros como <code>{'{tipoWebhook}'}</code> conforme o
-                            endpoint do Inter que será chamado. Mantido separado da URL base.
-                          </p>
-                        </div>
+                      <div className="p-2.5 bg-amber-50/70 rounded-lg border border-amber-200/70 text-[11px] text-amber-900 flex items-start gap-2">
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-700 mt-0.5 shrink-0" />
+                        <span>
+                          <strong>Aviso mTLS:</strong> a API do Banco Inter exige certificado
+                          digital (mTLS) em cada requisição. A plataforma atual grava e guarda as
+                          credenciais e os PEMs, mas o servidor de execução ainda não anexa
+                          certificado cliente às chamadas — a cobrança efetiva pelo Inter pode
+                          falhar. Enquanto isso, use o <strong>Asaas</strong> (aba ao lado) como
+                          provedor funcional.
+                        </span>
+                      </div>
+
+                      {/* R3: Método HTTP + path do endpoint separados da URL base */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
                         <div className="space-y-1">
                           <Label className="text-xs font-semibold text-slate-800">
-                            Método HTTP do Endpoint
+                            Método HTTP (webhook)
                           </Label>
                           <Select
                             value={interHttpMethod}
                             onValueChange={(val: any) => setInterHttpMethod(val)}
                           >
                             <SelectTrigger className="bg-white text-xs">
-                              <SelectValue placeholder="Selecione o método..." />
+                              <SelectValue placeholder="Método..." />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="PUT">PUT (ex.: cadastro de webhook)</SelectItem>
-                              <SelectItem value="POST">POST (ex.: token OAuth)</SelectItem>
-                              <SelectItem value="GET">GET (ex.: consultas)</SelectItem>
-                              <SelectItem value="DELETE">DELETE (ex.: remover webhook)</SelectItem>
+                              <SelectItem value="PUT">PUT (oficial p/ cadastrar)</SelectItem>
+                              <SelectItem value="POST">POST</SelectItem>
+                              <SelectItem value="GET">GET (consulta)</SelectItem>
+                              <SelectItem value="DELETE">DELETE (remover)</SelectItem>
                             </SelectContent>
                           </Select>
+                        </div>
+
+                        <div className="space-y-1 sm:col-span-2">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Path do Endpoint (separado da URL base)
+                          </Label>
+                          <Input
+                            value={interEndpointPath}
+                            onChange={(e) => setInterEndpointPath(e.target.value)}
+                            placeholder={INTER_DEFAULT_ENDPOINT_PATH}
+                            className="font-mono text-xs"
+                          />
                           <p className="text-[10px] text-slate-400">
-                            O token OAuth do Inter é POST; cadastro de webhook é PUT.
+                            Preencha {'{tipoWebhook}'} conforme o Inter (ex.: boleto.incluido,
+                            boleto.pago). O token OAuth é sempre POST em /oauth/v2/token.
                           </p>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                        <div className="text-[11px] text-slate-500">
-                          {interConfig?.last_sync ? (
-                            <span>
-                              Último handshake:{' '}
-                              <strong>
-                                {formatBRDateTime(interConfig?.last_sync, { fallback: 'Pendente' })}
-                              </strong>
-                            </span>
-                          ) : (
-                            <span>Nenhum teste de conexão executado ainda.</span>
-                          )}
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                          <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
+                          Credenciais armazenadas cifradas nas configurações do escritório.
                         </div>
 
                         <Button
                           type="submit"
                           disabled={interSaving}
-                          className="bg-orange-600 hover:bg-orange-700 text-white text-xs gap-1.5"
+                          className="bg-orange-700 hover:bg-orange-800 text-white text-xs gap-1.5"
                         >
                           {interSaving ? (
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -3262,71 +1719,157 @@ export function Integracoes() {
                 </Card>
               </div>
 
-              {/* Coluna 3: Guia e Requisitos */}
-                <div className="space-y-4">
-                  <Card className="border-slate-200 shadow-xs bg-slate-50/50">
-                    <CardHeader className="pb-3">
-                      <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-orange-600" />
-                        Como Obter as Credenciais Inter
-                      </CardTitle>
-                      <CardDescription className="text-xs text-slate-500">
-                        Requisitos da API de Cobrança e Pix do Banco Inter.
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-3 text-xs text-slate-600">
-                      <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                        <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 1. Internet
-                          Banking PJ
-                        </p>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
-                          Acesse sua conta PJ no Banco Inter e vá em{' '}
-                          <strong>Conta Digital PJ &gt; Gestão de Acessos &gt; APIs</strong>.
-                        </p>
+              {/* Coluna 3: Provedor preferido + dicas */}
+              <div className="space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <Sliders className="w-4 h-4 text-orange-700" />
+                      Provedor de Pagamento Preferido
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      Define qual emissor é usado ao enviar cobranças e faturas.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-4 space-y-3 text-xs">
+                    <div
+                      className={`p-3 rounded-lg border space-y-2 ${
+                        interDefaultProvider === 'asaas'
+                          ? 'bg-emerald-50/70 border-emerald-300'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <Building className="w-3.5 h-3.5 text-emerald-600" /> Asaas
+                        </span>
+                        {interDefaultProvider === 'asaas' && (
+                          <Badge className="bg-emerald-600 text-white text-[9px]">Em uso</Badge>
+                        )}
                       </div>
+                      <p className="text-[11px] text-slate-500">
+                        Provedor funcional: emite e dá baixa automática (webhook).
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={interDefaultProvider === 'asaas' || !hasAsaasConfigured}
+                        onClick={() => handleSetPreferredProvider('asaas')}
+                        className="text-[11px]"
+                      >
+                        Definir como preferido
+                      </Button>
+                    </div>
 
-                      <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                        <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 2. Criar
-                          Aplicação
-                        </p>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
-                          Crie uma nova aplicação e selecione os escopos de{' '}
-                          <strong>Cobrança (Boleto)</strong> e <strong>Pix</strong>. Faça o download
-                          do arquivo de certificados mTLS (.crt e .key).
-                        </p>
+                    <div
+                      className={`p-3 rounded-lg border space-y-2 ${
+                        interDefaultProvider === 'inter'
+                          ? 'bg-orange-50/70 border-orange-300'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                          <Building className="w-3.5 h-3.5 text-orange-600" /> Banco Inter
+                        </span>
+                        {interDefaultProvider === 'inter' && (
+                          <Badge className="bg-orange-600 text-white text-[9px]">Em uso</Badge>
+                        )}
                       </div>
+                      <p className="text-[11px] text-slate-500">
+                        Requer mTLS funcional — consulte o aviso na coluna ao lado.
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={interDefaultProvider === 'inter' || !hasInterConfigured}
+                        onClick={() => handleSetPreferredProvider('inter')}
+                        className="text-[11px]"
+                      >
+                        Definir como preferido
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
 
-                      <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
-                        <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 3. Client
-                          ID &amp; Secret
-                        </p>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
-                          Copie o Client ID e Client Secret gerados pelo Inter e cole nos campos ao
-                          lado junto com o conteúdo dos certificados PEM.
-                        </p>
-                      </div>
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <Info className="w-4 h-4 text-orange-700" />
+                      Como Conectar
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-4 space-y-3 text-[11px] text-slate-600">
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-orange-600"></span> 1.
+                        Aplicação no Inter
+                      </p>
+                      <p className="text-slate-500 leading-relaxed">
+                        No Internet Banking Inter (Desenvolvedor &gt; Aplicações), crie a aplicação
+                        e habilite o escopo de cobrança boleto/PIX.
+                      </p>
+                    </div>
 
-                      <div className="p-2.5 bg-orange-50/60 rounded-lg border border-orange-200/60 text-[11px] text-orange-950 space-y-1">
-                        <p className="font-bold flex items-center gap-1">
-                          <Info className="w-3.5 h-3.5 text-orange-700" /> Bolepix e Baixa Automática:
-                        </p>
-                        <p className="text-slate-600 text-[10px] leading-relaxed">
-                          As cobranças geradas geram tanto o código de barras tradicional quanto o QR
-                          Code Pix Copia e Cola. Quando o cliente paga, a fatura recebe baixa
-                          automática e gera o lançamento financeiro de receita.
-                        </p>
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span> 2.
+                        Certificados
+                      </p>
+                      <p className="text-slate-500 leading-relaxed">
+                        Baixe o certificado (.crt) e a chave privada (.key) gerados pelo Inter e
+                        anexe-os nos campos ao lado (ou cole o conteúdo PEM).
+                      </p>
+                    </div>
+
+                    <div className="p-3 bg-white rounded-lg border border-slate-200 space-y-1">
+                      <p className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> 3. Client
+                        ID & Secret
+                      </p>
+                      <p className="text-slate-500 leading-relaxed">
+                        Copie o Client ID e Client Secret gerados pelo Inter e cole nos campos ao
+                        lado junto com o conteúdo dos certificados PEM.
+                      </p>
+                    </div>
+
+                    <div className="p-2.5 bg-orange-50/60 rounded-lg border border-orange-200/60 text-[11px] text-orange-950 space-y-1">
+                      <p className="font-bold flex items-center gap-1">
+                        <Info className="w-3.5 h-3.5 text-orange-700" /> Bolepix e Baixa Automática:
+                      </p>
+                      <p className="text-slate-600 text-[10px] leading-relaxed">
+                        As cobranças geradas geram tanto o código de barras tradicional quanto o QR
+                        Code Pix Copia e Cola. Quando o cliente paga, a fatura recebe baixa
+                        automática e gera o lançamento financeiro de receita.
+                      </p>
+                    </div>
+
+                    {interTestResult && (
+                      <div
+                        className={`p-2.5 rounded-lg border text-[11px] flex items-start gap-2 ${
+                          interTestResult.success
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-rose-50 border-rose-200 text-rose-800'
+                        }`}
+                      >
+                        {interTestResult.success ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        ) : (
+                          <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        )}
+                        <span>{interTestResult.message}</span>
                       </div>
-                    </CardContent>
-                  </Card>
-                </div>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
             </div>
           </ErrorBoundary>
         </TabsContent>
 
+        {/* TAB GOOGLE CALENDAR */}
         <TabsContent value="google" className="space-y-6">
           <ErrorBoundary
             inline
@@ -3439,1027 +1982,286 @@ export function Integracoes() {
                             </span>
                           </div>
                           <div>
-                            <span className="text-emerald-700/80 block">
-                              Sincronização Automática:
-                            </span>
-                            <span className="font-semibold">
-                              Ativa (a cada 20 min + em tempo real)
+                            <span className="text-emerald-700/80 block">Calendário:</span>
+                            <span className="font-semibold font-mono">
+                              {googleStatus?.calendar_id || 'primary'}
                             </span>
                           </div>
-                        </div>
-                      </div>
-                    ) : googleStatus?.status === 'expirado' ? (
-                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-3">
-                            <AlertCircle className="w-8 h-8 text-amber-600 shrink-0" />
-                            <div>
-                              <p className="text-sm font-bold text-amber-950">
-                                Sessão do Google Calendar Expirada
-                              </p>
-                              <p className="text-xs text-amber-800 mt-0.5">
-                                {googleStatus?.last_error ||
-                                  'A autorização do Google expirou ou foi revogada. É necessário reconectar para retomar a sincronização.'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <Button
-                            size="sm"
-                            onClick={handleConnectGoogle}
-                            disabled={googleLoading}
-                            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
-                          >
-                            <RefreshCw className="w-3.5 h-3.5 mr-1" />
-                            Reconectar Conta
-                          </Button>
                         </div>
                       </div>
                     ) : (
-                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <p className="text-sm font-bold text-slate-900">
-                              Nenhuma conta Google conectada no momento
-                            </p>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              {googleStatus?.configured
-                                ? 'As credenciais OAuth estão configuradas. Clique no botão ao lado para autorizar o acesso.'
-                                : 'Para conectar, informe as credenciais OAuth abaixo ou configure via variáveis de ambiente.'}
-                            </p>
-                          </div>
-
-                          {googleStatus?.configured && (
-                            <Button
-                              onClick={handleConnectGoogle}
-                              disabled={googleLoading}
-                              className="bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold gap-1.5 shrink-0"
-                            >
-                              <Link2 className="w-3.5 h-3.5" />
-                              {googleLoading ? 'Abrindo Google...' : 'Conectar com Google'}
-                            </Button>
+                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-3">
+                        <Calendar className="w-10 h-10 text-slate-300 mx-auto" />
+                        <p className="text-sm text-slate-600 max-w-md mx-auto">
+                          Conecte uma conta Google para espelhar automaticamente a agenda do
+                          escritório. As credenciais OAuth do aplicativo devem estar configuradas
+                          (abaixo).
+                        </p>
+                        <Button
+                          onClick={handleConnectGoogle}
+                          disabled={googleLoading || !googleStatus?.configured}
+                          className="bg-blue-700 hover:bg-blue-800 text-white text-xs gap-1.5"
+                        >
+                          {googleLoading ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Link2 className="w-3.5 h-3.5" />
                           )}
-                        </div>
+                          {googleStatus?.configured
+                            ? 'Conectar com Google'
+                            : 'Configure as credenciais abaixo'}
+                        </Button>
                       </div>
                     )}
 
-                    {/* URI de Redirecionamento (Callback) para copiar */}
-                    <div className="space-y-1.5 bg-blue-50/60 p-3.5 rounded-lg border border-blue-200/60">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
-                          <Plug className="w-4 h-4 text-blue-700" />
-                          URI de Redirecionamento Autorizada (OAuth Callback)
-                        </Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => copyGoogleCallback(googleStatus?.callback_url || '')}
-                          className="h-7 text-[11px] text-blue-700 hover:text-blue-900 hover:bg-blue-100"
-                        >
-                          {copiedGoogleCallback ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 mr-1 text-emerald-600" /> Copiado!
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5 mr-1" /> Copiar URI
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                      <div className="p-2 bg-slate-900 text-slate-100 rounded-md font-mono text-[11px] break-all select-all">
-                        {googleStatus?.callback_url || 'Carregando URL de callback...'}
-                      </div>
-                      <p className="text-[10px] text-slate-500">
-                        Cadastre exatamente este endereço no campo{' '}
-                        <strong>"URIs de redirecionamento autorizados"</strong> no console do Google
-                        Cloud (APIs &amp; Serviços &gt; Credenciais).
-                      </p>
-                    </div>
-
-                    {/* Formulário de Credenciais OAuth (caso não use secrets do ambiente) */}
-                    <div className="space-y-3 pt-2 border-t border-slate-100">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h4 className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
-                            <Key className="w-4 h-4 text-slate-700" />
-                            Credenciais OAuth 2.0 do Google Cloud
-                          </h4>
-                          <p className="text-[11px] text-slate-500">
-                            {googleStatus?.using_env_credentials
-                              ? '✓ Credenciais carregadas das variáveis de ambiente (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).'
-                              : 'Insira o Client ID e Client Secret do seu projeto do Google Cloud caso não estejam configurados no ambiente.'}
-                          </p>
+                    {/* Credenciais OAuth */}
+                    <div className="pt-2 border-t border-slate-100 space-y-3">
+                      <Label className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                        Credenciais OAuth do Aplicativo (Google Cloud)
+                      </Label>
+                      {googleStatus?.configured && (
+                        <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] text-emerald-800 flex items-center gap-2">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Credenciais configuradas
+                          {googleStatus?.using_env_credentials
+                            ? ' via variáveis de ambiente do servidor.'
+                            : ' e salvas nas configurações do escritório.'}
                         </div>
-                      </div>
+                      )}
 
-                      <form onSubmit={handleSaveGoogleCreds} className="space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <Label className="text-xs font-semibold">Google Client ID</Label>
-                            <Input
-                              value={googleCredsForm.client_id}
-                              onChange={(e) =>
-                                setGoogleCredsForm({
-                                  ...googleCredsForm,
-                                  client_id: e.target.value,
-                                })
-                              }
-                              placeholder={
-                                googleStatus?.has_client_id
-                                  ? '●●●●●●●●●● (configurado)'
-                                  : 'Ex: 12345-abc.apps.googleusercontent.com'
-                              }
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <Label className="text-xs font-semibold">Google Client Secret</Label>
-                            <Input
-                              type="password"
-                              value={googleCredsForm.client_secret}
-                              onChange={(e) =>
-                                setGoogleCredsForm({
-                                  ...googleCredsForm,
-                                  client_secret: e.target.value,
-                                })
-                              }
-                              placeholder={
-                                googleStatus?.has_client_secret
-                                  ? '●●●●●●●●●● (configurado)'
-                                  : 'Ex: GOCSPX-xxxxxxxxxxxxx'
-                              }
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex justify-end gap-2 pt-1">
-                          <Button
-                            type="submit"
-                            disabled={savingGoogleCreds}
-                            className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
-                          >
-                            <Save className="w-3.5 h-3.5" />
-                            {savingGoogleCreds ? 'Salvando...' : 'Salvar Credenciais'}
-                          </Button>
-                        </div>
-                      </form>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Coluna 3: Guia de Setup Passo a Passo */}
-              <div className="space-y-4">
-                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
-                  <CardHeader className="pb-3">
-                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-blue-700" />
-                      Como configurar no Google Cloud
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3 text-xs text-slate-600">
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 1. Criar Projeto
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Acesse{' '}
-                        <a
-                          href="https://console.cloud.google.com"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-blue-600 hover:underline inline-flex items-center gap-0.5"
-                        >
-                          console.cloud.google.com <ExternalLink className="w-2.5 h-2.5" />
-                        </a>{' '}
-                        e crie um projeto (ex: <em>Vilamaior Contabilidade</em>).
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 2. Ativar
-                        Calendar API
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        No menu <strong>APIs e Serviços &gt; Biblioteca</strong>, busque por{' '}
-                        <strong>"Google Calendar API"</strong> e clique em <strong>Ativar</strong>.
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 3. Criar
-                        Credenciais OAuth
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Vá em{' '}
-                        <strong>Credenciais &gt; Criar credenciais &gt; ID do cliente OAuth</strong>
-                        . Tipo de aplicativo: <strong>Aplicativo da Web</strong>.
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-blue-600"></span> 4. Adicionar URI
-                        de Callback
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Cole a <strong>URI de Redirecionamento Autorizada</strong> (botão copiar
-                        acima) exatamente no campo do Google Cloud.
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-600"></span> 5. Conectar
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Cole o <strong>Client ID</strong> e <strong>Client Secret</strong> no
-                        formulário acima e clique em <strong>Conectar com Google</strong>.
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-
-            {/* Histórico e Auditoria de Sincronizações */}
-            <Card className="border-slate-200 shadow-xs bg-white">
-              <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
-                <div>
-                  <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-blue-600" />
-                    Histórico de Sincronizações do Google Calendar
-                  </CardTitle>
-                  <CardDescription className="text-xs text-slate-500">
-                    Auditoria de eventos enviados para o Google e importados da agenda externa.
-                  </CardDescription>
-                </div>
-                <Badge variant="outline" className="text-xs font-semibold">
-                  {googleLogs.length} registro(s)
-                </Badge>
-              </CardHeader>
-              <CardContent className="pt-4">
-                {googleLogs.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400 text-xs">
-                    <Calendar className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                    Nenhuma sincronização registrada ainda.
-                    <p className="text-slate-500 mt-1">
-                      Conecte sua conta do Google Calendar para ativar a sincronização bidirecional.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
-                        <tr>
-                          <th className="p-2.5">Status</th>
-                          <th className="p-2.5">Direção</th>
-                          <th className="p-2.5">Enviados (Push)</th>
-                          <th className="p-2.5">Recebidos (Pull)</th>
-                          <th className="p-2.5">Detalhes</th>
-                          <th className="p-2.5">Data/Hora</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {googleLogs.map((log) => (
-                          <tr key={log.id} className="hover:bg-slate-50/70">
-                            <td className="p-2.5">
-                              <Badge
-                                className={
-                                  log.status === 'sucesso'
-                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                    : log.status === 'aviso'
-                                      ? 'bg-amber-100 text-amber-800 border-amber-200'
-                                      : 'bg-rose-100 text-rose-800 border-rose-200'
-                                }
-                              >
-                                {log.status === 'sucesso'
-                                  ? '✓ Sucesso'
-                                  : log.status === 'aviso'
-                                    ? '⚠ Aviso'
-                                    : '✕ Erro'}
-                              </Badge>
-                            </td>
-                            <td className="p-2.5 font-medium">
-                              {log.direction === 'inbound'
-                                ? 'Google → Sistema'
-                                : log.direction === 'outbound'
-                                  ? 'Sistema → Google'
-                                  : 'Bidirecional'}
-                            </td>
-                            <td className="p-2.5 font-mono">{log.events_pushed ?? 0}</td>
-                            <td className="p-2.5 font-mono">{log.events_pulled ?? 0}</td>
-                            <td
-                              className="p-2.5 max-w-md truncate"
-                              title={log.details || log.error_message}
-                            >
-                              {log.error_message ? (
-                                <span className="text-rose-600 font-medium">
-                                  {log.error_message}
-                                </span>
-                              ) : (
-                                log.details || '-'
-                              )}
-                            </td>
-                            <td className="p-2.5 text-slate-500">
-                              {formatBRDateTime(log.created, { fallback: '-' })}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </ErrorBoundary>
-        </TabsContent>
-
-        {/* TAB WHATSAPP & Ô VILA */}
-        <TabsContent value="whatsapp" className="space-y-6">
-          <ErrorBoundary
-            inline
-            fallbackTitle="Instabilidade na aba WhatsApp & Ô Vila"
-            fallbackMessage="Ocorreu um problema ao carregar o módulo do WhatsApp. Suas conversas e dados continuam íntegros."
-            onReset={loadData}
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Coluna 1 e 2: Formulário de Configuração & Modo de Operação */}
-              <div className="lg:col-span-2 space-y-6">
-                <Card className="border-slate-200 shadow-xs bg-white">
-                  <CardHeader className="pb-3 border-b border-slate-100">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant="outline"
-                            className="bg-green-50 text-green-700 border-green-200 text-[10px] font-bold"
-                          >
-                            Triagem + Escalonamento
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold"
-                          >
-                            Agente Ô Vila!
-                          </Badge>
-                        </div>
-                        <CardTitle className="text-lg font-bold text-slate-900 mt-1">
-                          Conexão do WhatsApp & Agente Secretário
-                        </CardTitle>
-                        <CardDescription className="text-xs text-slate-500">
-                          Estrutura preparada para conexão futura. Conecte quando desejar sem
-                          retrabalho.
-                        </CardDescription>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={handleTestWhatsApp}
-                          disabled={waTesting}
-                          className="text-xs font-semibold"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 mr-1.5 ${waTesting ? 'animate-spin' : ''}`}
-                          />
-                          Testar Conexão
-                        </Button>
-                      </div>
-                    </div>
-                  </CardHeader>
-
-                  <CardContent className="pt-5">
-                    <form onSubmit={handleSaveWhatsAppConfig} className="space-y-5 text-xs">
-                      {/* Seleção do Modo de Conexão */}
-                      <div className="space-y-2 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
-                        <Label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                          <Radio className="w-4 h-4 text-green-600" />
-                          Modo de Conexão com o WhatsApp
-                        </Label>
-                        <Select
-                          value={waForm.provider || 'none'}
-                          onValueChange={(val: any) => setWaForm({ ...waForm, provider: val })}
-                        >
-                          <SelectTrigger className="bg-white">
-                            <SelectValue placeholder="Selecione o provedor..." />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">
-                              Não conectado (apenas estrutura pronta — recomendado agora)
-                            </SelectItem>
-                            <SelectItem value="meta_cloud">
-                              Meta WhatsApp Cloud API (Oficial / API do Facebook)
-                            </SelectItem>
-                            <SelectItem value="gateway">
-                              Gateway próprio (Evolution API / Z-API / Baileys)
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
-                          {waForm.provider === 'none'
-                            ? '✅ Modo seguro ativo: O sistema e o Ô Vila realizam triagem, categorizam leads e clientes e escalonam casos críticos internamente sem depender de gateway ou custos extras.'
-                            : waForm.provider === 'meta_cloud'
-                              ? '🔗 Conexão direta com a Meta: mensagens de resposta automática são despachadas via Graph API oficial do WhatsApp Business.'
-                              : '⚡ Conexão via Gateway alternativo: comunicação com a instância HTTP (ex: Evolution API) configurada no escritório.'}
-                        </p>
-                      </div>
-
-                      {/* URL do Webhook Pública */}
-                      <div className="space-y-1.5 bg-blue-50/60 p-3.5 rounded-lg border border-blue-200/60">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-xs font-bold text-blue-950 flex items-center gap-1.5">
-                            <Plug className="w-4 h-4 text-blue-700" />
-                            URL do Webhook Backend (Para cadastrar no painel da Meta / Gateway)
-                          </Label>
+                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-slate-700">
+                            URI de Redirecionamento Autorizada
+                          </span>
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => copyToClipboard(webhookUrl)}
-                            className="h-7 text-[11px] text-blue-700 hover:text-blue-900 hover:bg-blue-100"
+                            onClick={() => copyGoogleCallback(googleStatus?.callback_url || '')}
+                            className="h-7 text-[10px] text-blue-700"
                           >
-                            {copiedWebhook ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 mr-1 text-emerald-600" /> Copiado!
-                              </>
+                            {copiedGoogleCallback ? (
+                              <Check className="w-3 h-3 mr-1" />
                             ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5 mr-1" /> Copiar URL
-                              </>
+                              <Copy className="w-3 h-3 mr-1" />
                             )}
+                            Copiar
                           </Button>
                         </div>
-                        <div className="p-2 bg-slate-900 text-slate-100 rounded-md font-mono text-[11px] break-all select-all">
-                          {webhookUrl}
-                        </div>
+                        <code className="block text-[10px] font-mono bg-white p-2 rounded border border-slate-200 break-all">
+                          {googleStatus?.callback_url || 'Indisponível'}
+                        </code>
                         <p className="text-[10px] text-slate-500">
-                          Responde automaticamente ao desafio <code>hub.challenge</code> (Meta) e
-                          recebe eventos de mensagens.
+                          Adicione exatamente esta URI em "Authorized redirect URIs" no Google Cloud
+                          Console.
                         </p>
                       </div>
 
-                      {/* Campos dinâmicos conforme provedor */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold">
-                            Número do WhatsApp do Escritório
-                          </Label>
-                          <Input
-                            value={waForm.sender_number || ''}
-                            onChange={(e) =>
-                              setWaForm({ ...waForm, sender_number: e.target.value })
-                            }
-                            placeholder="+55 67 99999-9999"
-                          />
-                        </div>
-
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold">
-                            Webhook Secret / Verify Token
-                          </Label>
-                          <Input
-                            type="password"
-                            value={waForm.webhook_secret || ''}
-                            onChange={(e) =>
-                              setWaForm({ ...waForm, webhook_secret: e.target.value })
-                            }
-                            placeholder="Token para validação do webhook"
-                          />
-                        </div>
-                      </div>
-
-                      {waForm.provider === 'meta_cloud' && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                      {!googleStatus?.configured && (
+                        <form
+                          onSubmit={handleSaveGoogleCreds}
+                          className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                        >
                           <div className="space-y-1">
-                            <Label className="text-xs font-semibold">
-                              Phone Number ID (Meta Graph)
+                            <Label className="text-[11px] font-semibold text-slate-800">
+                              Client ID
                             </Label>
                             <Input
-                              value={waForm.phone_number_id || ''}
+                              value={googleCredsForm.client_id}
                               onChange={(e) =>
-                                setWaForm({ ...waForm, phone_number_id: e.target.value })
+                                setGoogleCredsForm((f) => ({ ...f, client_id: e.target.value }))
                               }
-                              placeholder="Ex: 104592039401928"
+                              placeholder="xxxxx.apps.googleusercontent.com"
+                              className="font-mono text-[11px]"
                             />
                           </div>
                           <div className="space-y-1">
-                            <Label className="text-xs font-semibold">
-                              Token de Acesso Permanente (Meta)
+                            <Label className="text-[11px] font-semibold text-slate-800">
+                              Client Secret
                             </Label>
                             <Input
                               type="password"
-                              value={waForm.api_token || ''}
-                              onChange={(e) => setWaForm({ ...waForm, api_token: e.target.value })}
-                              placeholder="EAAGm..."
+                              value={googleCredsForm.client_secret}
+                              onChange={(e) =>
+                                setGoogleCredsForm((f) => ({ ...f, client_secret: e.target.value }))
+                              }
+                              placeholder="GOCSPX-..."
+                              className="font-mono text-[11px]"
                             />
                           </div>
-                        </div>
+                          <div className="sm:col-span-2">
+                            <Button
+                              type="submit"
+                              size="sm"
+                              disabled={savingGoogleCreds}
+                              className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
+                            >
+                              {savingGoogleCreds ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Save className="w-3.5 h-3.5" />
+                              )}
+                              {savingGoogleCreds ? 'Salvando...' : 'Salvar Credenciais'}
+                            </Button>
+                          </div>
+                        </form>
                       )}
+                    </div>
+                  </CardContent>
+                </Card>
 
-                      {waForm.provider === 'gateway' && (
-                        <div className="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                          <div className="space-y-1">
-                            <Label className="text-xs font-semibold">URL da API do Gateway</Label>
-                            <Input
-                              value={waForm.api_url || ''}
-                              onChange={(e) => setWaForm({ ...waForm, api_url: e.target.value })}
-                              placeholder="https://meu-gateway.com.br"
-                            />
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div className="space-y-1">
-                              <Label className="text-xs font-semibold">Nome da Instância</Label>
-                              <Input
-                                value={waForm.instance_name || ''}
-                                onChange={(e) =>
-                                  setWaForm({ ...waForm, instance_name: e.target.value })
-                                }
-                                placeholder="vilamaior-whatsapp"
-                              />
-                            </div>
-                            <div className="space-y-1">
-                              <Label className="text-xs font-semibold">
-                                API Key / Token do Gateway
-                              </Label>
-                              <Input
-                                type="password"
-                                value={waForm.api_token || ''}
-                                onChange={(e) =>
-                                  setWaForm({ ...waForm, api_token: e.target.value })
-                                }
-                                placeholder="Sua chave de acesso ao gateway"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Configurações do Agente Ô Vila para WhatsApp */}
-                      <div className="space-y-3 pt-2 border-t border-slate-100">
-                        <div className="flex items-center gap-2">
-                          <Bot className="w-4 h-4 text-blue-800" />
-                          <h4 className="font-bold text-slate-800 text-xs">
-                            Comportamento do Agente Ô Vila! no WhatsApp
-                          </h4>
-                        </div>
-
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold">
-                            Saudação / Mensagem de Triagem Padrão
-                          </Label>
-                          <Textarea
-                            rows={2}
-                            value={waForm.default_greeting || ''}
-                            onChange={(e) =>
-                              setWaForm({ ...waForm, default_greeting: e.target.value })
-                            }
-                            placeholder="Olá! Agradecemos o contato com a Vilamaior Contabilidade..."
-                            className="resize-none text-xs"
-                          />
-                          <p className="text-[10px] text-slate-400">
-                            Utilizada caso o agente gere resposta sintética ou como fallback seguro
-                            de primeiro contato.
-                          </p>
-                        </div>
-
-                        <div className="space-y-1">
-                          <Label className="text-xs font-semibold">
-                            Palavras-chave de Escalonamento Imediato
-                          </Label>
-                          <Input
-                            value={waForm.escalation_keywords || ''}
-                            onChange={(e) =>
-                              setWaForm({ ...waForm, escalation_keywords: e.target.value })
-                            }
-                            placeholder="urgente, multa, fiscal, autuação, prazo, rescisão"
-                          />
-                          <p className="text-[10px] text-slate-400">
-                            Mensagens com estes termos são marcadas como prioridade alta e nunca
-                            recebem resposta robótica sem intervenção do gestor.
-                          </p>
-                        </div>
-
-                        {/* Toggle de Atendimento Automático Geral */}
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                          <div>
-                            <Label className="font-semibold text-xs text-slate-800">
-                              Atendimento Automático do Ô Vila! (IA)
-                            </Label>
-                            <p className="text-[10px] text-slate-500">
-                              Permite que o assistente Ô Vila! responda automaticamente mensagens no
-                              WhatsApp
-                            </p>
-                          </div>
-                          <Switch
-                            checked={waForm.auto_reply_enabled ?? true}
-                            onCheckedChange={(val) =>
-                              setWaForm({ ...waForm, auto_reply_enabled: val })
-                            }
-                          />
-                        </div>
-
-                        {/* Nova opção: Atendimento a quem já mandou mensagem antes (contatos recorrentes) */}
-                        {/* Quando auto_reply_enabled for false, este controle e todos os dependentes ficam atenuados e desabilitados */}
-                        <div
-                          className={`p-3 bg-slate-50/80 rounded-lg border border-slate-200/80 space-y-2 transition-opacity ${
-                            waForm.auto_reply_enabled === false
-                              ? 'opacity-50 pointer-events-none cursor-not-allowed'
-                              : ''
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <Label className="font-semibold text-xs text-slate-800 block">
-                                Atender mensagens de quem já mandou mensagem antes?
-                              </Label>
-                              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                                {waForm.auto_reply_enabled === false
-                                  ? 'Desabilitado: o atendimento automático geral por IA está desligado.'
-                                  : waForm.auto_reply_recurrent_contacts !== false
-                                    ? 'O Ô Vila! responderá tanto novos contatos quanto contatos que já conversaram anteriormente.'
-                                    : 'O Ô Vila! só responderá ao primeiro contato de cada pessoa. Mensagens subsequentes aguardarão atendimento humano manual na Caixa de Entrada.'}
+                {/* Logs de Sincronização */}
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <Radio className="w-4 h-4 text-blue-700" />
+                      Histórico de Sincronização
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      Últimos eventos trocados com o Google Calendar.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-4">
+                    {googleLogs && googleLogs.length > 0 ? (
+                      <div className="space-y-2 max-h-64 overflow-y-auto">
+                        {googleLogs.map((log) => (
+                          <div
+                            key={log.id}
+                            className="p-2.5 border border-slate-100 rounded-lg flex items-start justify-between gap-2"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                {log.direction === 'inbound' ? (
+                                  <ArrowDownLeft className="w-3 h-3 text-blue-600" />
+                                ) : log.direction === 'outbound' ? (
+                                  <ArrowUpRight className="w-3 h-3 text-emerald-600" />
+                                ) : (
+                                  <RefreshCw className="w-3 h-3 text-purple-600" />
+                                )}
+                                <span className="text-[11px] font-semibold text-slate-800">
+                                  {log.direction === 'inbound'
+                                    ? 'Google → Sistema'
+                                    : log.direction === 'outbound'
+                                      ? 'Sistema → Google'
+                                      : 'Bidirecional'}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-slate-500">
+                                {log.details || log.error_message || '—'}
                               </p>
                             </div>
-                            <Switch
-                              checked={waForm.auto_reply_recurrent_contacts ?? true}
-                              disabled={waForm.auto_reply_enabled === false}
-                              onCheckedChange={(val) =>
-                                setWaForm({ ...waForm, auto_reply_recurrent_contacts: val })
-                              }
-                            />
+                            <div className="text-right shrink-0">
+                              <Badge
+                                variant="outline"
+                                className={`text-[9px] ${
+                                  log.status === 'sucesso'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : log.status === 'erro'
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                                }`}
+                              >
+                                {log.status}
+                              </Badge>
+                              <p className="text-[9px] text-slate-400 mt-1">
+                                {formatBRDateTime(log.created, { fallback: '-' })}
+                              </p>
+                            </div>
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono">
-                            {waForm.auto_reply_enabled === false
-                              ? '⊘ IA Desativada: todos os atendimentos serão manuais'
-                              : waForm.auto_reply_recurrent_contacts !== false
-                                ? '✓ Ativado: atende contatos recorrentes e novos'
-                                : '✕ Desativado: atende apenas o 1º contato (primeira mensagem)'}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                          <div>
-                            <Label className="font-semibold text-xs text-slate-800">
-                              Módulo Ativo
-                            </Label>
-                            <p className="text-[10px] text-slate-400">
-                              Ativa o processamento pelo webhook
-                            </p>
-                          </div>
-                          <Switch
-                            checked={waForm.is_active}
-                            onCheckedChange={(val) => setWaForm({ ...waForm, is_active: val })}
-                          />
-                        </div>
+                        ))}
                       </div>
-
-                      {waTestResult && (
-                        <div
-                          className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 ${
-                            waTestResult.success
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                              : 'bg-rose-50 border-rose-200 text-rose-900'
-                          }`}
-                        >
-                          {waTestResult.success ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                          )}
-                          <div>
-                            <p className="font-semibold">
-                              {waTestResult.connected
-                                ? 'Comunicação Operacional'
-                                : 'Estrutura Pronta (Aguardando Conexão)'}
-                            </p>
-                            <p className="text-[11px] mt-0.5 leading-relaxed">
-                              {waTestResult.message}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="flex justify-end pt-3 border-t border-slate-100">
-                        <Button
-                          type="submit"
-                          disabled={waSaving}
-                          className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
-                        >
-                          {waSaving ? (
-                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Save className="w-3.5 h-3.5" />
-                          )}
-                          {waSaving ? 'Salvando...' : 'Salvar Configuração do WhatsApp'}
-                        </Button>
+                    ) : (
+                      <div className="text-center py-6 text-slate-400 text-xs">
+                        Nenhum evento de sincronização registrado ainda.
                       </div>
-                    </form>
+                    )}
                   </CardContent>
                 </Card>
               </div>
 
-              {/* Coluna 3: Card de Informações e Fluxo de Triagem */}
-              <div className="space-y-4">
-                <Card className="border-slate-200 shadow-xs bg-slate-50/50">
-                  <CardHeader className="pb-3">
+              {/* Coluna 3: dicas Google */}
+              <div className="space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
                     <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-blue-700" />
-                      Fluxo: Triagem + Escalonamento
+                      <Info className="w-4 h-4 text-blue-700" />
+                      Requisitos
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-3 text-xs text-slate-600">
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span> 1.
-                        Identificação pelo Telefone
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        O sistema compara o número do remetente com a coleção <code>
-                          users
-                        </code> e
-                        categoriza como:
-                        <br />• <strong>Cliente Atual</strong>
-                        <br />• <strong>Lead Qualificado</strong>
-                        <br />• <strong>Lead Inativo</strong>
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-blue-500"></span> 2. Avaliação de
-                        Urgência
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        O agente nativo Ô Vila avalia a gravidade. Prazos fiscais, autos ou pedidos
-                        de parecer técnico são classificados como <strong>Prioridade Alta</strong>.
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-amber-500"></span> 3. Escalonamento
-                        Seguro
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Em casos de alta prioridade, nenhuma resposta robótica automática é
-                        disparada. O caso fica com status <strong>"Encaminhada"</strong> e aciona o
-                        sino do gestor.
-                      </p>
-                    </div>
-
-                    <div className="p-2.5 bg-white rounded-lg border border-slate-200 space-y-1">
-                      <p className="font-bold text-slate-900 flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-purple-500"></span> 4. Conexão
-                        Futura Simples
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Quando o escritório registrar a conta oficial Meta ou gateway, basta
-                        preencher os tokens acima e salvar. O fluxo inteiro continuará funcionando
-                        sem qualquer alteração de código.
-                      </p>
-                    </div>
+                  <CardContent className="pt-4 space-y-3 text-[11px] text-slate-600">
+                    <ol className="list-decimal list-inside space-y-2">
+                      <li>
+                        No Google Cloud Console, habilite a <strong>Calendar API v3</strong>.
+                      </li>
+                      <li>
+                        Crie um OAuth Client (Web) e cadastre a URI de redirecionamento exibida ao
+                        lado.
+                      </li>
+                      <li>
+                        Cole Client ID e Client Secret aqui e clique em "Conectar com Google".
+                      </li>
+                    </ol>
+                    <p className="text-[10px] text-slate-500">
+                      A sincronização automática ocorre em tempo real (criação/edição de
+                      compromissos) e pode ser disparada manualmente a qualquer momento.
+                    </p>
                   </CardContent>
                 </Card>
               </div>
             </div>
-
-            {/* Histórico de Mensagens do WhatsApp */}
-            <Card className="border-slate-200 shadow-xs bg-white">
-              <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
-                <div>
-                  <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Smartphone className="w-4 h-4 text-green-600" />
-                    Histórico de Mensagens & Triagem do WhatsApp
-                  </CardTitle>
-                  <CardDescription className="text-xs text-slate-500">
-                    Mensagens recebidas via webhook ou enviadas internamente, com classificação e
-                    status de escalonamento.
-                  </CardDescription>
-                </div>
-                <Badge variant="outline" className="text-xs font-semibold">
-                  {waMessages.length} registro(s)
-                </Badge>
-              </CardHeader>
-              <CardContent className="pt-4">
-                {waMessages.length === 0 ? (
-                  <div className="text-center py-10 text-slate-400 text-xs">
-                    <Bot className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                    Nenhuma mensagem registrada na fila do WhatsApp ainda.
-                    <p className="text-slate-500 mt-1">
-                      As mensagens recebidas via webhook ou enviadas no sistema aparecerão aqui com
-                      status de triagem.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
-                        <tr>
-                          <th className="p-2.5">Direção</th>
-                          <th className="p-2.5">Contato / Cliente</th>
-                          <th className="p-2.5">Telefone</th>
-                          <th className="p-2.5">Conteúdo</th>
-                          <th className="p-2.5">Classificação</th>
-                          <th className="p-2.5">Prioridade</th>
-                          <th className="p-2.5">Status</th>
-                          <th className="p-2.5">Data/Hora</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {waMessages.map((m) => {
-                          const isInbound = m.direction === 'inbound'
-                          const isHigh = m.priority === 'alta'
-                          const isEscalated = m.status === 'encaminhada'
-
-                          return (
-                            <tr key={m.id} className="hover:bg-slate-50/70">
-                              <td className="p-2.5">
-                                {isInbound ? (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-blue-200 bg-blue-50 text-blue-700 text-[10px] gap-1"
-                                  >
-                                    <ArrowDownLeft className="w-3 h-3 text-blue-600" /> Entrada
-                                  </Badge>
-                                ) : (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-purple-200 bg-purple-50 text-purple-700 text-[10px] gap-1"
-                                  >
-                                    <ArrowUpRight className="w-3 h-3 text-purple-600" /> Saída
-                                  </Badge>
-                                )}
-                              </td>
-                              <td className="p-2.5 font-medium text-slate-900">
-                                {m.expand?.client_id?.name || m.contact_name || 'Desconhecido'}
-                                {m.expand?.client_id?.tax_id && (
-                                  <span className="block text-[10px] text-slate-400 font-mono">
-                                    {m.expand?.client_id?.tax_id}
-                                  </span>
-                                )}
-                              </td>
-                              <td className="p-2.5 font-mono text-slate-600">{m.phone || '-'}</td>
-                              <td className="p-2.5 max-w-xs truncate" title={m.content}>
-                                {m.content}
-                              </td>
-                              <td className="p-2.5">
-                                <Badge
-                                  variant="outline"
-                                  className={
-                                    m.classification === 'cliente_atual'
-                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                      : m.classification === 'lead_qualificado'
-                                        ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                        : m.classification === 'lead_inativo'
-                                          ? 'border-slate-200 bg-slate-50 text-slate-700'
-                                          : 'border-slate-200 text-slate-500'
-                                  }
-                                >
-                                  {m.classification === 'cliente_atual'
-                                    ? 'Cliente Atual'
-                                    : m.classification === 'lead_qualificado'
-                                      ? 'Lead Qualificado'
-                                      : m.classification === 'lead_inativo'
-                                        ? 'Lead Inativo'
-                                        : 'Desconhecido'}
-                                </Badge>
-                              </td>
-                              <td className="p-2.5">
-                                <Badge
-                                  className={
-                                    isHigh
-                                      ? 'bg-rose-100 text-rose-800 border-rose-200'
-                                      : m.priority === 'media'
-                                        ? 'bg-amber-100 text-amber-800 border-amber-200'
-                                        : 'bg-slate-100 text-slate-700 border-slate-200'
-                                  }
-                                >
-                                  {isHigh && (
-                                    <Flame className="w-3 h-3 mr-0.5 inline text-rose-600" />
-                                  )}
-                                  {m.priority?.toUpperCase() || 'BAIXA'}
-                                </Badge>
-                              </td>
-                              <td className="p-2.5">
-                                <Badge
-                                  variant="outline"
-                                  className={
-                                    isEscalated
-                                      ? 'border-rose-300 bg-rose-50 text-rose-800 font-bold'
-                                      : m.status === 'triada' || m.status === 'respondida'
-                                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                        : m.status === 'recebida'
-                                          ? 'border-blue-200 bg-blue-50 text-blue-800'
-                                          : 'border-slate-200 bg-slate-50 text-slate-600'
-                                  }
-                                >
-                                  {m.status === 'encaminhada'
-                                    ? '⚠️ Escalonada'
-                                    : m.status === 'triada'
-                                      ? '✓ Triada'
-                                      : m.status === 'respondida'
-                                        ? '✓ Respondida'
-                                        : m.status === 'recebida'
-                                          ? 'Recebida'
-                                          : m.status}
-                                </Badge>
-                              </td>
-                              <td className="p-2.5 text-slate-500">
-                                {m.created ? formatBRDate(m.created) : '-'}
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           </ErrorBoundary>
         </TabsContent>
 
-        {/* TAB 1: 6 SERVIÇOS EXTERNOS */}
-        <TabsContent value="services" className="space-y-4">
+        {/* TAB SERVIÇOS FISCAIS */}
+        <TabsContent value="services" className="space-y-6">
           <ErrorBoundary
             inline
             fallbackTitle="Instabilidade na aba Serviços Fiscais"
-            fallbackMessage="Ocorreu um problema ao carregar a listagem de serviços fiscais conectados."
+            fallbackMessage="Não foi possível renderizar a lista de conectores fiscais."
             onReset={loadData}
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {TARGET_SERVICES.map((s) => {
-                const saved = integrations.find((i) => i.service === s.service)
-                const isConnected = saved?.status === 'conectado' && saved?.enabled
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {TARGET_SERVICES.map((svc) => {
+                const saved = integrations.find((i) => i.service === svc.service)
                 return (
-                  <Card
-                    key={s.service}
-                    className="border border-slate-200 shadow-xs hover:shadow-md transition-all flex flex-col justify-between bg-white"
-                  >
-                    <CardHeader className="pb-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] uppercase font-bold text-blue-900 border-blue-200 bg-blue-50/50 mb-1.5"
-                          >
-                            {s.tag}
-                          </Badge>
-                          <CardTitle className="text-base font-bold text-slate-900">
-                            {s.name}
-                          </CardTitle>
-                        </div>
-                        <div>
-                          {isConnected ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Conectado
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                              <XCircle className="w-3 h-3 text-slate-400" /> Desconectado
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <CardDescription className="text-xs text-slate-600 leading-relaxed mt-2 min-h-[44px]">
-                        {s.description}
-                      </CardDescription>
-                    </CardHeader>
-
-                    <CardContent className="pt-0 space-y-3">
-                      <div className="text-[11px] bg-slate-50 p-2 rounded-md border border-slate-100 space-y-1 font-mono text-slate-600 break-all">
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 font-sans uppercase font-bold">
-                          <span>Endpoint Base</span>
-                          {saved?.enabled && (
-                            <span className="text-emerald-700 font-semibold lowercase">ativo</span>
-                          )}
-                        </div>
-                        <p className="truncate">{saved?.base_url || s.suggestedUrl}</p>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-400">
-                          {saved?.last_sync
-                            ? `Sync: ${formatBRTime(saved.last_sync)}`
-                            : 'Sem sincronização recente'}
-                        </span>
-                        <Button
+                  <Card key={svc.service} className="border-slate-200 shadow-xs bg-white">
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center justify-between">
+                        <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                          <Globe className="w-4 h-4 text-blue-700" />
+                          {svc.name}
+                        </CardTitle>
+                        <Badge
                           variant="outline"
-                          size="sm"
-                          onClick={() => openConfigModal(s)}
-                          className="text-xs font-semibold h-8 border-slate-300 hover:bg-blue-50 hover:text-blue-900"
+                          className={`text-[9px] ${
+                            saved?.enabled
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
                         >
-                          Configurar
-                        </Button>
+                          {saved?.enabled ? 'Ativo' : 'Inativo'}
+                        </Badge>
                       </div>
+                      <CardDescription className="text-[11px]">{svc.tag}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        {svc.description}
+                      </p>
+                      {saved?.certificate_filename && (
+                        <p className="text-[10px] font-mono text-slate-400">
+                          Cert: {saved.certificate_filename}
+                        </p>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => openConfigModal(svc)}
+                        className="w-full text-xs"
+                      >
+                        {saved ? 'Editar Configuração' : 'Configurar Serviço'}
+                      </Button>
                     </CardContent>
                   </Card>
                 )
@@ -4468,114 +2270,420 @@ export function Integracoes() {
           </ErrorBoundary>
         </TabsContent>
 
-        {/* TAB 2: DOCUMENTOS FISCAIS */}
-        <TabsContent value="fiscal" className="space-y-4">
+        {/* TAB WHATSAPP & Ô VILA */}
+        <TabsContent value="whatsapp" className="space-y-6">
+          <ErrorBoundary
+            inline
+            fallbackTitle="Instabilidade na aba WhatsApp"
+            fallbackMessage="Ocorreu uma falha ao renderizar as configurações do WhatsApp."
+            onReset={loadData}
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2 space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <Smartphone className="w-4 h-4 text-green-600" />
+                      Configuração do WhatsApp Business
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      API oficial Meta Cloud (graph.facebook.com). Envia cobranças, avisos e tria
+                      mensagens de clientes.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-5">
+                    <form onSubmit={handleSaveWhatsAppConfig} className="space-y-4 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">Provedor</Label>
+                          <Select
+                            value={waForm.provider || 'none'}
+                            onValueChange={(val: any) =>
+                              setWaForm((f) => ({ ...f, provider: val }))
+                            }
+                          >
+                            <SelectTrigger className="bg-white text-xs">
+                              <SelectValue placeholder="Selecione..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">Não configurado</SelectItem>
+                              <SelectItem value="meta_cloud">
+                                Meta Cloud API (Oficial — recomendado)
+                              </SelectItem>
+                              <SelectItem value="gateway">
+                                Gateway (Estrutura experimental)
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Número do Remetente
+                          </Label>
+                          <Input
+                            value={waForm.sender_number || ''}
+                            onChange={(e) =>
+                              setWaForm((f) => ({ ...f, sender_number: e.target.value }))
+                            }
+                            placeholder="55 67 99999-0000"
+                            className="text-xs"
+                          />
+                        </div>
+
+                        {waForm.provider === 'meta_cloud' && (
+                          <>
+                            <div className="space-y-1">
+                              <Label className="text-xs font-semibold text-slate-800">
+                                Phone Number ID (Meta)
+                              </Label>
+                              <Input
+                                value={waForm.phone_number_id || ''}
+                                onChange={(e) =>
+                                  setWaForm((f) => ({ ...f, phone_number_id: e.target.value }))
+                                }
+                                placeholder="ID do número no painel Meta for Developers"
+                                className="font-mono text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs font-semibold text-slate-800">
+                                Token de Acesso (Meta)
+                              </Label>
+                              <Input
+                                type="password"
+                                value={waForm.api_token || ''}
+                                onChange={(e) =>
+                                  setWaForm((f) => ({ ...f, api_token: e.target.value }))
+                                }
+                                placeholder="EAAG..."
+                                className="font-mono text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1 sm:col-span-2">
+                              <Label className="text-xs font-semibold text-slate-800">
+                                Webhook Secret (Verify Token)
+                              </Label>
+                              <Input
+                                value={waForm.webhook_secret || ''}
+                                onChange={(e) =>
+                                  setWaForm((f) => ({ ...f, webhook_secret: e.target.value }))
+                                }
+                                placeholder="Segredo para validação do webhook no Meta"
+                                className="font-mono text-xs"
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        {waForm.provider === 'gateway' && (
+                          <>
+                            <div className="space-y-1">
+                              <Label className="text-xs font-semibold text-slate-800">
+                                URL da API do Gateway
+                              </Label>
+                              <Input
+                                value={waForm.api_url || ''}
+                                onChange={(e) =>
+                                  setWaForm((f) => ({ ...f, api_url: e.target.value }))
+                                }
+                                placeholder="https://..."
+                                className="font-mono text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs font-semibold text-slate-800">
+                                Nome da Instância
+                              </Label>
+                              <Input
+                                value={waForm.instance_name || ''}
+                                onChange={(e) =>
+                                  setWaForm((f) => ({ ...f, instance_name: e.target.value }))
+                                }
+                                placeholder="vilamaior"
+                                className="font-mono text-xs"
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Saudação Padrão (novo contato)
+                          </Label>
+                          <Textarea
+                            value={waForm.default_greeting || ''}
+                            onChange={(e) =>
+                              setWaForm((f) => ({ ...f, default_greeting: e.target.value }))
+                            }
+                            rows={3}
+                            className="text-[11px]"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Palavras-chave de Escalonamento (separadas por vírgula)
+                          </Label>
+                          <Textarea
+                            value={waForm.escalation_keywords || ''}
+                            onChange={(e) =>
+                              setWaForm((f) => ({ ...f, escalation_keywords: e.target.value }))
+                            }
+                            rows={3}
+                            className="text-[11px]"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200">
+                          <div>
+                            <p className="text-[11px] font-bold text-slate-800">
+                              Auto-resposta ativa
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              Responde automaticamente com a saudação padrão.
+                            </p>
+                          </div>
+                          <Switch
+                            checked={waForm.auto_reply_enabled ?? true}
+                            onCheckedChange={(v) =>
+                              setWaForm((f) => ({ ...f, auto_reply_enabled: v }))
+                            }
+                          />
+                        </div>
+                        <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200">
+                          <div>
+                            <p className="text-[11px] font-bold text-slate-800">
+                              Responder a contatos recorrentes
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              Envia a saudação também a quem já foi atendido antes.
+                            </p>
+                          </div>
+                          <Switch
+                            checked={waForm.auto_reply_recurrent_contacts ?? true}
+                            disabled={!waForm.auto_reply_enabled}
+                            onCheckedChange={(v) =>
+                              setWaForm((f) => ({ ...f, auto_reply_recurrent_contacts: v }))
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleTestWhatsApp}
+                          disabled={waTesting}
+                          className="text-xs"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 mr-1.5 ${waTesting ? 'animate-spin' : ''}`}
+                          />
+                          {waTesting ? 'Testando...' : 'Testar Conexão'}
+                        </Button>
+                        <Button
+                          type="submit"
+                          disabled={waSaving}
+                          className="bg-green-700 hover:bg-green-800 text-white text-xs gap-1.5"
+                        >
+                          {waSaving ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          {waSaving ? 'Salvando...' : 'Salvar Configuração WhatsApp'}
+                        </Button>
+                      </div>
+
+                      {waTestResult && (
+                        <div
+                          className={`p-2.5 rounded-lg border text-[11px] flex items-start gap-2 ${
+                            waTestResult.success
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : 'bg-rose-50 border-rose-200 text-rose-800'
+                          }`}
+                        >
+                          {waTestResult.success ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                          )}
+                          <span>{waTestResult.message}</span>
+                        </div>
+                      )}
+                    </form>
+                  </CardContent>
+                </Card>
+
+                {/* Mensagens recentes */}
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <Bot className="w-4 h-4 text-green-700" />
+                      Triagem Recente (Ô Vila!)
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      Últimas mensagens recebidas e classificadas automaticamente.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-4">
+                    {waMessages && waMessages.length > 0 ? (
+                      <div className="space-y-2 max-h-72 overflow-y-auto">
+                        {waMessages.slice(0, 20).map((m) => (
+                          <div
+                            key={m.id}
+                            className="p-2.5 border border-slate-100 rounded-lg flex items-start justify-between gap-2"
+                          >
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                {m.direction === 'inbound' ? (
+                                  <ArrowDownLeft className="w-3 h-3 text-blue-600" />
+                                ) : (
+                                  <ArrowUpRight className="w-3 h-3 text-green-600" />
+                                )}
+                                <span className="text-[11px] font-semibold text-slate-800 truncate">
+                                  {m.expand?.client_id?.name ||
+                                    m.contact_name ||
+                                    m.phone ||
+                                    'Sem nome'}
+                                </span>
+                                {m.priority === 'alta' && (
+                                  <Flame className="w-3 h-3 text-rose-500" />
+                                )}
+                              </div>
+                              <p className="text-[10px] text-slate-500 truncate">{m.content}</p>
+                            </div>
+                            <div className="text-right shrink-0 space-y-1">
+                              <Badge
+                                variant="outline"
+                                className="text-[9px] bg-slate-50 text-slate-600 border-slate-200"
+                              >
+                                {m.classification || m.status}
+                              </Badge>
+                              <p className="text-[9px] text-slate-400">
+                                {formatBRTime(m.created, { fallback: '-' })}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-6 text-slate-400 text-xs">
+                        Nenhuma mensagem recebida ainda.
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Coluna 3: Webhook URL */}
+              <div className="space-y-6">
+                <Card className="border-slate-200 shadow-xs bg-white">
+                  <CardHeader className="pb-3 border-b border-slate-100">
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <Radio className="w-4 h-4 text-green-700" />
+                      URL do Webhook (Meta)
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="pt-4 space-y-2 text-[11px] text-slate-600">
+                    <code className="block text-[10px] font-mono bg-slate-50 p-2 rounded border border-slate-200 break-all">
+                      {webhookUrl}
+                    </code>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => copyToClipboard(webhookUrl)}
+                      className="w-full text-xs"
+                    >
+                      {copiedWebhook ? (
+                        <Check className="w-3.5 h-3.5 mr-1.5" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 mr-1.5" />
+                      )}
+                      Copiar URL
+                    </Button>
+                    <p className="text-[10px] text-slate-500">
+                      Cadastre esta URL no painel Meta for Developers (WhatsApp &gt; Webhooks) com o
+                      verify token informado na configuração.
+                    </p>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </ErrorBoundary>
+        </TabsContent>
+
+        {/* TAB DOCUMENTOS FISCAIS */}
+        <TabsContent value="fiscal" className="space-y-6">
           <ErrorBoundary
             inline
             fallbackTitle="Instabilidade na aba Documentos Fiscais"
-            fallbackMessage="Ocorreu uma instabilidade ao listar as notas fiscais."
+            fallbackMessage="Não foi possível carregar a lista de documentos fiscais."
             onReset={loadData}
           >
             <Card className="border-slate-200 shadow-xs bg-white">
-              <CardHeader className="flex flex-row items-center justify-between pb-3 border-b border-slate-100">
-                <div>
-                  <CardTitle className="text-base font-bold text-slate-900">
-                    Documentos & Notas Fiscais
-                  </CardTitle>
-                  <CardDescription className="text-xs text-slate-500">
-                    Histórico de NF-e e NFS-e emitidas ou recebidas via integrações.
-                  </CardDescription>
+              <CardHeader className="pb-3 border-b border-slate-100">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <FileCheck className="w-4 h-4 text-blue-700" />
+                      Documentos Fiscais Emitidos
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      Registros de NF-e / NFS-e e seus status de transmissão.
+                    </CardDescription>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => setOpenEmitDialog(true)}
+                    className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    Registrar Emissão
+                  </Button>
                 </div>
-                <Button
-                  size="sm"
-                  onClick={() => setOpenEmitDialog(true)}
-                  className="bg-blue-900 hover:bg-blue-950 text-white text-xs gap-1.5"
-                >
-                  <PlusCircle className="w-3.5 h-3.5" />
-                  Nova Nota Fiscal
-                </Button>
               </CardHeader>
               <CardContent className="pt-4">
-                {fiscalDocs.length === 0 ? (
-                  <div className="text-center py-12 text-slate-400 text-xs">
-                    <FileCheck className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-                    Nenhum documento fiscal registrado ainda.
-                    <div className="mt-3">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setOpenEmitDialog(true)}
-                        className="text-xs"
-                      >
-                        Cadastrar ou emitir primeira nota
-                      </Button>
-                    </div>
+                {fiscalDocs && fiscalDocs.length > 0 ? (
+                  <div className="border border-slate-100 rounded-lg divide-y divide-slate-50">
+                    {fiscalDocs.map((doc) => (
+                      <div key={doc.id} className="p-3 flex items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="text-xs font-semibold text-slate-800 truncate">
+                            {doc.type} {doc.number} —{' '}
+                            {doc.expand?.client_id?.name || 'Cliente não vinculado'}
+                          </p>
+                          <p className="text-[10px] text-slate-500">
+                            {formatBRDate(doc.issue_date)} ·{' '}
+                            {doc.value?.toLocaleString('pt-BR', {
+                              style: 'currency',
+                              currency: 'BRL',
+                            })}
+                          </p>
+                        </div>
+                        <Badge
+                          variant="outline"
+                          className={`text-[9px] ${
+                            doc.status === 'autorizada'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : doc.status === 'rejeitada' || doc.status === 'cancelada'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {doc.status}
+                        </Badge>
+                      </div>
+                    ))}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left">
-                      <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200">
-                        <tr>
-                          <th className="p-2.5">Tipo</th>
-                          <th className="p-2.5">Número</th>
-                          <th className="p-2.5">Cliente / Tomador</th>
-                          <th className="p-2.5">Data Emissão</th>
-                          <th className="p-2.5">Valor (R$)</th>
-                          <th className="p-2.5">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {fiscalDocs.map((doc) => (
-                          <tr key={doc.id} className="hover:bg-slate-50/70">
-                            <td className="p-2.5">
-                              <Badge
-                                variant="outline"
-                                className={
-                                  doc.type === 'NF-e'
-                                    ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
-                                    : 'border-cyan-200 bg-cyan-50 text-cyan-800'
-                                }
-                              >
-                                {doc.type}
-                              </Badge>
-                            </td>
-                            <td className="p-2.5 font-mono font-semibold text-slate-900">
-                              {doc.number || '-'}
-                            </td>
-                            <td className="p-2.5 font-medium text-slate-900">
-                              {doc.expand?.client_id?.name || 'Cliente'}
-                              {doc.expand?.client_id?.tax_id && (
-                                <span className="block text-[11px] text-slate-400 font-mono">
-                                  {doc.expand?.client_id?.tax_id}
-                                </span>
-                              )}
-                            </td>
-                            <td className="p-2.5 text-slate-500">
-                              {doc.issue_date ? formatBRDate(doc.issue_date) : '-'}
-                            </td>
-                            <td className="p-2.5 font-bold text-slate-900">
-                              {new Intl.NumberFormat('pt-BR', {
-                                style: 'currency',
-                                currency: 'BRL',
-                              }).format(doc.value || 0)}
-                            </td>
-                            <td className="p-2.5">
-                              <Badge
-                                className={
-                                  doc.status === 'autorizada'
-                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                                    : doc.status === 'pendente_envio'
-                                      ? 'bg-amber-100 text-amber-800 border-amber-200'
-                                      : 'bg-slate-100 text-slate-700 border-slate-200'
-                                }
-                              >
-                                {doc.status === 'pendente_envio' ? 'Pendente de Envio' : doc.status}
-                              </Badge>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="text-center py-8 text-slate-400 text-xs space-y-2">
+                    <FileCheck className="w-8 h-8 mx-auto opacity-50" />
+                    <p>Nenhum documento fiscal registrado. Use "Registrar Emissão" acima.</p>
                   </div>
                 )}
               </CardContent>
@@ -4583,362 +2691,199 @@ export function Integracoes() {
           </ErrorBoundary>
         </TabsContent>
 
-        {/* TAB 3: WEBHOOK DE ENTRADA */}
-        <TabsContent value="webhook" className="space-y-4">
+        {/* TAB WEBHOOK FISCAL */}
+        <TabsContent value="webhook" className="space-y-6">
           <ErrorBoundary
             inline
             fallbackTitle="Instabilidade na aba Webhook Fiscal"
-            fallbackMessage="Ocorreu um erro ao carregar as informações do Webhook Fiscal."
+            fallbackMessage="Não foi possível renderizar a configuração do webhook fiscal."
+            onReset={loadData}
           >
-            <Card className="border-slate-200 shadow-xs bg-white">
-              <CardHeader>
-                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Plug className="w-5 h-5 text-blue-900" />
-                  Endpoint de Webhook para Recepção Automática
-                </CardTitle>
-                <CardDescription className="text-xs text-slate-600 leading-relaxed">
-                  Configure este endpoint nas plataformas externas (SIEG HUB, SEFAZ, e-Social ou
-                  integradores de XML) para receber notas fiscais e dados trabalhistas
-                  automaticamente no sistema da Vilamaior.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-xs">
-                <div className="p-3 bg-slate-900 text-slate-100 rounded-lg font-mono text-[11px] space-y-1">
-                  <span className="text-emerald-400 font-bold">POST</span>{' '}
-                  <span>{`${import.meta.env.VITE_POCKETBASE_URL || ''}/backend/v1/integrations/webhook/fiscal`}</span>
-                </div>
-
-                <div className="p-3.5 bg-blue-50/70 border border-blue-100 rounded-lg text-slate-700 space-y-2">
-                  <p className="font-bold text-blue-950 flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-blue-700" /> Como funciona a recepção
-                    automática:
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card className="border-slate-200 shadow-xs bg-white">
+                <CardHeader className="pb-3 border-b border-slate-100">
+                  <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <Plug className="w-4 h-4 text-blue-700" />
+                    Endereço do Webhook Fiscal
+                  </CardTitle>
+                  <CardDescription className="text-xs text-slate-500">
+                    Endereço que provedores externos devem chamar para reportar eventos fiscais.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-4 space-y-2 text-[11px] text-slate-600">
+                  <code className="block text-[10px] font-mono bg-slate-50 p-2 rounded border border-slate-200 break-all">
+                    {webhookUrl}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyToClipboard(webhookUrl)}
+                    className="w-full text-xs"
+                  >
+                    {copiedWebhook ? (
+                      <Check className="w-3.5 h-3.5 mr-1.5" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 mr-1.5" />
+                    )}
+                    Copiar URL
+                  </Button>
+                  <p className="text-[10px] text-slate-500">
+                    Este endpoint valida a autenticidade do remetente (quando o provedor enviar
+                    assinatura) e atualiza o status dos documentos fiscais vinculados.
                   </p>
-                  <ul className="list-disc pl-4 space-y-1 text-slate-600">
-                    <li>
-                      O serviço externo envia o JSON com o CNPJ do cliente e dados da NF-e / NFS-e.
-                    </li>
-                    <li>
-                      O webhook valida a carga e localiza o cliente no sistema Vilamaior pelo CNPJ
-                      informado.
-                    </li>
-                    <li>
-                      Cria automaticamente o documento na pasta do cliente (coleção Documentos).
-                    </li>
-                    <li>
-                      Gera o registro financeiro na coleção Transações quando houver valor cobrado.
-                    </li>
-                    <li>
-                      Grava o registro de auditoria da importação com data e identificador do
-                      serviço.
-                    </li>
-                  </ul>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+
+              <Card className="border-slate-200 shadow-xs bg-white">
+                <CardHeader className="pb-3 border-b border-slate-100">
+                  <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                    <ExternalLink className="w-4 h-4 text-slate-600" />
+                    Eventos Recentes
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  {fiscalDocs && fiscalDocs.length > 0 ? (
+                    <div className="space-y-2 max-h-56 overflow-y-auto">
+                      {fiscalDocs.slice(0, 10).map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="p-2.5 border border-slate-100 rounded-lg flex items-center justify-between gap-2"
+                        >
+                          <span className="text-[11px] text-slate-700 truncate">
+                            {doc.type} {doc.number}
+                          </span>
+                          <Badge variant="outline" className="text-[9px]">
+                            {doc.status}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-6 text-slate-400 text-xs">
+                      Nenhum evento registrado ainda.
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </ErrorBoundary>
         </TabsContent>
-      </Tabs>
 
-      {/* MODAL CONFIGURAR SERVIÇO */}
-      <ErrorBoundary
-        inline
-        fallbackTitle="Erro no modal de configuração de serviço"
-        fallbackMessage="Não foi possível exibir o modal de edição deste conector fiscal."
-      >
-        {editingService && (
-          <Dialog open={!!editingService} onOpenChange={() => setEditingService(null)}>
-            <DialogContent className="max-w-lg">
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <Key className="w-5 h-5 text-blue-900" />
-                  Configurar {editingService.name}
-                </DialogTitle>
-                <DialogDescription className="text-xs">
-                  Preencha a Base URL e credenciais de acesso fornecidas pelo serviço externo.
-                </DialogDescription>
-              </DialogHeader>
-
-              <div className="space-y-3.5 text-xs py-2">
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Base URL do Serviço (API)</Label>
-                  <Input
-                    value={formData.base_url}
-                    onChange={(e) => setFormData({ ...formData, base_url: e.target.value })}
-                    placeholder="https://api.servico.com.br"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label className="text-xs font-semibold">API Key / Token</Label>
-                    <Input
-                      type="password"
-                      value={formData.api_key}
-                      onChange={(e) => setFormData({ ...formData, api_key: e.target.value })}
-                      placeholder="Chave pública ou token"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs font-semibold">API Secret / Webhook Secret</Label>
-                    <Input
-                      type="password"
-                      value={formData.api_secret}
-                      onChange={(e) => setFormData({ ...formData, api_secret: e.target.value })}
-                      placeholder="Chave secreta"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">
-                    Certificado Digital (A1 / Arquivo)
-                  </Label>
-                  <Input
-                    value={formData.certificate_filename}
-                    onChange={(e) =>
-                      setFormData({ ...formData, certificate_filename: e.target.value })
-                    }
-                    placeholder="Nome do arquivo ou identificador do certificado na nuvem"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 pt-1">
-                  <input
-                    type="checkbox"
-                    id="enabled-toggle"
-                    checked={formData.enabled}
-                    onChange={(e) => setFormData({ ...formData, enabled: e.target.checked })}
-                    className="rounded border-slate-300 text-blue-900 focus:ring-blue-900 w-4 h-4"
-                  />
-                  <Label htmlFor="enabled-toggle" className="cursor-pointer font-medium text-xs">
-                    Ativar integração para sincronização contínua
-                  </Label>
-                </div>
-
-                {testResult && (
-                  <div
-                    className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
-                      testResult.success
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                        : 'bg-rose-50 border-rose-200 text-rose-900'
-                    }`}
-                  >
-                    {testResult.success ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    )}
-                    <span>{testResult.message}</span>
-                  </div>
-                )}
-              </div>
-
-              <DialogFooter className="gap-2 sm:gap-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleTestConnection}
-                  disabled={testing}
-                  className="text-xs mr-auto"
-                >
-                  {testing ? (
-                    <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  ) : (
-                    <Plug className="w-3.5 h-3.5 mr-1.5" />
-                  )}
-                  {testing ? 'Testando conexão...' : 'Testar Conexão'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setEditingService(null)}
-                  className="text-xs"
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleSaveConfig}
-                  disabled={saving}
-                  className="bg-blue-900 hover:bg-blue-950 text-white text-xs"
-                >
-                  {saving ? 'Salvando...' : 'Salvar Configuração'}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
-      </ErrorBoundary>
-
-      {/* MODAL CONFIRMAÇÃO DE SINCRONIZAÇÃO ASAAS */}
-      <ErrorBoundary
-        inline
-        fallbackTitle="Erro no modal de sincronização Asaas"
-        fallbackMessage="Não foi possível abrir o modal de sincronização."
-      >
+        {/* DIALOG: Confirmação de Sincronização Asaas */}
         <Dialog open={asaasConfirmSyncOpen} onOpenChange={setAsaasConfirmSyncOpen}>
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <RefreshCw className="w-5 h-5 text-emerald-600" />
-                Sincronizar Clientes com Asaas
+              <DialogTitle className="text-base font-bold text-slate-900">
+                Sincronizar clientes com o Asaas?
               </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">
-                Esta ação enviará todos os clientes cadastrados para o Asaas.
+              <DialogDescription className="text-xs">
+                O sistema enviará os cadastros de clientes do escritório (apenas os que possuem
+                CPF/CNPJ) para o Asaas, criando ou vinculando registros. A operação é segura e pode
+                ser repetida.
               </DialogDescription>
             </DialogHeader>
-
-            <div className="space-y-3 py-2 text-xs text-slate-600">
-              <p>
-                O sistema fará a varredura de todos os usuários com papel <strong>Cliente</strong> e
-                enviará Nome, CPF/CNPJ, E-mail, Telefone e Endereço para a API do Asaas.
-              </p>
-              <div className="p-3 bg-amber-50 rounded-md border border-amber-200 text-amber-900">
-                <p className="font-semibold flex items-center gap-1.5">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" /> Regra do Asaas:
-                </p>
-                <p className="text-[11px] mt-1 leading-relaxed">
-                  Clientes sem CPF ou CNPJ cadastrado serão ignorados automaticamente para evitar
-                  rejeição na API.
-                </p>
-              </div>
-            </div>
-
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button
-                type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={() => setAsaasConfirmSyncOpen(false)}
                 disabled={asaasSyncing}
-                className="text-xs"
               >
                 Cancelar
               </Button>
               <Button
-                type="button"
                 size="sm"
                 onClick={handleSyncAsaasCustomers}
                 disabled={asaasSyncing}
-                className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs gap-1.5"
+                className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs"
               >
-                {asaasSyncing ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                )}
-                {asaasSyncing ? 'Sincronizando clientes...' : 'Confirmar e Sincronizar'}
+                {asaasSyncing ? <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1.5" /> : null}
+                {asaasSyncing ? 'Sincronizando...' : 'Sincronizar Agora'}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </ErrorBoundary>
 
-      {/* MODAL EMITIR NOTA FISCAL */}
-      <ErrorBoundary
-        inline
-        fallbackTitle="Erro no diálogo de emissão fiscal"
-        fallbackMessage="Não foi possível exibir o formulário de emissão de nota fiscal."
-      >
+        {/* DIALOG: Emissão de Nota Fiscal */}
         <Dialog open={openEmitDialog} onOpenChange={setOpenEmitDialog}>
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <FileCheck className="w-5 h-5 text-blue-900" />
-                Emitir Documento Fiscal
+              <DialogTitle className="text-base font-bold text-slate-900">
+                Registrar Emissão de Nota Fiscal
               </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">
-                Gere o registro fiscal no sistema. A transmissão direta à SEFAZ depende da conexão
-                ativa na aba de serviços.
+              <DialogDescription className="text-xs">
+                Cria um registro de NF-e/NFS-e em "Pendente de Envio" vinculado ao cliente.
               </DialogDescription>
             </DialogHeader>
-
-            <form onSubmit={handleEmitInvoice} className="space-y-3.5 text-xs">
+            <form onSubmit={handleEmitInvoice} className="space-y-3 text-xs">
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Cliente / Tomador do Serviço</Label>
+                <Label className="text-[11px] font-semibold text-slate-800">
+                  Cliente (tomador)
+                </Label>
                 <Select
-                  value={emitForm.client_id || undefined}
-                  onValueChange={(val) => setEmitForm({ ...emitForm, client_id: val })}
+                  value={emitForm.client_id}
+                  onValueChange={(val) => setEmitForm((f) => ({ ...f, client_id: val }))}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="bg-white text-xs">
                     <SelectValue placeholder="Selecione o cliente..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {clients
-                      .filter((c) => Boolean(c && c.id && String(c.id).trim()))
-                      .map((c, index) => {
-                        const safeId = (c.id && String(c.id).trim()) || `client-${index}`
-                        return (
-                          <SelectItem key={safeId} value={safeId}>
-                            {c.name || 'Cliente sem nome'} {c.tax_id ? `(${c.tax_id})` : ''}
-                          </SelectItem>
-                        )
-                      })}
+                    {clients.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Modelo Fiscal</Label>
+                  <Label className="text-[11px] font-semibold text-slate-800">Tipo</Label>
                   <Select
-                    value={emitForm.type || 'NFS-e'}
-                    onValueChange={(val: any) => setEmitForm({ ...emitForm, type: val })}
+                    value={emitForm.type}
+                    onValueChange={(val: any) => setEmitForm((f) => ({ ...f, type: val }))}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className="bg-white text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="NFS-e">NFS-e (Serviços)</SelectItem>
-                      <SelectItem value="NF-e">NF-e (Produtos / Mercadorias)</SelectItem>
+                      <SelectItem value="NFS-e">NFS-e</SelectItem>
+                      <SelectItem value="NF-e">NF-e</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Número / RPS (opcional)</Label>
+                  <Label className="text-[11px] font-semibold text-slate-800">
+                    Número (opcional)
+                  </Label>
                   <Input
                     value={emitForm.number}
-                    onChange={(e) => setEmitForm({ ...emitForm, number: e.target.value })}
-                    placeholder="Ex: 1052"
+                    onChange={(e) => setEmitForm((f) => ({ ...f, number: e.target.value }))}
+                    placeholder="Automático"
+                    className="text-xs"
                   />
                 </div>
               </div>
-
               <div className="space-y-1">
-                <Label className="text-xs font-semibold">Valor Total dos Serviços (R$)</Label>
+                <Label className="text-[11px] font-semibold text-slate-800">Valor (R$)</Label>
                 <Input
                   type="number"
                   step="0.01"
-                  required
+                  min="0.01"
                   value={emitForm.value}
-                  onChange={(e) => setEmitForm({ ...emitForm, value: e.target.value })}
+                  onChange={(e) => setEmitForm((f) => ({ ...f, value: e.target.value }))}
                   placeholder="0,00"
+                  className="text-xs"
                 />
               </div>
-
-              {/* Aviso visual obrigatório conforme especificação */}
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 space-y-1 text-xs">
-                <p className="font-bold flex items-center gap-1.5 text-amber-950">
-                  <AlertCircle className="w-4 h-4 text-amber-600" /> Aviso de Envio SEFAZ:
-                </p>
-                <p className="text-[11px] leading-relaxed">
-                  Este registro será criado com status <strong>"Pendente de Envio"</strong>. O envio
-                  e transmissão em lote à SEFAZ ou Prefeitura dependem de conectar o serviço com
-                  credenciais e certificado na aba <strong>Integrações</strong>.
-                </p>
-              </div>
-
-              <DialogFooter>
+              <DialogFooter className="gap-2">
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                   onClick={() => setOpenEmitDialog(false)}
-                  className="text-xs"
+                  disabled={emitting}
                 >
                   Cancelar
                 </Button>
@@ -4948,14 +2893,115 @@ export function Integracoes() {
                   disabled={emitting}
                   className="bg-blue-900 hover:bg-blue-950 text-white text-xs"
                 >
-                  {emitting ? 'Registrando...' : 'Registrar Emissão'}
+                  {emitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1.5" /> : null}
+                  {emitting ? 'Registrando...' : 'Registrar'}
                 </Button>
               </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
-      </ErrorBoundary>
+
+        {/* DIALOG: Configuração de Serviço Fiscal */}
+        <Dialog open={!!editingService} onOpenChange={(o) => !o && setEditingService(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold text-slate-900">
+                {editingService?.name}
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                {editingService?.description}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 text-xs">
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-slate-800">Base URL</Label>
+                <Input
+                  value={formData.base_url}
+                  onChange={(e) => setFormData((f) => ({ ...f, base_url: e.target.value }))}
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-slate-800">API Key</Label>
+                <Input
+                  value={formData.api_key}
+                  onChange={(e) => setFormData((f) => ({ ...f, api_key: e.target.value }))}
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-slate-800">API Secret</Label>
+                <Input
+                  type="password"
+                  value={formData.api_secret}
+                  onChange={(e) => setFormData((f) => ({ ...f, api_secret: e.target.value }))}
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[11px] font-semibold text-slate-800">
+                  Certificado Digital (nome do arquivo)
+                </Label>
+                <Input
+                  value={formData.certificate_filename}
+                  onChange={(e) =>
+                    setFormData((f) => ({ ...f, certificate_filename: e.target.value }))
+                  }
+                  placeholder="certificado.pfx"
+                  className="font-mono text-xs"
+                />
+              </div>
+              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200">
+                <span className="text-[11px] font-bold text-slate-800">Serviço Ativo</span>
+                <Switch
+                  checked={formData.enabled}
+                  onCheckedChange={(v) => setFormData((f) => ({ ...f, enabled: v }))}
+                />
+              </div>
+
+              {testResult && (
+                <div
+                  className={`p-2.5 rounded-lg border text-[11px] flex items-start gap-2 ${
+                    testResult.success
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-800'
+                  }`}
+                >
+                  {testResult.success ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                  )}
+                  <span>{testResult.message}</span>
+                </div>
+              )}
+            </div>
+            <DialogFooter className="gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleTestConnection}
+                disabled={testing}
+                className="text-xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${testing ? 'animate-spin' : ''}`} />
+                {testing ? 'Testando...' : 'Testar Conexão'}
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleSaveConfig}
+                disabled={saving}
+                className="bg-blue-900 hover:bg-blue-950 text-white text-xs"
+              >
+                {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1.5" /> : null}
+                {saving ? 'Salvando...' : 'Salvar'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </Tabs>
     </div>
   )
 }
+
 export default Integracoes

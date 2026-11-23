@@ -2,6 +2,14 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
+// Reexport do tipo do gate Ô Vila — histórico de regressão: este export
+// já sumiu 15× em patches e quebrou agent.ts, action-proposal-card.tsx,
+// ovila-gate.ts e AssistenteVila.tsx. A definição vive em ovila-types.ts;
+// NUNCA remova esta linha.
+import type { AgentActionProposal } from './ovila-types'
+
+export type { AgentActionProposal }
+
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -47,6 +55,9 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  // Texto do pedido de documento detectado na mensagem (flag booleana é sempre
+  // undefined — a presença da string é a marcação, ver assistant-document-intent.ts).
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -255,6 +266,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
