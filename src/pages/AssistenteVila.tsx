@@ -472,10 +472,16 @@ export default function AssistenteVila() {
           // Frente "botões sob pedido": flag de intenção de documento gravada
           // na RESPOSTA a partir da PERGUNTA do usuário do par — roda na
           // renderização, cobrindo também conversas antigas já gravadas.
+          // docRequest é string (o texto do pedido que disparou a intenção),
+          // conforme DisplayMessage em skipAi.ts.
           docRequest:
             m.role === 'user'
               ? hasDocumentRequestIntent(m.content)
-              : hasDocumentRequestIntent(lastUserText),
+                ? m.content
+                : undefined
+              : hasDocumentRequestIntent(lastUserText)
+                ? lastUserText
+                : undefined,
         })
       }
     }
