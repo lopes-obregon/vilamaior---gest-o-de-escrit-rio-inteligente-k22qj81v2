@@ -66,13 +66,40 @@
             } catch (e) {}
           }
         }
-        function enqueue(type, err) {
+        function stringifyErr(e) {
+          if (!e) return 'Erro desconhecido (pré-bundle)';
+          if (e instanceof Error) return e.message || String(e);
+          if (typeof e === 'string' && e) return e;
+          if (typeof e === 'object' && e.message) return String(e.message);
+          // Eventos, nodes DOM, funções etc.: extrair o que houver de útil
+          // (tipo, mensagem do alvo, filename/lineno do ErrorEvent) em vez de
+          // serializar o objeto — antes virava "[object Event]" sem stack.
+          if (typeof e === 'object') {
+            try {
+              var parts = [];
+              if (typeof e.type === 'string' && e.type) parts.push('type=' + e.type);
+              if (e.target && e.target.tagName) parts.push('target=' + String(e.target.tagName));
+              if (e.target && e.target.src) parts.push('src=' + String(e.target.src).slice(0, 300));
+              if (e.filename) parts.push('file=' + String(e.filename).slice(0, 300));
+              if (e.lineno) parts.push('line=' + String(e.lineno) + ':' + String(e.colno || 0));
+              if (parts.length) return parts.join(' ');
+            } catch (e3) {}
+          }
+          try { return String(e); } catch (e4) { return 'erro não serializável'; }
+        }
+        function enqueue(type, ev) {
           try {
-            var e = err && (err.error || err.reason || err);
+            // err pode ser um Error, uma string, um Event cru (erro de resource
+            // sem .error — antes gerava "[object Event]") ou um PromiseRejectionEvent.
+            var e = ev && (ev.error || ev.reason || ev);
+            var stack = '';
+            if (e && typeof e.stack === 'string') stack = e.stack;
+            else if (ev && typeof ev.error === 'object' && ev.error && typeof ev.error.stack === 'string') stack = ev.error.stack;
+            else if (ev && ev.filename) stack = ev.filename + ':' + (ev.lineno || 0) + ':' + (ev.colno || 0);
             Q.push({
               source: 'early-' + type,
-              message: (e && (e.message || String(e))) || 'Erro desconhecido (pré-bundle)',
-              stack: (e && e.stack) || '',
+              message: stringifyErr(e),
+              stack: stack,
               page: location.pathname,
               ts: new Date().toISOString(),
             });
@@ -80,8 +107,20 @@
           // tenta descarregar já (o env pode já estar definido por inline script futuro)
           flush();
         }
-        window.addEventListener('error', function (ev) { enqueue('error', ev); }, true);
-        window.addEventListener('unhandledrejection', function (ev) { enqueue('rejection', ev); }, true);
+        window.addEventListener('error', function (ev) {
+          enqueue('error', {
+            error: ev.error,
+            reason: null,
+            raw: ev,
+          });
+        }, true);
+        window.addEventListener('unhandledrejection', function (ev) {
+          enqueue('rejection', {
+            error: ev.reason,
+            reason: ev.reason,
+            raw: ev,
+          });
+        }, true);
         window.__VILAMAIOR_ERROR_QUEUE__ = Q;
         window.__VILAMAIOR_FLUSH_ERRORS__ = flush;
         // Rede de segurança: se em 8s o bundle não tiver descarregado a fila

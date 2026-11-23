@@ -64,9 +64,19 @@ export function NfseRegisterDialog({
   const [loading, setLoading] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // Bloqueio suave da divergência de valor (NFS-e > fatura): 1º clique avisa,
+  // 2º clique registra — o usuário decide conscientemente.
+  const [divergenciaConfirmada, setDivergenciaConfirmada] = useState(false)
 
   const isEditing = Boolean(invoice?.nfse_numero)
   const todayIso = new Date().toISOString().slice(0, 10)
+
+  // Divergência de valores (NFS-e > fatura) — calculada no escopo do componente
+  // para alimentar tanto o aviso na tela quanto o bloqueio suave do submit.
+  const invoiceAmount = Number(invoice?.amount) || 0
+  const parsedValorLive = valor ? parseFloat(valor.replace(',', '.')) : invoiceAmount
+  const nfseValue = Number.isFinite(parsedValorLive) ? parsedValorLive : 0
+  const divergenciaValor = nfseValue > invoiceAmount && invoiceAmount > 0
 
   // Preencher formulário ao abrir ou alterar fatura
   useEffect(() => {
@@ -91,6 +101,7 @@ export function NfseRegisterDialog({
 
       setObservacoes(invoice.nfse_observacoes || '')
       setFieldErrors({})
+      setDivergenciaConfirmada(false)
     }
   }, [invoice, open, todayIso])
 
@@ -99,6 +110,11 @@ export function NfseRegisterDialog({
     if (!invoice) return
 
     const parsedValor = valor ? parseFloat(valor.replace(',', '.')) : invoice.amount
+
+    // P10 fechamento: bloqueio SUAVE de divergência de valores — NFS-e maior
+    // que a fatura vinculada. O aviso aparece na tela (e no toast); o usuário
+    // pode prosseguir clicando novamente, mas fica registrado que validou.
+    // (invoiceAmount/nfseValue/divergenciaValor calculados no escopo do componente.)
 
     const formData: NfseFormData = {
       nfse_numero: numero.trim(),
@@ -115,6 +131,14 @@ export function NfseRegisterDialog({
       setFieldErrors(validation.errors)
       const first = Object.values(validation.errors)[0]
       toast.error(first || 'Corrija os campos obrigatórios.')
+      return
+    }
+
+    if (divergenciaValor && !divergenciaConfirmada) {
+      setDivergenciaConfirmada(true)
+      toast.error(
+        `Divergência: valor da NFS-e (R$ ${nfseValue.toFixed(2)}) é maior que o da fatura (R$ ${invoiceAmount.toFixed(2)}). Revise os valores ou clique em "${isEditing ? 'Salvar Alterações' : 'Registrar NFS-e'}" novamente para registrar mesmo assim.`,
+      )
       return
     }
 
@@ -324,6 +348,9 @@ export function NfseRegisterDialog({
               value={valor}
               onChange={(e) => {
                 setValor(e.target.value)
+                // Novo valor digitado: a decisão de registrar com divergência
+                // precisa ser tomada de novo (o aviso volta a barrar).
+                setDivergenciaConfirmada(false)
                 if (fieldErrors.nfse_valor) {
                   setFieldErrors((prev) => ({ ...prev, nfse_valor: '' }))
                 }
@@ -334,6 +361,16 @@ export function NfseRegisterDialog({
               <p className="text-[11px] text-rose-600 flex items-center gap-1">
                 <AlertCircle className="w-3 h-3" /> {fieldErrors.nfse_valor}
               </p>
+            ) : divergenciaValor ? (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span className="leading-relaxed">
+                  <strong>Divergência de valores:</strong> o valor da NFS-e informado é maior que o
+                  valor da fatura vinculada ({formattedInvoiceAmount}). Confira retenções e
+                  deduções. Você pode registrar mesmo assim clicando novamente em "
+                  {isEditing ? 'Salvar Alterações' : 'Registrar NFS-e'}".
+                </span>
+              </div>
             ) : (
               <p className="text-[11px] text-slate-400">
                 Preenchido por padrão com o valor da fatura. Pode ser ajustado caso a nota tenha

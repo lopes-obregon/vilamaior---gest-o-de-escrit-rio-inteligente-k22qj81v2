@@ -29,7 +29,10 @@ function reportGlobalError(kind: string, detail: unknown) {
 }
 
 window.addEventListener('error', (event) => {
-  reportGlobalError('window.onerror', event.error || event.message)
+  // P10 fechamento: passa o Event INTEIRO — safePreview extrai .error, target,
+  // filename/lineno. Passar só event.error||event.message perdia os erros de
+  // resource (sem .error) e virava "[object Event]" no frontend_errors.
+  reportGlobalError('window.onerror', event.error || event.message || event)
 })
 
 window.addEventListener('unhandledrejection', (event) => {

@@ -26,8 +26,63 @@ function safePreview(detail: unknown): { message: string; stack: string } {
   }
   if (detail && typeof detail === 'object') {
     const obj = detail as Record<string, unknown>
-    const message = String(obj.message || obj.error || obj.reason || 'erro desconhecido')
-    const stack = typeof obj.stack === 'string' ? obj.stack : ''
+
+    // Eventos crus (ErrorEvent sem .error, erro de resource, Event genérico):
+    // serializar o objeto produzia "[object Event]" sem stack — exatamente o
+    // registro k0hs6y13ldnhhs4 da coleção frontend_errors. Extrai tipo, alvo
+    // e posição do script em vez do String() cego.
+    if (typeof Event !== 'undefined' && detail instanceof Event) {
+      const ev = detail as Event & {
+        error?: unknown
+        filename?: string
+        lineno?: number
+        colno?: number
+      }
+      if (ev.error instanceof Error) {
+        return { message: ev.error.message || 'Error', stack: ev.error.stack || '' }
+      }
+      const parts: string[] = [`type=${ev.type}`]
+      const target = ev.target as { tagName?: string; src?: string; href?: string } | null
+      if (target?.tagName) parts.push(`target=${target.tagName}`)
+      const resource = target?.src || target?.href
+      if (resource) parts.push(`src=${String(resource).slice(0, 300)}`)
+      if (ev.filename) parts.push(`file=${ev.filename}`)
+      if (ev.lineno) parts.push(`line=${ev.lineno}:${ev.colno || 0}`)
+      const targetMessage = (target as { message?: string } | null)?.message
+      if (targetMessage) parts.push(`msg=${String(targetMessage).slice(0, 200)}`)
+      return { message: parts.join(' '), stack: '' }
+    }
+
+    // Objetos com shape de erro conhecido: prioriza message/stack reais.
+    const nested = (obj.error || obj.reason) as unknown
+    if (nested instanceof Error) {
+      return { message: nested.message || 'Error', stack: nested.stack || '' }
+    }
+
+    let message = 'erro desconhecido'
+    if (typeof obj.message === 'string' && obj.message) message = obj.message
+    else if (typeof nested === 'string' && nested) message = nested
+    else if (obj.error != null || obj.reason != null) {
+      const n = (nested || obj.reason || obj.error) as Record<string, unknown> | null
+      if (n && typeof n === 'object' && typeof n.message === 'string' && n.message) {
+        message = n.message
+      }
+    }
+
+    let stack = ''
+    if (typeof obj.stack === 'string' && obj.stack) stack = obj.stack
+    else if (nested && typeof nested === 'object' && typeof (nested as Error).stack === 'string') {
+      stack = (nested as Error).stack
+    }
+
+    if (message === 'erro desconhecido') {
+      try {
+        const json = JSON.stringify(obj)
+        if (json && json !== '{}') message = json.slice(0, 400)
+      } catch {
+        /* objeto não serializável — mantém o fallback */
+      }
+    }
     return { message, stack }
   }
   return { message: 'erro desconhecido', stack: '' }

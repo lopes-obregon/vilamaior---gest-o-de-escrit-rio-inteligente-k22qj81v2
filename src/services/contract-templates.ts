@@ -591,3 +591,21 @@ export function renderContractTemplate(
 
   return result
 }
+
+/**
+ * P10 fechamento: detecta placeholders {{variavel}} que permaneceram SEM
+ * substituição na minuta renderizada (campo do cliente/representante vazio
+ * ou variável personalizada sem valor). Retorna nomes únicos, na ordem de
+ * aparição. Consumida pelo ContractDialog como bloqueio suave antes de
+ * salvar/imprimir — a lista vazia significa minuta completamente preenchida.
+ */
+export function detectUnfilledPlaceholders(rendered: string): string[] {
+  if (!rendered) return []
+  const found: string[] = []
+  const re = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(rendered)) !== null) {
+    if (!found.includes(m[1])) found.push(m[1])
+  }
+  return found
+}

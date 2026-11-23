@@ -29,6 +29,7 @@ import {
 import {
   getAllContractTemplates,
   renderContractTemplate,
+  detectUnfilledPlaceholders,
   createContractTemplate,
   updateContractTemplate,
   type ContractTemplateItem,
@@ -72,6 +73,7 @@ import {
   Trash2,
   Loader2,
   Layers,
+  AlertTriangle,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 
@@ -104,6 +106,10 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
   const [selectedServiceId, setSelectedServiceId] = useState<string>('')
   const [renderedMinuta, setRenderedMinuta] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
+  // P10 fechamento: variáveis {{...}} que sobraram sem preencher na minuta gerada
+  const [unfilledVars, setUnfilledVars] = useState<string[]>([])
+  // Bloqueio suave: após o usuário insistir, o aviso deixa de barrar o submit
+  const [overrideUnfilled, setOverrideUnfilled] = useState(false)
 
   // Variáveis personalizadas e do representante para preenchimento dinâmico
   const [customVariableValues, setCustomVariableValues] = useState<Record<string, string>>({})
@@ -352,6 +358,8 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
       },
     })
     setRenderedMinuta(rendered)
+    setUnfilledVars(detectUnfilledPlaceholders(rendered))
+    setOverrideUnfilled(false)
   }
 
   // Create contract from template
@@ -392,6 +400,23 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
     if (isPJ && templateRequiresRep && !hasRepData) {
       toast.error(
         'Bloqueio de segurança: Este modelo de contrato exige representante legal para Pessoa Jurídica. Cadastre os dados do representante no formulário ou no cadastro do cliente antes de gerar.',
+      )
+      return
+    }
+
+    // P10 fechamento: bloqueio SUAVE de minuta com {{variáveis}} não preenchidas.
+    // Na 1ª tentativa o aviso aparece e o salvamento é interrompido; se o
+    // usuário insistir (clicar novamente), o fluxo prossegue com a minuta
+    // incompleta — o problema é sinalizado, não escondido.
+    const pendingVars = detectUnfilledPlaceholders(renderedMinuta)
+    if (pendingVars.length > 0 && !overrideUnfilled) {
+      setUnfilledVars(pendingVars)
+      toast.error(
+        `Minuta com ${pendingVars.length} variável(is) sem preencher: ${pendingVars
+          .map((v) => `{{${v}}}`)
+          .join(
+            ', ',
+          )}. Preencha os campos acima ou clique em "Gerar e Vincular" novamente para prosseguir assim mesmo.`,
       )
       return
     }
@@ -1086,6 +1111,22 @@ export function ContractDialog({ open, onOpenChange, client }: Props) {
               <p className="text-[11px] text-slate-500">
                 Você pode revisar ou ajustar qualquer cláusula antes de confirmar o vínculo.
               </p>
+              {unfilledVars.length > 0 && (
+                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <div className="space-y-1">
+                    <p className="font-semibold text-amber-950">
+                      {unfilledVars.length} variável(is) não preenchida(s) na minuta
+                    </p>
+                    <p className="leading-relaxed">
+                      {unfilledVars.map((v) => `{{${v}}}`).join(', ')} — preencha o campo
+                      correspondente do cliente/representante ou das variáveis personalizadas. Você
+                      pode prosseguir mesmo assim (clique em "Gerar e Vincular Contrato" de novo),
+                      mas o documento será salvo com o placeholder no lugar do valor.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             <DialogFooter className="pt-2">
