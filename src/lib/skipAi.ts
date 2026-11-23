@@ -2,10 +2,10 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// Regressão crônica (14ª ocorrência): AgentActionProposal deve SEMPRE ser
-// reexportado daqui — agent.ts e ovila-gate.ts consomem este caminho.
-import type { AgentActionProposal } from './ovila-types'
-export type { AgentActionProposal } from './ovila-types'
+// Regressão crônica: manter SEMPRE este reexport (ovila-types.ts) — agent.ts,
+// ovila-gate.ts e AssistenteVila.tsx importam o tipo daqui.
+import type { AgentActionProposal } from '@/lib/ovila-types'
+export type { AgentActionProposal } from '@/lib/ovila-types'
 
 export interface OpenAIChatResult {
   id: string
@@ -52,7 +52,7 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  docRequest?: boolean
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {

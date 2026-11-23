@@ -155,10 +155,21 @@ routerAdd(
         }
       } catch (_) {}
 
+      // O Inter responde 400 sem corpo quando a requisição chega SEM o certificado
+      // digital (mTLS obrigatório, inclusive no /oauth/v2/token). A JSVM do PocketBase
+      // não suporta anexar certificado de cliente ao $http.send, então esse caso é
+      // esperado mesmo com credenciais corretas — a mensagem precisa explicar isso.
+      let genericMessage
+      if (errorDetail) {
+        genericMessage = `O Banco Inter retornou HTTP ${res.statusCode}: ${errorDetail}`
+      } else {
+        genericMessage = `O Banco Inter retornou HTTP ${res.statusCode} sem detalhes adicionais. Causa mais provável: o Banco Inter exige certificado digital (mTLS) em TODAS as chamadas — inclusive na geração do token OAuth — e a plataforma ainda não consegue anexar o certificado às requisições. Por isso o teste falha mesmo com Client ID e Client Secret corretos. Recomendação: utilize o Asaas como provedor de cobrança enquanto essa limitação existir.`
+      }
+
       return e.json(200, {
         success: false,
         status_code: res.statusCode,
-        message: `O Banco Inter retornou HTTP ${res.statusCode}${errorDetail ? ': ' + errorDetail : '. Verifique a URL e credenciais.'}`,
+        message: genericMessage,
       })
     } catch (err) {
       return e.json(200, {

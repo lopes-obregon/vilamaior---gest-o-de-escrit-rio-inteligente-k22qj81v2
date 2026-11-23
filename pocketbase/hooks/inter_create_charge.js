@@ -135,11 +135,21 @@ routerAdd(
 
       if (authRes.statusCode === 200 && authRes.json) {
         accessToken = authRes.json.access_token || ''
-      } else {
+      } else if (authRes.statusCode === 401) {
         return e.json(authRes.statusCode || 401, {
           success: false,
           error_code: 'inter_auth_failed',
           message: `Falha na autenticação OAuth com Banco Inter (HTTP ${authRes.statusCode}). Verifique Client ID e Secret.`,
+        })
+      } else {
+        // O Inter responde 400 sem corpo quando a requisição chega SEM o certificado
+        // digital (mTLS obrigatório, inclusive no /oauth/v2/token). A JSVM do
+        // PocketBase não suporta anexar certificado de cliente ao $http.send,
+        // então esse caso é esperado mesmo com credenciais corretas.
+        return e.json(authRes.statusCode || 401, {
+          success: false,
+          error_code: 'inter_auth_failed',
+          message: `Falha na autenticação OAuth com Banco Inter (HTTP ${authRes.statusCode} sem detalhes). Causa mais provável: o Banco Inter exige certificado digital (mTLS) em TODAS as chamadas — inclusive na geração do token OAuth — e a plataforma ainda não consegue anexar o certificado às requisições. Por isso a chamada falha mesmo com Client ID e Client Secret corretos. Recomendação: utilize o Asaas como provedor de cobrança enquanto essa limitação existir.`,
         })
       }
     } catch (authErr) {
@@ -249,6 +259,10 @@ routerAdd(
           .join('; ')
       } else if (resJson.message) {
         errorMsg = resJson.message
+      } else {
+        // Erro sem corpo (ex.: HTTP 400) — o Inter devolve isso quando a requisição
+        // chega SEM o certificado digital (mTLS obrigatório em todas as chamadas).
+        errorMsg = `O Banco Inter retornou HTTP ${statusCode} sem detalhes. Causa mais provável: o Banco Inter exige certificado digital (mTLS) em TODAS as chamadas e a plataforma ainda não consegue anexar o certificado às requisições. Recomendação: utilize o Asaas como provedor de cobrança enquanto essa limitação existir.`
       }
       return e.json(statusCode >= 400 && statusCode < 500 ? 400 : 500, {
         success: false,

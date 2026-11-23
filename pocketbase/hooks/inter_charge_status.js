@@ -95,6 +95,16 @@ routerAdd(
 
       if (authRes.statusCode === 200 && authRes.json) {
         accessToken = authRes.json.access_token || ''
+      } else if (authRes.statusCode >= 400) {
+        // O Inter responde 400 sem corpo quando a requisição chega SEM o certificado
+        // digital (mTLS obrigatório, inclusive no /oauth/v2/token). A JSVM do
+        // PocketBase não suporta anexar certificado de cliente ao $http.send,
+        // então esse caso é esperado mesmo com credenciais corretas.
+        return e.json(authRes.statusCode >= 400 && authRes.statusCode < 500 ? 400 : 502, {
+          success: false,
+          error_code: 'inter_auth_failed',
+          message: `Falha na autenticação OAuth com Banco Inter (HTTP ${authRes.statusCode} sem detalhes). Causa mais provável: o Banco Inter exige certificado digital (mTLS) em TODAS as chamadas — inclusive na geração do token OAuth — e a plataforma ainda não consegue anexar o certificado às requisições. Por isso a consulta falha mesmo com Client ID e Client Secret corretos. Recomendação: utilize o Asaas como provedor de cobrança enquanto essa limitação existir.`,
+        })
       }
     } catch (_) {}
 
@@ -128,9 +138,23 @@ routerAdd(
     }
 
     if (interRes.statusCode < 200 || interRes.statusCode >= 300) {
+      let statusMsg = `Banco Inter retornou HTTP ${interRes.statusCode}`
+      const errJson = interRes.json || {}
+      if (
+        !(
+          errJson.title ||
+          errJson.detail ||
+          errJson.message ||
+          (Array.isArray(errJson.violacoes) && errJson.violacoes.length > 0)
+        )
+      ) {
+        // Erro sem corpo — o Inter devolve isso quando a requisição chega SEM o
+        // certificado digital (mTLS obrigatório em todas as chamadas).
+        statusMsg = `Banco Inter retornou HTTP ${interRes.statusCode} sem detalhes. Causa mais provável: o Banco Inter exige certificado digital (mTLS) em TODAS as chamadas e a plataforma ainda não consegue anexar o certificado às requisições. Recomendação: utilize o Asaas como provedor de cobrança enquanto essa limitação existir.`
+      }
       return e.json(interRes.statusCode, {
         success: false,
-        message: `Banco Inter retornou HTTP ${interRes.statusCode}`,
+        message: statusMsg,
         details: interRes.json || {},
       })
     }
