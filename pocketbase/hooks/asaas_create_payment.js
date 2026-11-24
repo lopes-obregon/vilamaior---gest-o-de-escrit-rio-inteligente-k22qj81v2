@@ -32,6 +32,12 @@ routerAdd(
           ? body.interestValue
           : null
     const descriptionOverride = (body.description || '').trim()
+    // Roteamento: default_payment_provider do escritório decide o emissor.
+    // Valor vazio/desconhecido => fallback Asaas com aviso em log.
+    const savedProvider = (body.payment_provider || body.provider || '')
+      .toString()
+      .trim()
+      .toLowerCase()
 
     if (!invoiceId) {
       return e.json(400, {
@@ -51,6 +57,42 @@ routerAdd(
     let apiKey = office ? (office.getString('asaas_api_key') || '').trim() : ''
 
     if (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1)
+
+    // Roteamento central: office_settings.default_payment_provider decide o
+    // emissor da cobrança. Como este é o endpoint do Asaas, um pedido roteado
+    // aqui só é legítimo quando o provedor efetivo é 'asaas' — o que inclui
+    // valor vazio/desconhecido (fallback) e chamadas explícitas do frontend.
+    const savedDefaultProvider = office
+      ? (office.getString('default_payment_provider') || '').trim().toLowerCase()
+      : ''
+    const KNOWN_PROVIDERS = ['asaas', 'inter']
+    const effectiveProvider =
+      savedDefaultProvider && KNOWN_PROVIDERS.indexOf(savedDefaultProvider) !== -1
+        ? savedDefaultProvider
+        : 'asaas'
+    if (savedProvider && savedProvider !== 'asaas') {
+      return e.json(400, {
+        success: false,
+        error_code: 'provider_mismatch',
+        message:
+          'Esta cobrança está configurada para o provedor "' +
+          savedProvider +
+          '", mas foi enviada ao endpoint do Asaas.',
+      })
+    }
+    if (effectiveProvider !== 'asaas') {
+      console.log(
+        'Aviso: default_payment_provider="' +
+          savedDefaultProvider +
+          '" aponta para outro provedor, mas a cobrança chegou ao endpoint do Asaas — usando fallback Asaas.',
+      )
+    } else if (!savedDefaultProvider) {
+      console.log(
+        'Aviso: default_payment_provider vazio/desconhecido ("' +
+          savedDefaultProvider +
+          '") — usando fallback Asaas para a cobrança.',
+      )
+    }
 
     if (!baseUrl || !apiKey) {
       return e.json(400, {
@@ -283,6 +325,7 @@ routerAdd(
       success: true,
       message: 'Cobrança gerada com sucesso no Asaas!',
       payment: {
+        provider: effectiveProvider,
         id: paymentId,
         invoice_id: invoice.id,
         invoice_url: paymentUrl,

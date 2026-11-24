@@ -23,6 +23,7 @@ import { formatBRDate } from '@/lib/date-utils'
 import { calculateInvoiceLateFee } from '@/lib/late-fee'
 import { asaasService } from '@/services/asaas'
 import { interService } from '@/services/inter'
+import { resolveEffectiveProvider } from '@/services/payment-providers'
 import type { Invoice } from '@/services/invoices'
 import {
   AlertCircle,
@@ -85,7 +86,8 @@ export function AsaasPaymentDialog({
         .then((cfg) => {
           setIsAsaasConfigured(Boolean(cfg.is_asaas_configured))
           setIsInterConfigured(Boolean(cfg.is_inter_configured || cfg.configured))
-          const defaultProv = (cfg.default_payment_provider as 'asaas' | 'inter') || 'asaas'
+          // Decisão centralizada: valor vazio/desconhecido => fallback Asaas.
+          const defaultProv = resolveEffectiveProvider(cfg.default_payment_provider)
 
           // Se a fatura já tem cobrança gerada por um provedor específico, priorizar esse provedor
           if (invoice?.inter_nosso_numero) {

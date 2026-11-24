@@ -92,6 +92,7 @@ import {
 import type { InterCertificateFileReadResult } from '@/services/inter-certificates'
 import { readInterCertificateFile } from '@/services/inter-certificates'
 import { INTER_CERTIFICATE_ACCEPT } from '@/services/inter-certificates'
+import { ProviderSelector } from '@/components/integracoes/ProviderSelector'
 
 export function Integracoes() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -869,28 +870,7 @@ export function Integracoes() {
     }
   }
 
-  const handleSetPreferredProvider = async (provider: 'asaas' | 'inter') => {
-    if (provider === 'asaas' && !hasAsaasConfigured) {
-      toast.error('Configure e salve as credenciais do Asaas antes de defini-lo como preferido.')
-      return
-    }
-    if (provider === 'inter' && !hasInterConfigured) {
-      toast.error(
-        'Configure e salve as credenciais do Banco Inter antes de defini-lo como preferido.',
-      )
-      return
-    }
-    try {
-      await interService.saveConfig({ default_payment_provider: provider })
-      setInterDefaultProvider(provider)
-      toast.success(
-        `Provedor de pagamento preferido definido para: ${provider === 'inter' ? 'Banco Inter' : 'Asaas'}`,
-      )
-      loadInterData()
-    } catch (err: any) {
-      toast.error(err?.message || 'Erro ao alterar provedor preferido.')
-    }
-  }
+  // handler movido para src/components/integracoes/ProviderSelector.tsx
 
   if (!isAdmin) {
     return (
@@ -1732,65 +1712,10 @@ export function Integracoes() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="pt-4 space-y-3 text-xs">
-                    <div
-                      className={`p-3 rounded-lg border space-y-2 ${
-                        interDefaultProvider === 'asaas'
-                          ? 'bg-emerald-50/70 border-emerald-300'
-                          : 'bg-white border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <Building className="w-3.5 h-3.5 text-emerald-600" /> Asaas
-                        </span>
-                        {interDefaultProvider === 'asaas' && (
-                          <Badge className="bg-emerald-600 text-white text-[9px]">Em uso</Badge>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500">
-                        Provedor funcional: emite e dá baixa automática (webhook).
-                      </p>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={interDefaultProvider === 'asaas' || !hasAsaasConfigured}
-                        onClick={() => handleSetPreferredProvider('asaas')}
-                        className="text-[11px]"
-                      >
-                        Definir como preferido
-                      </Button>
-                    </div>
-
-                    <div
-                      className={`p-3 rounded-lg border space-y-2 ${
-                        interDefaultProvider === 'inter'
-                          ? 'bg-orange-50/70 border-orange-300'
-                          : 'bg-white border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <Building className="w-3.5 h-3.5 text-orange-600" /> Banco Inter
-                        </span>
-                        {interDefaultProvider === 'inter' && (
-                          <Badge className="bg-orange-600 text-white text-[9px]">Em uso</Badge>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500">
-                        Requer mTLS funcional — consulte o aviso na coluna ao lado.
-                      </p>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={interDefaultProvider === 'inter' || !hasInterConfigured}
-                        onClick={() => handleSetPreferredProvider('inter')}
-                        className="text-[11px]"
-                      >
-                        Definir como preferido
-                      </Button>
-                    </div>
+                    <ProviderSelector
+                      currentProvider={interDefaultProvider}
+                      onProviderChanged={(p) => setInterDefaultProvider(p)}
+                    />
                   </CardContent>
                 </Card>
 
