@@ -2,6 +2,12 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
+// Reexport contratual (regressão crônica — 17ª perda na 0.0.290):
+// o type AgentActionProposal vive em ovila-types e DEVE continuar
+// acessível via skipAi.
+import type { AgentActionProposal } from '@/lib/ovila-types'
+export type { AgentActionProposal }
+
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -47,6 +53,8 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  /** Pedido de documento detectado na resposta do assistente (assistant-document-intent). */
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -255,6 +263,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }

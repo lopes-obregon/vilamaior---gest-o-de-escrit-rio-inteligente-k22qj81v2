@@ -93,6 +93,7 @@ import type { InterCertificateFileReadResult } from '@/services/inter-certificat
 import { readInterCertificateFile } from '@/services/inter-certificates'
 import { INTER_CERTIFICATE_ACCEPT } from '@/services/inter-certificates'
 import { ProviderSelector } from '@/components/integracoes/ProviderSelector'
+import type { PaymentProviderId } from '@/services/payment-providers'
 
 export function Integracoes() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -214,7 +215,7 @@ export function Integracoes() {
   const [interEndpointPath, setInterEndpointPath] = useState(INTER_DEFAULT_ENDPOINT_PATH)
   const [interHttpMethod, setInterHttpMethod] = useState<'PUT' | 'POST' | 'GET' | 'DELETE'>('PUT')
   const [interPfxPasswordInput, setInterPfxPasswordInput] = useState('')
-  const [interDefaultProvider, setInterDefaultProvider] = useState<'asaas' | 'inter'>('asaas')
+  const [interDefaultProvider, setInterDefaultProvider] = useState<PaymentProviderId>('asaas')
   const [interLoading, setInterLoading] = useState(false)
   const [interSaving, setInterSaving] = useState(false)
   const [interTesting, setInterTesting] = useState(false)
@@ -784,7 +785,7 @@ export function Integracoes() {
         endpoint_path?: string
         endpoint_method?: string
         pfx_password?: string
-        default_payment_provider?: 'asaas' | 'inter'
+        default_payment_provider?: PaymentProviderId
       } = {
         base_url: interBaseUrl.trim(),
         client_id: interClientId.trim(),
@@ -1701,23 +1702,10 @@ export function Integracoes() {
 
               {/* Coluna 3: Provedor preferido + dicas */}
               <div className="space-y-6">
-                <Card className="border-slate-200 shadow-xs bg-white">
-                  <CardHeader className="pb-3 border-b border-slate-100">
-                    <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <Sliders className="w-4 h-4 text-orange-700" />
-                      Provedor de Pagamento Preferido
-                    </CardTitle>
-                    <CardDescription className="text-xs text-slate-500">
-                      Define qual emissor é usado ao enviar cobranças e faturas.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-4 space-y-3 text-xs">
-                    <ProviderSelector
-                      currentProvider={interDefaultProvider}
-                      onProviderChanged={(p) => setInterDefaultProvider(p)}
-                    />
-                  </CardContent>
-                </Card>
+                <ProviderSelector
+                  currentProvider={interDefaultProvider}
+                  onProviderChanged={(p) => setInterDefaultProvider(p)}
+                />
 
                 <Card className="border-slate-200 shadow-xs bg-white">
                   <CardHeader className="pb-3 border-b border-slate-100">

@@ -85,7 +85,7 @@ export const interService = {
     endpoint_method?: string
     /** R2: senha do arquivo .pfx/.p12, quando anexado nesse formato. */
     pfx_password?: string
-    default_payment_provider?: 'asaas' | 'inter'
+    default_payment_provider?: 'asaas' | 'inter' | (string & {})
     clear_client_secret?: boolean
     clear_cert?: boolean
     clear_key?: boolean

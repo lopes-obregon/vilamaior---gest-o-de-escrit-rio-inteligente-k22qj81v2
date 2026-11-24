@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
+import pb from '@/lib/pocketbase/client'
 import {
   PAYMENT_PROVIDERS,
   getPaymentProviderById,
@@ -27,11 +28,13 @@ import {
 } from '@/services/payment-providers'
 import { asaasService } from '@/services/asaas'
 import { interService } from '@/services/inter'
-import { getMeuEscritorio, saveEscritorio } from '@/services/escritorios'
+import { getMeuEscritorio } from '@/services/escritorios'
 
+/** Campo do backend (office_settings.default_payment_provider) que guarda a escolha. */
 export const PAYMENT_PROVIDER_FIELD = 'default_payment_provider'
 
 interface ProviderReadiness {
+  [providerId: string]: boolean
   asaas: boolean
   inter: boolean
 }
@@ -64,7 +67,9 @@ export function ProviderSelector({ currentProvider, onProviderChanged }: Provide
       ])
       const asaasOk =
         asaasCfg.status === 'fulfilled' &&
-        Boolean(asaasCfg.value?.has_api_key && asaasCfg.value?.base_url)
+        Boolean(
+          (asaasCfg.value?.has_api_key || asaasCfg.value?.configured) && asaasCfg.value?.base_url,
+        )
       const interOk =
         interCfg.status === 'fulfilled' &&
         Boolean(
@@ -100,9 +105,22 @@ export function ProviderSelector({ currentProvider, onProviderChanged }: Provide
         toast.error('Escritório não encontrado — não foi possível gravar o provedor padrão.')
         return
       }
-      await saveEscritorio(escritorio.id, {
-        default_payment_provider: providerId,
-      } as any)
+      // Gravação direta e cirúrgica em office_settings.default_payment_provider
+      // (não passa pelo form do Inter, que sobrescreveria o campo com o estado
+      // antigo; nem pelo saveEscritorio, que valida CNPJ do form do escritório).
+      const settings = await pb
+        .collection('office_settings')
+        .getList<{ id: string }>(1, 1, { sort: '-created', requestKey: null })
+      const settingsId = settings.items[0]?.id
+      if (!settingsId) {
+        toast.error(
+          'Configurações do escritório não encontradas — não foi possível gravar o provedor padrão.',
+        )
+        return
+      }
+      await pb
+        .collection('office_settings')
+        .update(settingsId, { [PAYMENT_PROVIDER_FIELD]: providerId })
       toast.success(
         `Provedor padrão de novas cobranças definido para: ${getPaymentProviderById(providerId)?.label || providerId}`,
       )

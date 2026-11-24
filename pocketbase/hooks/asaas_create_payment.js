@@ -86,7 +86,7 @@ routerAdd(
           savedDefaultProvider +
           '" aponta para outro provedor, mas a cobrança chegou ao endpoint do Asaas — usando fallback Asaas.',
       )
-    } else if (!savedDefaultProvider) {
+    } else if (savedDefaultProvider !== 'asaas') {
       console.log(
         'Aviso: default_payment_provider vazio/desconhecido ("' +
           savedDefaultProvider +
