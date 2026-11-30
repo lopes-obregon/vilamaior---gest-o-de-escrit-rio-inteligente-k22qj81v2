@@ -119,7 +119,7 @@ const App = () => (
                   element={
                     <ErrorBoundary
                       fallbackTitle="Erro no Dashboard"
-                      fallbackMessage="O painel não pôde ser exibido. Seus dados estão preservados — recarregue para tentar novamente (você permanece autenticado)."
+                      fallbackMessage="O painel não pôde ser exibido. Seus dados estão preservados — recarregue para tentar novamente (você permanece autenticado). Motivo: {erro}"
                     >
                       <Index />
                     </ErrorBoundary>

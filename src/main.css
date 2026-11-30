@@ -118,3 +118,31 @@
     animation: fade-in-up 0.5s ease-out forwards;
   }
 }
+
+/* Fallback de render: se o bundle React falhar ANTES de montar (crash de
+   parse/execução), o usuário nunca fica em tela branca sem aviso; a causa
+   real é registrada pelo capturador precoce do index.html no hook
+   frontend-error-log. */
+#root:empty::after {
+  content: 'Falha ao carregar o aplicativo. A causa foi registrada nos logs de erro de frontend — recarregue a página para tentar novamente.';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 1.5rem;
+  text-align: center;
+  color: #7f1d1d;
+  background: #fef2f2;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.875rem;
+}
+
+/* Respeita usuários com animação reduzida */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-fade-in-up {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

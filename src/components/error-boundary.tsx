@@ -6,6 +6,12 @@ import { reportFrontendError } from '@/lib/frontend-error-report'
 interface Props {
   children: ReactNode
   fallbackTitle?: string
+  /**
+   * Mensagem amigável exibida no fallback. O placeholder "{erro}" é
+   * substituído pela MENSAGEM TÉCNICA real do erro capturado — garante que
+   * nenhum fallback da aplicação fique sem a causa legível na tela (a caixa
+   * de diagnóstico técnico também sempre mostra name+message).
+   */
   fallbackMessage?: string
   inline?: boolean
   onReset?: () => void
@@ -75,8 +81,17 @@ export class ErrorBoundary extends Component<Props, State> {
     // Envia o crash para o backend (POST /frontend-error-log → log [FRONTEND
     // ERROR] no servidor). Sem isso o stack do crash da rota "/" só existia no
     // console do dispositivo do usuário. Fire-and-forget: nunca bloqueia.
+    // Passa o erro inteiro (não só error?.message): erros não-Error (Event,
+    // objeto sem message, string vazia) chegavam aqui como undefined e o
+    // registro em frontend_errors virava "erro desconhecido" sem causa — o
+    // relator (safePreview) extrai type/target/posição quando recebe o objeto.
     reportFrontendError('error-boundary', {
-      message: error?.message,
+      message:
+        (error instanceof Error && error.message) ||
+        (error && typeof error === 'object' && 'message' in error
+          ? String((error as { message?: unknown }).message)
+          : undefined),
+      raw: error,
       stack: [error?.stack, errorInfo?.componentStack]
         .filter(Boolean)
         .join('\n---component stack---\n'),
@@ -169,7 +184,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   {this.props.fallbackTitle || 'Instabilidade temporária neste widget'}
                 </h3>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  {this.props.fallbackMessage ||
+                  {(this.props.fallbackMessage || '').replace('{erro}', message) ||
                     'Este widget falhou ao carregar, mas os outros módulos e seus dados continuam funcionando normalmente.'}
                 </p>
                 {/* Mensagem técnica real do erro */}
@@ -235,7 +250,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 {this.props.fallbackTitle || 'Ops! Ocorreu uma instabilidade neste módulo'}
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                {this.props.fallbackMessage ||
+                {(this.props.fallbackMessage || '').replace('{erro}', message) ||
                   'Ocorreu uma falha inesperada durante a exibição desta página. Seus dados cadastrados estão preservados com segurança.'}
               </p>
             </div>
