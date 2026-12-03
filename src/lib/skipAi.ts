@@ -2,9 +2,10 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// Gate do Ô Vila: o tipo vive em ovila-types.ts (histórico de regressão 18×:
-// sem isso os TS2304/TS2305 estouram em agent.ts, ovila-gate.ts e
-// AssistenteVila.tsx). Reexportado aqui para manter os imports existentes.
+// ⛔ ITENS CRÔNICOS (regrediram 19×; verificar por grep antes de TODO commit):
+// 1. export type { AgentActionProposal } de '@/lib/ovila-types' — logo abaixo.
+// 2. DisplayMessage.docRequest?: string — no bloco do tipo DisplayMessage.
+// 3. StreamAgentChatHandlers.onActionProposal? — no bloco do tipo StreamAgentChatHandlers.
 import type { AgentActionProposal } from '@/lib/ovila-types'
 export type { AgentActionProposal } from '@/lib/ovila-types'
 
@@ -53,7 +54,6 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Pedido de documento detectado na resposta (assistant-document-intent.ts). */
   docRequest?: string
 }
 
@@ -263,9 +263,8 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  onError?: (message: string) => void
-  /** Proposta de ação (gate Ô Vila) emitida pelo agente durante o stream. */
   onActionProposal?: (proposal: AgentActionProposal) => void
+  onError?: (message: string) => void
   signal?: AbortSignal
 }
 

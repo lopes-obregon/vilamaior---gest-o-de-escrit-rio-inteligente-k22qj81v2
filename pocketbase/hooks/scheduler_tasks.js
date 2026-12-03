@@ -1,4 +1,12 @@
-// Scheduler that runs every 6 hours (0 */6 * * *)
+// ⛔ INTERRUPTOR DE E-MAILS AUTOMÁTICOS A CLIENTES (decisão do escritório,
+// 03/12/2026): enquanto o sistema não estiver em pleno funcionamento, NENHUM
+// e-mail automático sai para clientes (renovação de contrato, documento
+// vencendo). A flag AUTO_EMAIL_CLIENTS_DISABLED é declarada no INÍCIO do
+// callback do cron abaixo — troque para false para religar.
+// Manter sincronizada com a mesma flag em daily_notifications_cron.js.
+// Tarefas e notificações internas do painel continuam sendo criadas.
+// Envios manuais das telas (Asaas Cobrar/Enviar) não passam por aqui.
+
 // Checks:
 // 1. Contratos próximos de vencer (dentro de 30 dias)
 // 2. Documentos próximos de expirar (dentro de 15 dias)
@@ -10,6 +18,12 @@
 // Sends HTML email alerts if SMTP is configured.
 
 cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
+  // ⛔ INTERRUPTOR ÚNICO — e-mails automáticos a clientes suspensos.
+  // true = suspende TODO e-mail automático destinado a CLIENTES neste cron.
+  // Declarado DENTRO do callback (JSVM: pool de VM separado não enxerga
+  // declarações top-level dentro de callbacks).
+  const AUTO_EMAIL_CLIENTS_DISABLED = true
+
   const now = new Date()
 
   // Fuso do escritório: America/Campo_Grande (UTC-4). "Hoje" é o dia LOCAL,
@@ -207,8 +221,13 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
         $app.save(t)
         tasksCreatedOrUpdated++
 
-        // Send email alert to client or admin if applicable
-        if (clientEmail && !clientEmail.includes('@placeholder.com')) {
+        // ⛔ E-mail de renovação vai ao E-MAIL DO CLIENTE — suspenso pela flag.
+        // A tarefa interna acima continua sendo criada normalmente.
+        if (
+          !AUTO_EMAIL_CLIENTS_DISABLED &&
+          clientEmail &&
+          !clientEmail.includes('@placeholder.com')
+        ) {
           sendEmailAlert(
             clientEmail,
             clientName,
@@ -310,7 +329,13 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
           }
         } catch (_) {}
 
-        if (clientEmail && !clientEmail.includes('@placeholder.com')) {
+        // ⛔ E-mail de documento vai ao E-MAIL DO CLIENTE — suspenso pela flag.
+        // A tarefa e a notificação interna acima continuam sendo criadas.
+        if (
+          !AUTO_EMAIL_CLIENTS_DISABLED &&
+          clientEmail &&
+          !clientEmail.includes('@placeholder.com')
+        ) {
           sendEmailAlert(
             clientEmail,
             clientName,

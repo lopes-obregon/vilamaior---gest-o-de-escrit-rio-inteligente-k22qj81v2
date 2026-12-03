@@ -61,6 +61,13 @@ routerAdd(
     tx.set('category', 'Honorarios')
     tx.set('category_group', 'contract_revenue')
     tx.set('account_type', 'pj')
+    // paid_date: a agregação de receita paga por data usa paid_date — o receipt
+    // sem paid_date saía do Fluxo de Caixa pago e do gráfico de receita paga.
+    // Parcial: sem paid_date (telas consideram paid_date preenchido = pago),
+    // mesma regra da fatura acima.
+    if (!isPartial) {
+      tx.set('paid_date', paidDate)
+    }
     // created_by é relation required → users (schema ao vivo): usuário da sessão
     var authId = e.auth ? String(e.auth.id) : ''
     if (!authId) {

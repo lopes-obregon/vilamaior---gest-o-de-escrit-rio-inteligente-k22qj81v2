@@ -7,8 +7,23 @@
 // Envia e-mail caso SMTP configurado
 // Evita notificações duplicadas (mesma entity_id + tipo + dia)
 // Grava log de auditoria: actor_id = "system/daily-notifications"
+//
+// ⛔ INTERRUPTOR DE E-MAILS AUTOMÁTICOS A CLIENTES (decisão do escritório,
+// 03/12/2026): enquanto o sistema não estiver em pleno funcionamento, NENHUM
+// e-mail automático sai para clientes (cobrança de fatura, documento vencendo,
+// renovação de contrato). A flag AUTO_EMAIL_CLIENTS_DISABLED está declarada no
+// INÍCIO do callback do cron abaixo — troque para false para religar.
+// Manter sincronizada com a mesma flag em scheduler_tasks.js.
+// E-mails internos (gestor/responsável) e envios manuais das telas
+// (Asaas Cobrar/Enviar, hooks asaas_send_billing/asaas_send_bulk) continuam.
 
 cronAdd('daily_morning_notifications', '0 7 * * *', () => {
+  // ⛔ INTERRUPTOR ÚNICO — e-mails automáticos a clientes suspensos.
+  // true = suspende TODO e-mail automático destinado a CLIENTES neste cron.
+  // Declarado DENTRO do callback (JSVM: pool de VM separado não enxerga
+  // declarações top-level dentro de callbacks).
+  const AUTO_EMAIL_CLIENTS_DISABLED = true
+
   const now = new Date()
   // "Hoje" no fuso do escritório America/Campo_Grande (UTC-4) — NUNCA UTC puro,
   // senão faturas que vencem às 23h aparecem como vencidas antes da hora local.
@@ -166,13 +181,17 @@ cronAdd('daily_morning_notifications', '0 7 * * *', () => {
       $app.save(notif)
       notificationsCount++
 
-      sendEmailAlert(
-        targetEmail,
-        targetName,
-        `Aviso de Cobrança: Fatura Vencida (${invNumber})`,
-        title,
-        body,
-      )
+      // ⛔ E-mail de cobrança vai ao E-MAIL DO CLIENTE — suspenso pela flag.
+      // A notificação interna no painel (acima) continua sendo criada.
+      if (!AUTO_EMAIL_CLIENTS_DISABLED) {
+        sendEmailAlert(
+          targetEmail,
+          targetName,
+          `Aviso de Cobrança: Fatura Vencida (${invNumber})`,
+          title,
+          body,
+        )
+      }
     }
   } catch (err) {
     console.log('Error checking overdue invoices:', err)
@@ -225,13 +244,17 @@ cronAdd('daily_morning_notifications', '0 7 * * *', () => {
       $app.save(notif)
       notificationsCount++
 
-      sendEmailAlert(
-        targetEmail,
-        targetName,
-        `Alerta de Vencimento de Documento: ${docName}`,
-        title,
-        body,
-      )
+      // ⛔ E-mail de documento vai ao E-MAIL DO CLIENTE — suspenso pela flag.
+      // A notificação interna no painel (acima) continua sendo criada.
+      if (!AUTO_EMAIL_CLIENTS_DISABLED) {
+        sendEmailAlert(
+          targetEmail,
+          targetName,
+          `Alerta de Vencimento de Documento: ${docName}`,
+          title,
+          body,
+        )
+      }
     }
   } catch (err) {
     console.log('Error checking expiring documents:', err)

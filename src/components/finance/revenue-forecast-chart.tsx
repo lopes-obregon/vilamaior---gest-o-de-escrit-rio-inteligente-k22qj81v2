@@ -2,10 +2,15 @@ import { useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Cell } from 'recharts'
-import { ChartDetailModal } from './chart-detail-modal'
+import {
+  ChartDetailModal,
+  type ModalForecastItem,
+  type ModalTransaction,
+} from './chart-detail-modal'
 import type { Transaction } from '@/services/transactions'
 import type { Invoice } from '@/services/invoices'
 import type { Contract } from '@/services/contracts'
+import { DEFAULT_DUE_DAY } from '@/services/contract-billing-defaults'
 
 interface Props {
   users: any[]
@@ -276,7 +281,7 @@ export function RevenueForecastChart({
   const drilldownTransactions = useMemo(() => {
     if (!drilldown || drilldown.isForecast) return []
     const ym = drilldown.yearMonth
-    const list: Array<{ id: string; description: string; amount: number; date: string }> = []
+    const list: ModalTransaction[] = []
     const linkedTxIds = new Set<string>()
 
     // Transactions from contract_revenue
@@ -289,8 +294,10 @@ export function RevenueForecastChart({
         list.push({
           id: t.id,
           description: t.description || 'Receita de contrato',
-          amount: Number(t.amount) || 0,
+          category: t.category || '',
+          type: 'entrada',
           date: t.date,
+          amount: Number(t.amount) || 0,
         })
       }
     }
@@ -319,6 +326,8 @@ export function RevenueForecastChart({
           list.push({
             id: inv.id,
             description: `Fatura ${inv.invoice_number || inv.id} (${clientName}) - ${contractInfo}`,
+            category: 'Faturamento',
+            type: 'entrada',
             amount: Number(inv.amount) || 0,
             date: dt,
           })
@@ -366,8 +375,11 @@ export function RevenueForecastChart({
           return {
             id: u?.id || Math.random().toString(),
             name: `${u?.name || 'Cliente'} (${u?.billing_period || 'mensal'})`,
-            amount: val,
-            paid: false,
+            contract_value: val,
+            contract_billing_day:
+              Number(linkedContract?.due_day) ||
+              DEFAULT_DUE_DAY /* dia 10 — fallback de contract-billing-defaults */,
+            billing_period: (u?.billing_period || 'mensal') as string,
           }
         })
     : []
@@ -454,8 +466,8 @@ export function RevenueForecastChart({
         monthLabel={drilldown ? formatMonthLabel(drilldown.yearMonth) : ''}
         seriesLabel={drilldown?.isForecast ? 'Receita Prevista' : 'Receita Realizada'}
         isForecast={drilldown?.isForecast}
-        transactions={drilldownTransactions as any}
-        forecastItems={drilldownData as any}
+        transactions={drilldownTransactions as ModalTransaction[]}
+        forecastItems={drilldownData as ModalForecastItem[]}
       />
     </>
   )
