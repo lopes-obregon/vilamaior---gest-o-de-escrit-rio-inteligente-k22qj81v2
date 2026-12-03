@@ -114,6 +114,13 @@ routerAdd(
       })
     }
 
+    // Segurança: só o dono da fatura (created_by) ou admin/contador podem criar cobrança
+    const callerRole = String(e.auth.getString('role') || '')
+    const invoiceOwnerId = String(invoice.getString('created_by') || '')
+    if (invoiceOwnerId !== String(userId) && callerRole !== 'admin' && callerRole !== 'contador') {
+      return e.forbiddenError('Você não tem permissão para gerar cobrança desta fatura.')
+    }
+
     const clientId = invoice.getString('client_id')
     if (!clientId) {
       return e.json(400, {

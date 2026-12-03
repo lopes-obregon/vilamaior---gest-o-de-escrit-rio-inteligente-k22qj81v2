@@ -52,10 +52,38 @@ routerAdd(
           message: 'Fatura não encontrada.',
         })
       }
+
+      // Segurança: só o dono da fatura (created_by) ou admin/contador podem consultar/alterar status
+      const callerRole = String(e.auth.getString('role') || '')
+      const invoiceOwnerId = String(invoice.getString('created_by') || '')
+      if (
+        invoiceOwnerId !== String(userId) &&
+        callerRole !== 'admin' &&
+        callerRole !== 'contador'
+      ) {
+        return e.forbiddenError(
+          'Você não tem permissão para consultar ou alterar o status desta fatura.',
+        )
+      }
     }
 
     if (!paymentId && invoice) {
       paymentId = (invoice.getString('asaas_payment_id') || '').trim()
+    }
+
+    // 2.1 Sem invoice_id, localizar a fatura pelo asaas_payment_id antes de consultar o Asaas
+    if (!invoice && paymentId) {
+      try {
+        const matching = $app.findRecordsByFilter(
+          'invoices',
+          'asaas_payment_id = {:paymentId}',
+          '-created',
+          1,
+          0,
+          { paymentId: paymentId },
+        )
+        if (matching && matching.length > 0) invoice = matching[0]
+      } catch (_) {}
     }
 
     if (!paymentId) {
@@ -63,6 +91,21 @@ routerAdd(
         success: false,
         message: 'Identificador de cobrança do Asaas não encontrado na fatura.',
       })
+    }
+
+    // Segurança: só o dono da fatura (created_by) ou admin/contador podem consultar/alterar status
+    const callerRole = String(e.auth.getString('role') || '')
+    if (invoice) {
+      const invoiceOwnerId = String(invoice.getString('created_by') || '')
+      if (
+        invoiceOwnerId !== String(userId) &&
+        callerRole !== 'admin' &&
+        callerRole !== 'contador'
+      ) {
+        return e.forbiddenError(
+          'Você não tem permissão para consultar ou alterar o status desta fatura.',
+        )
+      }
     }
 
     // 3. Consultar cobrança no Asaas (GET /v3/payments/{id})
@@ -104,21 +147,6 @@ routerAdd(
     const nowIso = new Date().toISOString()
     let invoiceUpdated = false
     let autoPaid = false
-
-    // 4. Se a fatura está carregada ou se podemos localizá-la por asaas_payment_id
-    if (!invoice && paymentId) {
-      try {
-        const matching = $app.findRecordsByFilter(
-          'invoices',
-          `asaas_payment_id = {:paymentId}`,
-          '-created',
-          1,
-          0,
-          { paymentId: paymentId },
-        )
-        if (matching && matching.length > 0) invoice = matching[0]
-      } catch (_) {}
-    }
 
     if (invoice) {
       invoice.set('asaas_payment_status', newStatus)

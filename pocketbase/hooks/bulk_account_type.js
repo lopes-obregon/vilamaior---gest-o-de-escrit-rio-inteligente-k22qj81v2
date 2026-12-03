@@ -16,10 +16,20 @@ routerAdd(
     const updated = []
     const errors = []
 
+    // Segurança: usuário comum só altera transações próprias; admin/contador alteram quaisquer
+    const callerRole = String(e.auth ? e.auth.getString('role') || '' : '')
+
     $app.runInTransaction((txApp) => {
       for (const id of ids) {
         try {
           const record = txApp.findRecordById('transactions', id)
+          const ownerId = String(record.getString('created_by') || '')
+          const isOwner = ownerId === String(e.auth.id)
+          const isPrivileged = callerRole === 'admin' || callerRole === 'contador'
+          if (!isOwner && !isPrivileged) {
+            errors.push({ id: id, error: 'forbidden: transação não pertence ao usuário' })
+            continue
+          }
           record.set('account_type', accountType)
           txApp.save(record)
           updated.push(id)

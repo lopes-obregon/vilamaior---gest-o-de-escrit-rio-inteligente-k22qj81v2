@@ -37,6 +37,17 @@ routerAdd(
       return e.json(404, { success: false, message: 'Fatura não encontrada.' })
     }
 
+    // Segurança: só o dono da fatura (created_by) ou admin/contador podem enviar cobrança
+    const callerRole = String(authRecord.getString('role') || '')
+    const invoiceOwnerId = String(invoice.getString('created_by') || '')
+    if (
+      invoiceOwnerId !== String(authRecord.id) &&
+      callerRole !== 'admin' &&
+      callerRole !== 'contador'
+    ) {
+      return e.forbiddenError('Você não tem permissão para enviar a cobrança desta fatura.')
+    }
+
     // 2. Carregar cliente
     const clientId = invoice.getString('client_id')
     let client = null

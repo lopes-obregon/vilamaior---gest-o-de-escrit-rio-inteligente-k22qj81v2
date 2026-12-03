@@ -31,6 +31,11 @@ routerAdd(
       if (appointmentId) {
         try {
           const appt = $app.findRecordById('appointments', appointmentId)
+          // Segurança: somente o dono do compromisso (created_by) pode gerar a pauta dele
+          const apptOwnerId = String(appt.getString('created_by') || '')
+          if (apptOwnerId !== String(userId)) {
+            return e.forbiddenError('Você não tem permissão para gerar a pauta deste compromisso.')
+          }
           if (!targetClientId) {
             targetClientId = appt.getString('client_id')
           }

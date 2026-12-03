@@ -3,6 +3,14 @@ routerAdd(
   '/backend/v1/billing/transfer',
   (e) => {
     try {
+      // Segurança: apenas admin/contador podem registrar transferências financeiras
+      var callerRole = e.auth ? String(e.auth.getString('role') || '') : ''
+      if (callerRole !== 'admin' && callerRole !== 'contador') {
+        return e.forbiddenError(
+          'Apenas admin ou contador podem registrar transferências financeiras.',
+        )
+      }
+
       var body = e.requestInfo().body || {}
       var amount = Number(body.amount)
       var transferType = body.type || 'prolabore'

@@ -19,6 +19,12 @@ routerAdd(
   '/backend/v1/agente-financeiro-resumo',
   (e) => {
     try {
+      // Segurança: apenas admin/contador podem acessar o resumo financeiro agregado
+      const callerRole = String(e.auth ? e.auth.getString('role') || '' : '')
+      if (callerRole !== 'admin' && callerRole !== 'contador') {
+        return e.forbiddenError('Apenas admin ou contador podem acessar o resumo financeiro.')
+      }
+
       // ---------------------------------------------------------------
       // Cálculo do resumo (lógica inline — exigência da JSVM)
       // ---------------------------------------------------------------
