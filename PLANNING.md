@@ -1,5 +1,8 @@
 # Planejamento — Prioridades e Pesquisa de Mercado (23/11/2026)
 
+> **Plano Ô Vila! 10x — Pós-venda de Proximidade + Onboarding desde o 1º Acesso**
+> (03/12/2026): ver **[O-VILA-PLANO-10X.md](./O-VILA-PLANO-10X.md)**.
+
 Documento de registro: **nada disto é implementação nesta rodada**. O objetivo é
 fixar a ordem de prioridade acordada com o escritório a partir da pesquisa de
 mercado de 23/11 (7 sistemas comparados) e dos pré-requisitos técnicos da

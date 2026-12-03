@@ -2,12 +2,10 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// ⛔ ITENS CRÔNICOS (regrediram 19×; verificar por grep antes de TODO commit):
-// 1. export type { AgentActionProposal } de '@/lib/ovila-types' — logo abaixo.
-// 2. DisplayMessage.docRequest?: string — no bloco do tipo DisplayMessage.
-// 3. StreamAgentChatHandlers.onActionProposal? — no bloco do tipo StreamAgentChatHandlers.
-import type { AgentActionProposal } from '@/lib/ovila-types'
-export type { AgentActionProposal } from '@/lib/ovila-types'
+// Reexport do gate do Ô Vila — a definição vive em ovila-types.ts
+// (arquivo próprio, por histórico de regressão do export).
+export type { AgentActionProposal } from './ovila-types'
+import type { AgentActionProposal } from './ovila-types'
 
 export interface OpenAIChatResult {
   id: string
@@ -54,6 +52,7 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  /** Texto do pedido que disparou a intenção de documento (string, não boolean). */
   docRequest?: string
 }
 
@@ -263,8 +262,8 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
+  onActionProposal?: (proposal: AgentActionProposal) => void
   signal?: AbortSignal
 }
 
