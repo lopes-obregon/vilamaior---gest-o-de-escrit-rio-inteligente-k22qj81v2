@@ -2,8 +2,6 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-export type { AgentActionProposal } from '@/lib/ovila-types'
-
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -49,8 +47,6 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Texto do pedido de documento que disparou a intenção (string — ver ovila-types). */
-  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -260,7 +256,6 @@ export interface StreamAgentChatHandlers {
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
   onError?: (message: string) => void
-  onActionProposal?: (proposal: import('@/lib/ovila-types').AgentActionProposal) => void
   signal?: AbortSignal
 }
 

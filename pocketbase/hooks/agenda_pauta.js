@@ -14,6 +14,20 @@ routerAdd(
         return e.unauthorizedError('Autenticação necessária para gerar pauta com IA.')
       }
 
+      // Gate de segurança (LGPD): a pauta/dossiê agrega dados privados do cliente
+      // (nome, CPF/CNPJ, mensagens de WhatsApp, faturas, tarefas e documentos).
+      // É ferramenta operacional do escritório: somente cargos privilegiados podem
+      // gerá-la, ANTES de qualquer busca de cliente, mensagem ou documento.
+      const cargo = user.getString('role') || ''
+      const cargosPermitidos = ['admin', 'contador', 'desenvolvedor']
+      if (cargosPermitidos.indexOf(cargo) === -1) {
+        console.warn('[agenda_pauta] Acesso negado a usuário sem cargo privilegiado:', {
+          user_id: userId,
+          cargo: cargo,
+        })
+        return e.forbiddenError('Você não tem permissão para gerar a pauta de clientes.')
+      }
+
       const body = e.requestInfo().body || {}
       const clientId = (body.client_id || '').trim()
       const phone = (body.phone || '').trim()
