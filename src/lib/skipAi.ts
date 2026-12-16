@@ -2,8 +2,6 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-import type { AgentActionProposal } from '@/lib/ovila-types'
-
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -49,21 +47,7 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /**
-   * Texto do pedido de documento que disparou a intenção (Frente "botões sob
-   * pedido"). É STRING — o texto do pedido —, não boolean. REGRA CRÔNICA:
-   * este campo, o reexport de AgentActionProposal e onActionProposal? são os
-   * 3 pontos do gate Ô Vila que NUNCA podem sumir deste arquivo (verificação
-   * canônica no início de toda rodada — regressão 21× até 0.0.304).
-   */
-  docRequest?: string
 }
-
-// GATE Ô VILA (ponto 1 de 3): o tipo vive em ovila-types.ts (arquivo próprio
-// contra a regressão histórica de sumir daqui); este reexport mantém os
-// imports existentes de '@/lib/skipAi' funcionando (agent.ts, ovila-gate.ts,
-// AssistenteVila.tsx).
-export type { AgentActionProposal } from '@/lib/ovila-types'
 
 export interface OpenAIChatStreamChunk {
   id?: string
@@ -81,9 +65,6 @@ export type AgentChatStreamEvent =
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
   | { type: 'done'; conversation_id: string; message_id: string }
-  // GATE Ô VILA (ponto 2 de 3): proposta de ação emitida pelo backend no
-  // stream (event: action_proposal) — aguardando confirmação humana.
-  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'error'; message: string }
 
 interface SseBlock {
@@ -274,9 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  // GATE Ô VILA (ponto 3 de 3): proposta de ação emitida pelo backend
-  // (event: action_proposal) aguardando confirmação humana no card.
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
@@ -358,14 +336,6 @@ export async function streamAgentChat(
         conversationId = event.conversation_id
         messageId = event.message_id
         break
-      case 'action_proposal': {
-        // GATE Ô VILA: encaminha a proposta ao card Confirmar/Cancelar.
-        const p = event.proposal as AgentActionProposal
-        if (p && typeof p.proposal_id === 'string' && typeof p.tool_name === 'string') {
-          handlers.onActionProposal?.(p)
-        }
-        break
-      }
       case 'error':
         handlers.onError?.(event.message)
         throw new Error(event.message)
