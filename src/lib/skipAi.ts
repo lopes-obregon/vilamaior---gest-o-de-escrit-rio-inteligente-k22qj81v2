@@ -2,12 +2,13 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// GATE Ô VILA (22ª reincidência — NUNCA remover): reexport do tipo do gate.
-// ovila-gate.ts, agent.ts, action-proposal-card.tsx e AssistenteVila.tsx
-// importam AgentActionProposal daqui. O tipo vive em ovila-types.ts; este
-// arquivo apenas reexporta para manter os imports existentes funcionando.
+// Gate Ô Vila (Fase 1.1): o tipo da proposta de ação vive em ovila-types.ts
+// (arquivo próprio, por histórico de regressão) e é reexportado aqui para os
+// imports existentes (agent.ts, ovila-gate.ts, AssistenteVila.tsx) seguirem
+// funcionando. Não remover este reexport.
 import type { AgentActionProposal } from '@/lib/ovila-types'
-export type { AgentActionProposal } from '@/lib/ovila-types'
+
+export type { AgentActionProposal }
 
 export interface OpenAIChatResult {
   id: string
@@ -48,24 +49,15 @@ export interface AgentMessage {
   created: string
 }
 
-// GATE Ô VILA (NUNCA remover): `docRequest` é STRING — o TEXTO do pedido de
-// documento que disparou a intenção (assistant-document-intent.ts). NÃO é
-// boolean: os botões de export da mensagem precisam do texto original.
 export interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
   created: string
+  /** Texto do pedido de documento do usuário que disparou a intenção (string, não boolean). */
   docRequest?: string
 }
-
-// Proposta emitida pelo backend no evento SSE `action_proposal` (o payload
-// chega por agent.ts e alimenta o ActionProposalCard na página /assistente).
-// É o MESMO tipo do gate (AgentActionProposal, ovila-types.ts): o handler
-// onActionProposal do agent.ts exige `created`. O campo `created` não vem no
-// SSE — o parser preenche com new Date().toISOString() (parseAgentChatStream).
-export type AgentChatStreamActionProposal = AgentActionProposal
 
 export interface OpenAIChatStreamChunk {
   id?: string
@@ -82,7 +74,7 @@ export type AgentChatStreamEvent =
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
-  | { type: 'action_proposal'; proposal: AgentChatStreamActionProposal }
+  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -158,18 +150,6 @@ function narrowCitations(v: unknown): AgentCitation[] | undefined {
   if (!Array.isArray(v)) return undefined
   const out = v.filter(isAgentCitation)
   return out.length > 0 ? out : undefined
-}
-
-function isActionProposal(v: unknown): v is AgentChatStreamActionProposal {
-  if (!v || typeof v !== 'object') return false
-  const p = v as Record<string, unknown>
-  return (
-    typeof p.proposal_id === 'string' &&
-    typeof p.tool_name === 'string' &&
-    typeof p.summary === 'string' &&
-    !!p.payload &&
-    typeof p.payload === 'object'
-  )
 }
 
 // Filter `listMessages` to match the streamed view (drops empty-content tool-call assistants and role:'tool' rows).
@@ -265,10 +245,23 @@ export async function* parseAgentChatStream(
         break
       }
       case 'action_proposal': {
-        if (isActionProposal(parsed)) {
+        // Proposta do gate Ô Vila: normaliza para AgentActionProposal, com
+        // created completado aqui no parser quando o servidor não o envia.
+        const v = parsed as Partial<AgentActionProposal> | null
+        if (v && typeof v.proposal_id === 'string' && typeof v.tool_name === 'string') {
           yield {
             type: 'action_proposal',
-            proposal: { ...parsed, created: new Date().toISOString() },
+            proposal: {
+              proposal_id: v.proposal_id,
+              tool_name: v.tool_name,
+              summary: typeof v.summary === 'string' ? v.summary : '',
+              payload:
+                v.payload && typeof v.payload === 'object' && !Array.isArray(v.payload)
+                  ? (v.payload as Record<string, unknown>)
+                  : {},
+              created:
+                typeof v.created === 'string' && v.created ? v.created : new Date().toISOString(),
+            },
           }
         }
         break
@@ -295,10 +288,8 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  // GATE Ô VILA (NUNCA remover): proposta de ação emitida pelo backend no
-  // evento SSE `action_proposal` — opcional; o card action-proposal-card.tsx
-  // recebe a proposta para confirmação do usuário.
-  onActionProposal?: (proposal: AgentChatStreamActionProposal) => void
+  /** Proposta de ação do gate Ô Vila recebida durante o stream (opcional). */
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }

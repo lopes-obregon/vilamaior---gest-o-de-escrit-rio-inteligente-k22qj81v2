@@ -826,9 +826,28 @@ export default function AssistenteVila() {
                 }
               }
               // Gate: o fence ```o-vila-acao``` nunca aparece como texto bruto.
-              const cleanText = !isUser
-                ? cleanOvilaActionContent(cleanMessageContent(content))
-                : content
+              // BLINDAGEM (crash ErrorBoundary 16/12): a limpeza NUNCA derruba a
+              // página — se qualquer exceção ocorrer na limpeza do conteúdo de
+              // uma mensagem (histórico/payload inesperado), renderiza o texto
+              // cru (String) ou um aviso discreto, sem propagar o erro.
+              let cleanText = ''
+              if (isUser) {
+                cleanText = content
+              } else {
+                try {
+                  cleanText = cleanOvilaActionContent(cleanMessageContent(content))
+                } catch (cleanErr) {
+                  console.warn(
+                    '[AssistenteVila] Falha ao limpar conteúdo da mensagem — renderizando cru:',
+                    cleanErr,
+                  )
+                  try {
+                    cleanText = String(content ?? '')
+                  } catch {
+                    cleanText = '⚠️ Mensagem com conteúdo não exibível.'
+                  }
+                }
+              }
               let dateStr = ''
               if (msg.created) {
                 try {
