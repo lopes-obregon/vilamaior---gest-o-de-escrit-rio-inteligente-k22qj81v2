@@ -367,6 +367,15 @@ cronAdd('scheduler_six_hours_check', '0 */6 * * *', () => {
 
     for (let i = 0; i < overdueInvoices.length; i++) {
       const inv = overdueInvoices[i]
+
+      // U4: blindagem — nunca criar tarefa/alerta de cobrança de fatura paga,
+      // cancelada ou já quitada (paid_date preenchido), mesmo que o status
+      // tenha sido gravado errado. A query acima já filtra pendente/em_atraso;
+      // isto garante o corte também no nível do loop.
+      const invStatus = inv.getString('status')
+      if (invStatus !== 'pendente' && invStatus !== 'em_atraso') continue
+      if (inv.getString('paid_date')) continue
+
       const clientId = inv.getString('client_id')
       let clientName = 'Cliente'
       let clientEmail = ''
