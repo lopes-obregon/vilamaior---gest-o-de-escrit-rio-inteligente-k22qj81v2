@@ -5,7 +5,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider, useAuth } from '@/hooks/use-auth'
 import { WhatsAppProvider } from '@/hooks/use-whatsapp-config'
 
+import { Suspense, lazy } from 'react'
 import { ErrorBoundary } from './components/error-boundary'
+import { AssistenteRouteErrorBoundary } from './components/assistente-route-error-boundary'
 import Layout from './components/Layout'
 import Index from './pages/Index'
 import Login from './pages/Login'
@@ -19,7 +21,6 @@ import Portal from './pages/Portal'
 import Financeiro from './pages/Financeiro'
 import Contratos from './pages/Contratos'
 import ContratoDetalhes from './pages/ContratoDetalhes'
-import AssistenteVila from './pages/AssistenteVila'
 import Integracoes from './pages/Integracoes'
 import WhatsAppPage from './pages/WhatsApp'
 import Auditoria from './pages/Auditoria'
@@ -101,6 +102,28 @@ function ProtectedRouteInner({
   }
 
   return <>{children}</>
+}
+
+// /assistente carrega sob demanda (code-split): o chunk da página só é
+// buscado quando a rota é acessada, dentro de um boundary próprio.
+const AssistenteVila = lazy(() => import('./pages/AssistenteVila'))
+
+function AssistenteLazyFallback() {
+  return (
+    <div
+      className="min-h-[420px] flex items-center justify-center p-6"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-center gap-3 text-sm text-slate-500">
+        <span
+          className="h-4 w-4 rounded-full border-2 border-slate-300 border-t-blue-700 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        Carregando assistente...
+      </div>
+    </div>
+  )
 }
 
 const App = () => (
@@ -214,9 +237,11 @@ const App = () => (
                 <Route
                   path="/assistente"
                   element={
-                    <ErrorBoundary fallbackTitle="Erro no Assistente Vila">
-                      <AssistenteVila />
-                    </ErrorBoundary>
+                    <AssistenteRouteErrorBoundary>
+                      <Suspense fallback={<AssistenteLazyFallback />}>
+                        <AssistenteVila />
+                      </Suspense>
+                    </AssistenteRouteErrorBoundary>
                   }
                 />
                 <Route path="/chat" element={<Navigate to="/assistente" replace />} />
