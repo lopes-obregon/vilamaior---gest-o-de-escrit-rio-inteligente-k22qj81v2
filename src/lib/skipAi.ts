@@ -47,6 +47,11 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  /**
+   * Gate Ô Vila — intenção de documento. É STRING: o texto do pedido que
+   * disparou a intenção (não boolean). Veja AssistenteVila.tsx (merged).
+   */
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -66,6 +71,9 @@ export type AgentChatStreamEvent =
   | { type: 'citations'; items: AgentCitation[] }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
+
+export type { AgentActionProposal } from '@/lib/ovila-types'
+import type { AgentActionProposal } from '@/lib/ovila-types'
 
 interface SseBlock {
   event: string
@@ -255,6 +263,8 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  /** Gate Ô Vila: proposta de ação de gravação aguardando confirmação humana. */
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
