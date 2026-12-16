@@ -19,10 +19,10 @@ export function BillingGapAlert() {
   const [missing, setMissing] = useState<MissingInvoice[]>([])
   const [loading, setLoading] = useState(false)
   const [dismissed, setDismissed] = useState(false)
+  const ym = todayInOfficeTZ().slice(0, 7) // 'YYYY-MM' do mês corrente (também usado no JSX)
 
   useEffect(() => {
     let cancelled = false
-    const ym = todayInOfficeTZ().slice(0, 7) // 'YYYY-MM'
 
     setLoading(true)
     Promise.all([getContracts(), getInvoices()])

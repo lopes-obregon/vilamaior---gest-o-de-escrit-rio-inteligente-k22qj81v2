@@ -280,6 +280,13 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
 
   const competenciesWithSelection = new Set(groupsWithSelection.map((g) => g.competency))
 
+  // Paginação: reinicia para a última página válida se o filtro mudar o total
+  const handlePageChange = (next: number) => {
+    setPage(Math.min(Math.max(1, next), totalGroupPages))
+  }
+  const startItem = filteredGroups.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1
+  const endItem = Math.min(safePage * PAGE_SIZE, filteredGroups.length)
+
   const allSelectedIds = groupsWithSelection.flatMap((g) => selectedIdsIn(g))
   const totalBackupPending = allSelectedIds.filter((id) => !backedUpIds.has(id)).length
 
@@ -289,7 +296,10 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <div className="text-sm text-slate-700">
           <p className="font-semibold">
-            {visibleGroups.length} grupo(s) de duplicatas
+            {filteredGroups.length} grupo(s) de duplicatas
+            {totalGroupPages > 1 && filteredGroups.length !== visibleGroups.length
+              ? ` (exibindo ${startItem}–${endItem})`
+              : ''}
             {competencyFilter ? ` (competência ${formatCompetencyLabel(competencyFilter)})` : ''}
             {' • '}
             {totalSelected} selecionada(s) para descarte
@@ -479,6 +489,36 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
           )
         })}
       </div>
+
+      {/* Paginação (U5): anterior / próxima + 'página X de Y' */}
+      {totalGroupPages > 1 && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3">
+          <p className="text-sm text-slate-600" aria-live="polite">
+            Página <strong>{safePage}</strong> de <strong>{totalGroupPages}</strong> — {startItem}–
+            {endItem} de {filteredGroups.length} grupo(s)
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handlePageChange(safePage - 1)}
+              disabled={safePage <= 1}
+              aria-label="Página anterior"
+            >
+              ← Anterior
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handlePageChange(safePage + 1)}
+              disabled={safePage >= totalGroupPages}
+              aria-label="Próxima página"
+            >
+              Próxima →
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Confirmação de descarte do grupo */}
       <Dialog open={!!confirmGroup} onOpenChange={(v) => !v && setConfirmGroup(null)}>

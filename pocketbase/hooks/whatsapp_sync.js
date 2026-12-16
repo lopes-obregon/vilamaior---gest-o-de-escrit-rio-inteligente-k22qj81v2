@@ -2033,6 +2033,49 @@ DIRETRIZES DO AGENTE DE ATENDIMENTO E TRIAGEM (VILAMAIOR CONTABILIDADE):
       if (!toPhone || !text) return
 
       try {
+        // W1: dedupe de outbound — TODA inserção de whatsapp_messages neste hook
+        // passa por checagem de chave normalizada. Respostas automáticas eram
+        // gravadas/enviadas em dobro quando o handler era acionado duas vezes.
+        // Guarda: mesma resposta (texto normalizado) para o mesmo contato em <= 2min.
+        try {
+          const normReply = String(text || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim()
+          const dedupeDigits = String(toPhone).replace(/\D/g, '')
+          const lastOuts = $app.findRecordsByFilter(
+            'whatsapp_messages',
+            `(phone = '${dedupeDigits}' || phone ~ '${dedupeDigits.slice(-8)}') && direction = 'outbound'`,
+            '-created',
+            5,
+            0,
+          )
+          const twoMinAgo = Date.now() - 2 * 60 * 1000
+          for (let doi = 0; doi < lastOuts.length; doi++) {
+            const dm = lastOuts[doi]
+            const dmMs = new Date(
+              dm.getString('message_time') || dm.getString('created') || 0,
+            ).getTime()
+            if (dmMs < twoMinAgo) continue
+            const dmNorm = (dm.getString('content') || '')
+              .toLowerCase()
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/\s+/g, ' ')
+              .trim()
+            if (normReply && dmNorm === normReply) {
+              console.log(
+                `[whatsapp_sync] DUPE OUTBOUND BLOQUEADO para ${toPhone}: resposta idêntica já gravada nos últimos 2min. Nada gravado/enviado.`,
+              )
+              return
+            }
+          }
+        } catch (dupOutErr) {
+          console.warn('[whatsapp_sync] Erro ao checar dedupe de outbound:', dupOutErr)
+        }
+
         let content = String(text || '').slice(0, 5000)
         const outRecord = new Record(messagesCollection)
         outRecord.set('phone', toPhone)
