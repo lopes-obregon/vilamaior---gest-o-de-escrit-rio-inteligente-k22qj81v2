@@ -83,6 +83,9 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
   const [backedUpIds, setBackedUpIds] = useState<Set<string>>(new Set())
   /** Filtro opcional de competência (YYYY-MM); vazio = todas. */
   const [competencyFilter, setCompetencyFilter] = useState('')
+  /** U5: paginação de grupos (a tela chegou a ter 140+ grupos e travava) */
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 20
 
   // Regra M0: apenas Proprietário (admin) e Contador executam descartes;
   // Operacional e demais perfis só visualizam.
@@ -148,9 +151,15 @@ export function DuplicatesSection({ transactions, onReload }: Props) {
         .reverse(),
     [groups],
   )
-  const visibleGroups = useMemo(
+  const filteredGroups = useMemo(
     () => (competencyFilter ? groups.filter((g) => g.competency === competencyFilter) : groups),
     [groups, competencyFilter],
+  )
+  const totalGroupPages = Math.max(1, Math.ceil(filteredGroups.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalGroupPages)
+  const visibleGroups = useMemo(
+    () => filteredGroups.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredGroups, safePage],
   )
   const totalSelectedAmount = useMemo(() => {
     let sum = 0

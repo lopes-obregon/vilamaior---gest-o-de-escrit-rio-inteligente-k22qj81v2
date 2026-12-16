@@ -158,6 +158,12 @@ routerAdd(
             if (mtIso) {
               existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mtIso}`] = true
             }
+            // W1: chave por DIA — a varredura regravava mensagens 10–13x quando
+            // created/message_time chegavam diferentes no mesmo dia.
+            existingKeys[`${p}__${d}__${c.slice(0, 80)}__dia_${cr.slice(0, 10)}`] = true
+            if (mt) {
+              existingKeys[`${p}__${d}__${c.slice(0, 80)}__dia_${mt.slice(0, 10)}`] = true
+            }
           }
           try {
             const meta = r.get('meta') || {}
@@ -450,15 +456,21 @@ routerAdd(
         }
 
         const direction = fromMe ? 'outbound' : 'inbound'
-        const dateKey = createdIso.slice(0, 16)
+        // W1 (mesma causa raiz do cron): createdIso usa 'T' e o banco devolve
+        // espaço — sem normalizar, dupKey1/dupKey2 nunca batiam e a varredura
+        // HTTP regravava as mensagens. Normaliza 'T' -> ' ' + chave por dia.
+        const isoDb = (s) => String(s || '').replace('T', ' ')
+        const dateKey = isoDb(createdIso).slice(0, 16)
         const dupKey1 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
-        const dupKey2 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${createdIso}`
+        const dupKey2 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${isoDb(createdIso)}`
+        const dupKeyDay = `${phoneDigits}__${direction}__${text.slice(0, 80)}__dia_${isoDb(createdIso).slice(0, 10)}`
         const dupKeyId = msgId ? `id_${msgId}` : ''
 
         if (
           (dupKeyId && existingKeys[dupKeyId]) ||
           existingKeys[dupKey2] ||
-          existingKeys[dupKey1]
+          existingKeys[dupKey1] ||
+          existingKeys[dupKeyDay]
         ) {
           duplicatesCount++
           continue

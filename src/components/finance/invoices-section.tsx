@@ -66,6 +66,7 @@ import {
 } from 'lucide-react'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
+import { BillingGapAlert } from '@/components/finance/billing-gap-alert'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 
 interface Props {
@@ -560,6 +561,9 @@ export function InvoicesSection({
         </div>
       </div>
 
+      {/* U7: contrato ativo sem fatura no mês corrente */}
+      <BillingGapAlert />
+
       {showReconciliation && <ReconciliationPanel />}
 
       {/* Filters Bar */}
@@ -949,30 +953,33 @@ export function InvoicesSection({
                             </Tooltip>
                           </TooltipProvider>
 
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className={`h-7 text-xs px-2 transition-colors ${
-                              hasInter
-                                ? 'border-orange-300 text-orange-800 bg-orange-50/70 hover:bg-orange-100'
-                                : hasAsaas
-                                  ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
-                                  : 'border-slate-300 text-slate-700 hover:bg-slate-100'
-                            }`}
-                            title={
-                              hasInter
-                                ? `Cobrança Banco Inter (${inv.inter_status || 'Gerada'})`
-                                : hasAsaas
-                                  ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
-                                  : 'Gerar Cobrança (Inter ou Asaas)'
-                            }
-                            onClick={() => handleOpenAsaas(inv)}
-                          >
-                            <DollarSign
-                              className={`w-3.5 h-3.5 mr-1 ${hasInter ? 'text-orange-600' : 'text-teal-600'}`}
-                            />
-                            {hasInter ? 'Inter' : hasAsaas ? 'Asaas' : 'Cobrar'}
-                          </Button>
+                          {/* U8: fatura cancelada não oferece cobrança */}
+                          {inv.status !== 'cancelado' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className={`h-7 text-xs px-2 transition-colors ${
+                                hasInter
+                                  ? 'border-orange-300 text-orange-800 bg-orange-50/70 hover:bg-orange-100'
+                                  : hasAsaas
+                                    ? 'border-teal-300 text-teal-800 bg-teal-50/70 hover:bg-teal-100'
+                                    : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                              }`}
+                              title={
+                                hasInter
+                                  ? `Cobrança Banco Inter (${inv.inter_status || 'Gerada'})`
+                                  : hasAsaas
+                                    ? `Cobrança Asaas (${inv.asaas_payment_status || 'Gerada'})`
+                                    : 'Gerar Cobrança (Inter ou Asaas)'
+                              }
+                              onClick={() => handleOpenAsaas(inv)}
+                            >
+                              <DollarSign
+                                className={`w-3.5 h-3.5 mr-1 ${hasInter ? 'text-orange-600' : 'text-teal-600'}`}
+                              />
+                              {hasInter ? 'Inter' : hasAsaas ? 'Asaas' : 'Cobrar'}
+                            </Button>
+                          )}
 
                           {hasPayment && (
                             <Button

@@ -2,6 +2,12 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
+// Gate do Ô Vila (Fase 1.1): o tipo canônico vive em ovila-types.ts;
+// aqui apenas importamos e reexportamos para manter os imports existentes
+// (agent.ts, ovila-gate.ts, AssistenteVila.tsx) funcionando.
+import type { AgentActionProposal } from './ovila-types'
+export type { AgentActionProposal }
+
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -48,8 +54,8 @@ export interface DisplayMessage {
   citations?: AgentCitation[]
   created: string
   /**
-   * Gate Ô Vila — intenção de documento. É STRING: o texto do pedido que
-   * disparou a intenção (não boolean). Veja AssistenteVila.tsx (merged).
+   * Texto do pedido de documento que disparou a intenção (STRING, não
+   * boolean) — os botões de exportação só aparecem sob pedido explícito.
    */
   docRequest?: string
 }
@@ -71,9 +77,6 @@ export type AgentChatStreamEvent =
   | { type: 'citations'; items: AgentCitation[] }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
-
-export type { AgentActionProposal } from '@/lib/ovila-types'
-import type { AgentActionProposal } from '@/lib/ovila-types'
 
 interface SseBlock {
   event: string
@@ -263,7 +266,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Gate Ô Vila: proposta de ação de gravação aguardando confirmação humana. */
   onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal

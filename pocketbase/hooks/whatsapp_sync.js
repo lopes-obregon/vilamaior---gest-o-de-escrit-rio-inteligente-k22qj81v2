@@ -389,6 +389,12 @@ routerAdd(
             if (mtIso) {
               existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mtIso}`] = true
             }
+            // W1: chave por DIA — reimportações com created/message_time
+            // diferentes no mesmo dia eram gravadas de novo (10–13x).
+            existingKeys[`${p}__${d}__${c.slice(0, 80)}__dia_${cr.slice(0, 10)}`] = true
+            if (mt) {
+              existingKeys[`${p}__${d}__${c.slice(0, 80)}__dia_${mt.slice(0, 10)}`] = true
+            }
           }
           try {
             const meta = r.get('meta') || {}
@@ -954,13 +960,21 @@ routerAdd(
 
           // Checar duplicatas de forma precisa (idempotente)
           const direction = fromMe ? 'outbound' : 'inbound'
-          const dateKey = createdIso.slice(0, 16)
+          // W1 (mesma causa raiz do cron/polling): createdIso usa 'T' e o banco
+          // devolve espaço — sem normalizar, dupKey1/dupKey2 nunca batiam e o
+          // sync regravava as mensagens. Normaliza 'T' -> ' ' + chave por dia.
+          const isoDb = (s) => String(s || '').replace('T', ' ')
+          const dateKey = isoDb(createdIso).slice(0, 16)
           const dupKey1 = `${msgDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
-          const dupKey2 = `${msgDigits}__${direction}__${text.slice(0, 80)}__${createdIso}`
+          const dupKey2 = `${msgDigits}__${direction}__${text.slice(0, 80)}__${isoDb(createdIso)}`
+          const dupKeyDay = `${msgDigits}__${direction}__${text.slice(0, 80)}__dia_${isoDb(createdIso).slice(0, 10)}`
           const dupKeyId = msgId ? `id_${msgId}` : ''
 
           const isDuplicate = Boolean(
-            (dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey2] || existingKeys[dupKey1],
+            (dupKeyId && existingKeys[dupKeyId]) ||
+            existingKeys[dupKey2] ||
+            existingKeys[dupKey1] ||
+            existingKeys[dupKeyDay],
           )
 
           if (isDuplicate) {
