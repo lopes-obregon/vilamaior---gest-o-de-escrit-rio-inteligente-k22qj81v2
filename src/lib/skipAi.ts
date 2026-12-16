@@ -1,11 +1,12 @@
-// Typed helpers for hooks proxying $ai.chat (OpenAI-shape) and
-// $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
-// past attempts shipped "undefinedundefined…" and "[object Object]…".
-
-// Gate Ô Vila (Fase 1.1): o tipo da proposta de ação vive em ovila-types.ts
-// (arquivo próprio, por histórico de regressão) e é reexportado aqui para os
-// imports existentes (agent.ts, ovila-gate.ts, AssistenteVila.tsx) seguirem
-// funcionando. Não remover este reexport.
+// Typed helpers for hooks proxying $ai.chat (OpenAI-shape) e $ai.agent(slug).chat
+// (Skip-shape). Don't hand-roll the SSE reader — past attempts shipped
+// "undefinedundefined…" and "[object Object]…".
+//
+// GATE Ô VILA (3 itens — regra permanente de conferência antes de cada commit):
+// 1. reexport do tipo AgentActionProposal de ovila-types.ts (fonte única);
+// 2. DisplayMessage.docRequest: string (texto do pedido de documento);
+// 3. StreamAgentChatHandlers.onActionProposal?: callback do gate.
+// A sumição de QUALQUER um quebra agent.ts/AssistenteVila.tsx/ovila-gate.ts.
 import type { AgentActionProposal } from '@/lib/ovila-types'
 
 export type { AgentActionProposal }
@@ -55,7 +56,7 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Texto do pedido de documento do usuário que disparou a intenção (string, não boolean). */
+  /** Texto do pedido de documento/relatório do usuário que gerou a resposta (string — não boolean). */
   docRequest?: string
 }
 
@@ -74,7 +75,6 @@ export type AgentChatStreamEvent =
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_done'; id: string; ok: boolean }
   | { type: 'citations'; items: AgentCitation[] }
-  | { type: 'action_proposal'; proposal: AgentActionProposal }
   | { type: 'done'; conversation_id: string; message_id: string }
   | { type: 'error'; message: string }
 
@@ -244,28 +244,6 @@ export async function* parseAgentChatStream(
         if (items) yield { type: 'citations', items }
         break
       }
-      case 'action_proposal': {
-        // Proposta do gate Ô Vila: normaliza para AgentActionProposal, com
-        // created completado aqui no parser quando o servidor não o envia.
-        const v = parsed as Partial<AgentActionProposal> | null
-        if (v && typeof v.proposal_id === 'string' && typeof v.tool_name === 'string') {
-          yield {
-            type: 'action_proposal',
-            proposal: {
-              proposal_id: v.proposal_id,
-              tool_name: v.tool_name,
-              summary: typeof v.summary === 'string' ? v.summary : '',
-              payload:
-                v.payload && typeof v.payload === 'object' && !Array.isArray(v.payload)
-                  ? (v.payload as Record<string, unknown>)
-                  : {},
-              created:
-                typeof v.created === 'string' && v.created ? v.created : new Date().toISOString(),
-            },
-          }
-        }
-        break
-      }
       case 'done': {
         const v = parsed as { conversation_id?: unknown; message_id?: unknown }
         if (typeof v?.conversation_id === 'string' && typeof v?.message_id === 'string') {
@@ -288,7 +266,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação do gate Ô Vila recebida durante o stream (opcional). */
+  /** Proposta de ação de gravação emitida pelo gate do Ô Vila (aguardando confirmação humana). */
   onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
@@ -365,9 +343,6 @@ export async function streamAgentChat(
       case 'citations':
         citations = event.items
         handlers.onCitations?.(event.items)
-        break
-      case 'action_proposal':
-        handlers.onActionProposal?.(event.proposal)
         break
       case 'done':
         sawDone = true
