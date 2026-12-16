@@ -1524,6 +1524,12 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
           if (mtIso) {
             existingKeys[`${p}__${d}__${c.slice(0, 80)}__${mtIso}`] = true
           }
+          // W1: chave por DIA — mensagens reimportadas com created/message_time
+          // diferentes no mesmo dia eram gravadas de novo (10–13x).
+          existingKeys[`${p}__${d}__${c.slice(0, 80)}__dia_${cr.slice(0, 10)}`] = true
+          if (mt) {
+            existingKeys[`${p}__${d}__${c.slice(0, 80)}__dia_${mt.slice(0, 10)}`] = true
+          }
         }
         try {
           const meta = r.get('meta') || {}
@@ -1641,12 +1647,24 @@ cronAdd('whatsapp_evolution_polling_cron', '* * * * *', () => {
       }
 
       const direction = fromMe ? 'outbound' : 'inbound'
-      const dateKey = createdIso.slice(0, 16)
+      // W1 (causa raiz confirmada no banco): o PocketBase devolve created/
+      // message_time com ESPAÇO ('2026-11-14 20:21:02...') e createdIso do JS
+      // usa 'T' — dupKey1/dupKey2 NUNCA batiam com as chaves existentes e toda
+      // varredura do cron regravava as mensagens. Normaliza 'T' -> ' ' e
+      // acrescenta chave por dia.
+      const isoDb = (s) => String(s || '').replace('T', ' ')
+      const dateKey = isoDb(createdIso).slice(0, 16)
       const dupKey1 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${dateKey}`
-      const dupKey2 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${createdIso}`
+      const dupKey2 = `${phoneDigits}__${direction}__${text.slice(0, 80)}__${isoDb(createdIso)}`
+      const dupKeyDay = `${phoneDigits}__${direction}__${text.slice(0, 80)}__dia_${isoDb(createdIso).slice(0, 10)}`
       const dupKeyId = msgId ? `id_${msgId}` : ''
 
-      if ((dupKeyId && existingKeys[dupKeyId]) || existingKeys[dupKey2] || existingKeys[dupKey1]) {
+      if (
+        (dupKeyId && existingKeys[dupKeyId]) ||
+        existingKeys[dupKey2] ||
+        existingKeys[dupKey1] ||
+        existingKeys[dupKeyDay]
+      ) {
         duplicatesCount++
         continue
       }
