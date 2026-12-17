@@ -2,17 +2,6 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// -------------------------------------------------------------
-// GATE DO Ô VILA (Fase 1.1) — 3 itens OBRIGATÓRIOS (histórico de
-// regressão 24×: apagar qualquer um quebra agent.ts, action-proposal-card,
-// ovila-gate, AssistenteVila e rotina-guia). O tipo vive em ovila-types.ts;
-// este arquivo apenas REEXPORTA. `import type` + `export type { ... }` é
-// obrigatório: `export type from` puro não traz o nome ao escopo e quebra
-// o tsc com TS2304.
-// -------------------------------------------------------------
-import type { AgentActionProposal } from '@/lib/ovila-types'
-export type { AgentActionProposal }
-
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -58,8 +47,6 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Texto do pedido de documento que disparou a intenção (string, não boolean). */
-  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -268,8 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  /** Proposta de ação de gravação do gate do Ô Vila (aguardando confirmação humana). */
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }

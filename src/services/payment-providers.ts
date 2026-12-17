@@ -20,6 +20,8 @@ export interface PaymentProviderMeta {
   id: PaymentProviderId
   label: string
   ready: boolean
+  /** false = o runtime não consegue emitir por este provedor (UI desabilitada). */
+  supported?: boolean
   readyReason?: string
   description?: string
 }
@@ -29,6 +31,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderMeta[] = [
     id: 'asaas',
     label: 'Asaas',
     ready: true,
+    supported: true,
     description: 'Boleto, Pix e link de cartão — emite e dá baixa automática (webhook).',
     readyReason: 'Configure URL base e API key em Integrações → Asaas.',
   },
@@ -36,11 +39,22 @@ export const PAYMENT_PROVIDERS: PaymentProviderMeta[] = [
     id: 'inter',
     label: 'Banco Inter',
     ready: false,
-    description: 'Bolepix direto na conta PJ via mTLS (requer certificado digital).',
+    supported: false,
+    description: 'Bolepix direto na conta PJ (NÃO suportado nesta instalação).',
     readyReason:
-      'Requer credenciais completas (Client ID, secret, cert e chave PEM) e a JSVM ainda não anexa certificado mTLS às chamadas — o teste de conexão falha mesmo com credenciais corretas.',
+      'Não suportado: exige certificado digital mTLS que o runtime do servidor não consegue anexar às chamadas — a emissão falha mesmo com credenciais corretas. Use o Asaas.',
   },
 ]
+
+/** Provedores que o runtime NÃO consegue emitir (ex.: Inter/mTLS) — sempre desabilitados na UI. */
+export const UNSUPPORTED_PAYMENT_PROVIDERS: PaymentProviderId[] = PAYMENT_PROVIDERS.filter(
+  (p) => p.supported === false,
+).map((p) => p.id)
+
+export function isProviderSupported(id: string | null | undefined): boolean {
+  const meta = getPaymentProviderById(id)
+  return Boolean(meta && meta.supported !== false)
+}
 
 /** Provedor de fallback quando o valor salvo está vazio ou é desconhecido. */
 export const DEFAULT_PAYMENT_PROVIDER_FALLBACK: PaymentProviderId = 'asaas'
@@ -50,8 +64,8 @@ export function getPaymentProviderById(id: string | null | undefined): PaymentPr
   return PAYMENT_PROVIDERS.find((p) => p.id === id) || null
 }
 
-/** Resolve o provedor efetivo: valor salvo conhecido, senão Asaas. */
+/** Resolve o provedor efetivo: valor salvo conhecido E suportado, senão Asaas. */
 export function resolveEffectiveProvider(saved: string | null | undefined): PaymentProviderId {
-  if (saved && getPaymentProviderById(saved)) return saved
+  if (saved && isProviderSupported(saved)) return saved
   return DEFAULT_PAYMENT_PROVIDER_FALLBACK
 }

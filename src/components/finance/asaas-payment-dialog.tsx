@@ -86,7 +86,8 @@ export function AsaasPaymentDialog({
         .then((cfg) => {
           setIsAsaasConfigured(Boolean(cfg.is_asaas_configured))
           setIsInterConfigured(Boolean(cfg.is_inter_configured || cfg.configured))
-          // Decisão centralizada: valor vazio/desconhecido => fallback Asaas.
+          // Decisão centralizada: valor vazio/desconhecido/Inter => fallback Asaas
+          // (Inter não suportado — resolveEffectiveProvider já redireciona).
           const defaultProv = resolveEffectiveProvider(cfg.default_payment_provider)
 
           // Se a fatura já tem cobrança gerada por um provedor específico, priorizar esse provedor
@@ -94,10 +95,10 @@ export function AsaasPaymentDialog({
             setSelectedProvider('inter')
           } else if (invoice?.asaas_payment_id) {
             setSelectedProvider('asaas')
-          } else if (defaultProv === 'inter' && (cfg.is_inter_configured || cfg.configured)) {
-            setSelectedProvider('inter')
           } else if (cfg.is_asaas_configured) {
             setSelectedProvider('asaas')
+          } else if (defaultProv === 'inter' && (cfg.is_inter_configured || cfg.configured)) {
+            setSelectedProvider('inter')
           } else if (cfg.is_inter_configured || cfg.configured) {
             setSelectedProvider('inter')
           } else {

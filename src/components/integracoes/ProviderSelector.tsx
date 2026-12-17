@@ -7,6 +7,7 @@ import {
   Loader2,
   RefreshCw,
   ShieldAlert,
+  Ban,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,6 +25,7 @@ import pb from '@/lib/pocketbase/client'
 import {
   PAYMENT_PROVIDERS,
   getPaymentProviderById,
+  isProviderSupported,
   type PaymentProviderId,
 } from '@/services/payment-providers'
 import { asaasService } from '@/services/asaas'
@@ -138,6 +140,8 @@ export function ProviderSelector({ currentProvider, onProviderChanged }: Provide
     if (providerId === currentProvider) return
     const meta = getPaymentProviderById(providerId)
     if (!meta) return
+    // Provedor sem suporte (ex.: Banco Inter): nunca pode ser escolhido.
+    if (!isProviderSupported(providerId)) return
     // Provedor não "pronto": exige confirmação explícita com a causa.
     if (!readiness[providerId]) {
       setConfirmTarget(providerId)
@@ -196,19 +200,23 @@ export function ProviderSelector({ currentProvider, onProviderChanged }: Provide
             const isCurrent = provider.id === currentProvider
             const ready = Boolean(readiness[provider.id])
             const isSaving = savingProvider === provider.id
+            const unsupported = !isProviderSupported(provider.id)
             return (
               <button
                 key={provider.id}
                 type="button"
                 data-testid={`provider-option-${provider.id}`}
                 onClick={() => handleProviderClick(provider.id)}
-                disabled={isSaving}
+                disabled={isSaving || (unsupported && !isCurrent)}
+                aria-disabled={unsupported && !isCurrent}
                 className={`p-3 rounded-lg border text-left transition-all flex flex-col justify-between gap-1.5 ${
                   isCurrent
                     ? 'border-blue-700 bg-blue-50/70 ring-2 ring-blue-600/20'
-                    : ready
-                      ? 'border-slate-200 bg-white hover:bg-slate-50'
-                      : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100'
+                    : unsupported
+                      ? 'border-slate-200 bg-slate-100/80 cursor-not-allowed opacity-70'
+                      : ready
+                        ? 'border-slate-200 bg-white hover:bg-slate-50'
+                        : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100'
                 }`}
               >
                 <div className="flex items-center justify-between w-full gap-2">
@@ -217,21 +225,35 @@ export function ProviderSelector({ currentProvider, onProviderChanged }: Provide
                     {isCurrent && (
                       <Badge className="bg-blue-700 text-white text-[9px]">Padrão em uso</Badge>
                     )}
-                    <Badge
-                      variant="outline"
-                      className={`text-[9px] ${
-                        ready
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border-amber-300'
-                      }`}
-                    >
-                      {ready ? 'Pronto' : 'Não pronto'}
-                    </Badge>
+                    {unsupported ? (
+                      <Badge
+                        variant="outline"
+                        className="text-[9px] bg-red-50 text-red-700 border-red-300"
+                      >
+                        <Ban className="w-2.5 h-2.5 mr-0.5" />
+                        Não suportado
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className={`text-[9px] ${
+                          ready
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-300'
+                        }`}
+                      >
+                        {ready ? 'Pronto' : 'Não pronto'}
+                      </Badge>
+                    )}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 leading-snug">
                   {provider.description}
-                  {!ready && provider.readyReason ? (
+                  {unsupported ? (
+                    <span className="block text-red-700 mt-0.5 font-medium">
+                      ⛔ {provider.readyReason || 'Provedor não suportado nesta instalação.'}
+                    </span>
+                  ) : !ready && provider.readyReason ? (
                     <span className="block text-amber-700 mt-0.5">⚠ {provider.readyReason}</span>
                   ) : null}
                 </p>

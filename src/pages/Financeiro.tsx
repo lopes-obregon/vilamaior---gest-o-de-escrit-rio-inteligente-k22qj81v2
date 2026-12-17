@@ -29,6 +29,7 @@ import {
   ChevronRight,
   SlidersHorizontal,
   FileCheck2,
+  Landmark,
 } from 'lucide-react'
 import {
   Dialog,
@@ -94,12 +95,14 @@ import {
 import { DuplicatesSection } from '@/components/finance/duplicates-section'
 import { Copy, Scale } from 'lucide-react'
 import LegalParametersSection from '@/components/finance/legal-parameters-section'
+import { ExtratoBancarioSection } from '@/components/finance/extrato-bancario-section'
 
 type NavSection =
   | 'resumo'
   | 'fluxo-caixa'
   | 'faturas'
   | 'relatorios-nfse'
+  | 'extrato-bancario'
   | 'movimentacoes'
   | 'contas-fixas'
   | 'contratos'
@@ -111,6 +114,7 @@ const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category:
   { id: 'fluxo-caixa', label: 'Fluxo de Caixa (90D)', icon: TrendingUp, category: 'Visão Geral' },
   { id: 'faturas', label: 'Faturas', icon: FileSpreadsheet, category: 'Faturamento' },
   { id: 'relatorios-nfse', label: 'Relatórios NFS-e', icon: FileCheck2, category: 'Fiscal' },
+  { id: 'extrato-bancario', label: 'Extrato Bancário (OFX)', icon: Landmark, category: 'Bancário' },
   { id: 'movimentacoes', label: 'Movimentações', icon: ArrowRightLeft, category: 'Bancário' },
   { id: 'contas-fixas', label: 'Contas Fixas', icon: CalendarClock, category: 'Despesas' },
   { id: 'contratos', label: 'Contratos & Receitas', icon: FileText, category: 'Contratos' },
@@ -367,6 +371,12 @@ export default function Financeiro() {
                   onReload={load}
                   onNavigateToInvoice={() => setActiveSection('faturas')}
                 />
+              </FinanceErrorBoundary>
+            )}
+
+            {activeSection === 'extrato-bancario' && (
+              <FinanceErrorBoundary>
+                <ExtratoBancarioSection onReload={load} />
               </FinanceErrorBoundary>
             )}
 
