@@ -211,7 +211,10 @@ export function ExtratoBancarioSection({ onReload }: Props) {
       )}
 
       {loading ? (
-        <ListLoading label="Carregando movimentações do extrato…" />
+        <div aria-live="polite">
+          <span className="sr-only">Carregando movimentações do extrato…</span>
+          <ListLoading rows={4} />
+        </div>
       ) : loadError ? (
         <ListError message={loadError} onRetry={load} />
       ) : movements.length === 0 ? (
@@ -302,7 +305,10 @@ export function ExtratoBancarioSection({ onReload }: Props) {
           </DialogHeader>
 
           {candidatesLoading ? (
-            <ListLoading label="Buscando transações compatíveis…" />
+            <div aria-live="polite">
+              <p className="mb-2 text-sm text-muted-foreground">Buscando transações compatíveis…</p>
+              <ListLoading rows={3} />
+            </div>
           ) : candidatesError ? (
             <ListError message={candidatesError} onRetry={() => openReconcile(reconcileTarget!)} />
           ) : candidates.length === 0 ? (
