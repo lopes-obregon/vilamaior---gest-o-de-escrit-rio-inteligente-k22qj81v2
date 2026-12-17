@@ -95,10 +95,13 @@ export function RotinaGuia({ metrics, scenario, onEtapaToggle }: Props) {
       const key = `${etapa.id}|${scenario}`
       dicaKeyRef.current = key
       try {
-        const res = await oVilaAgentService.sendMessage(etapa.promptOvila, {
+        // Assinatura real (services/agent.ts): sendMessage(options) — UM objeto
+        // com message + callbacks. onChunk recebe (delta, full): usamos full.
+        const res = await oVilaAgentService.sendMessage({
+          message: etapa.promptOvila,
           signal: ac.signal,
-          onChunk: (text) => {
-            if (dicaKeyRef.current === key) setDica(text)
+          onChunk: (_delta, full) => {
+            if (dicaKeyRef.current === key) setDica(full)
           },
           onActionProposal: (p) => {
             if (dicaKeyRef.current === key) setProposal(p)
@@ -158,10 +161,12 @@ export function RotinaGuia({ metrics, scenario, onEtapaToggle }: Props) {
       const ac = new AbortController()
       abortRef.current = ac
       try {
-        const res = await oVilaAgentService.sendMessage(msg, {
+        // Mesma assinatura real: sendMessage(options) — um único objeto.
+        const res = await oVilaAgentService.sendMessage({
+          message: msg,
           signal: ac.signal,
-          onChunk: (text) => {
-            if (dicaKeyRef.current === key) setDica(text)
+          onChunk: (_delta, full) => {
+            if (dicaKeyRef.current === key) setDica(full)
           },
           onActionProposal: (p) => {
             if (dicaKeyRef.current === key) setProposal(p)

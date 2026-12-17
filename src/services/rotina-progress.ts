@@ -1,9 +1,10 @@
 /**
  * Progresso da Rotina do Dia — persistido por usuário/dia na coleção
- * rotina_progress (migration dedicada). Fallback resiliente: se a coleção
- * ainda não existir na base, o guia funciona em memória sem quebrar.
+ * rotina_dia_progresso (migration 0131: user, dia, modo, etapas_concluidas).
+ * Fallback resiliente: se a coleção ainda não existir na base, o guia
+ * funciona em memória sem quebrar.
  */
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 
 export interface RotinaProgress {
   id?: string
@@ -30,16 +31,17 @@ export async function getRotinaProgress(): Promise<RotinaProgress> {
   const key = `${currentUserId}:${dia}`
   if (CACHE.has(key)) return CACHE.get(key)!
   try {
-    const res = await pb.collection('rotina_progress').getList(1, 1, {
+    const res = await pb.collection('rotina_dia_progresso').getList(1, 1, {
       filter: `user = '${currentUserId}' && dia = '${dia}'`,
-      requestKey: `rotina-${key}`,
     })
     if (res.items.length > 0) {
       const item = res.items[0]
+      const etapasRaw = (item as { etapas_concluidas?: unknown }).etapas_concluidas
       const progress: RotinaProgress = {
         id: item.id,
         dia,
-        etapas: (item.etapas as Record<string, boolean>) ?? {},
+        etapas:
+          etapasRaw && typeof etapasRaw === 'object' ? (etapasRaw as Record<string, boolean>) : {},
       }
       CACHE.set(key, progress)
       return progress
@@ -56,11 +58,16 @@ export async function saveRotinaProgress(progress: RotinaProgress): Promise<void
   const key = `${currentUserId}:${progress.dia}`
   CACHE.set(key, progress)
   try {
-    const payload = { user: currentUserId, dia: progress.dia, etapas: progress.etapas }
+    const payload = {
+      user: currentUserId,
+      dia: progress.dia,
+      modo: 'rotina',
+      etapas_concluidas: progress.etapas,
+    }
     if (progress.id) {
-      await pb.collection('rotina_progress').update(progress.id, payload)
+      await pb.collection('rotina_dia_progresso').update(progress.id, payload)
     } else {
-      const created = await pb.collection('rotina_progress').create(payload)
+      const created = await pb.collection('rotina_dia_progresso').create(payload)
       progress.id = created.id
       CACHE.set(key, progress)
     }
