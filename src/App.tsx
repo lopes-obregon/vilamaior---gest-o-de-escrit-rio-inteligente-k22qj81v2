@@ -9,6 +9,27 @@ import { Suspense, lazy } from 'react'
 import { ErrorBoundary } from './components/error-boundary'
 import { AssistenteRouteErrorBoundary } from './components/assistente-route-error-boundary'
 import { RootRouteErrorBoundary } from './components/root-route-error-boundary'
+
+// Vista Explodida carrega sob demanda (code-split, 3D CSS pesado).
+const VistaExplodida = lazy(() => import('./pages/VistaExplodida'))
+
+function VistaLazyFallback() {
+  return (
+    <div
+      className="min-h-[420px] flex items-center justify-center p-6"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-center gap-3 text-sm text-slate-500">
+        <span
+          className="h-4 w-4 rounded-full border-2 border-slate-300 border-t-blue-700 animate-spin motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        Carregando Vista Explodida...
+      </div>
+    </div>
+  )
+}
 import Layout from './components/Layout'
 import Index from './pages/Index'
 import Login from './pages/Login'
@@ -244,6 +265,17 @@ const App = () => (
                     }
                   />
                   <Route path="/chat" element={<Navigate to="/assistente" replace />} />
+                  <Route
+                    path="/vista-explodida"
+                    element={
+                      <RootRouteErrorBoundary>
+                        <Suspense fallback={<VistaLazyFallback />}>
+                          <VistaExplodida />
+                        </Suspense>
+                      </RootRouteErrorBoundary>
+                    }
+                  />
+                  <Route path="/vista" element={<Navigate to="/vista-explodida" replace />} />
                   <Route
                     path="/financeiro"
                     element={

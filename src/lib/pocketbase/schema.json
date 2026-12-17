@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T23:49:38.787Z",
+  "generatedAt": "2026-12-17T00:50:40.658Z",
   "collections": [
     {
       "name": "users",
@@ -3887,6 +3887,59 @@
         }
       ],
       "indexes": ["CREATE INDEX idx_frontend_errors_created ON frontend_errors (created DESC)"]
+    },
+    {
+      "name": "rotina_dia_progresso",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\" && user = @request.auth.id",
+        "view": "@request.auth.id != \"\" && user = @request.auth.id",
+        "create": "@request.auth.id != \"\" && user = @request.auth.id",
+        "update": "@request.auth.id != \"\" && user = @request.auth.id",
+        "delete": "@request.auth.role = \"admin\""
+      },
+      "fields": [
+        {
+          "name": "user",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "dia",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "modo",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "etapas_concluidas",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_rotina_dia_user_dia ON rotina_dia_progresso (user, dia)"]
     }
   ]
 }
