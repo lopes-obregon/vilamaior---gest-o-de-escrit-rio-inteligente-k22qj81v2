@@ -7,8 +7,18 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/hooks/use-auth'
-import { oVilaAgentService, isNetworkError, FRIENDLY_NETWORK_ERROR } from '@/services/agent'
-import { hasOvilaActionBlock, extractOvilaAction, cleanOvilaActionContent } from '@/lib/ovila-gate'
+import {
+  oVilaAgentService,
+  isNetworkError,
+  FRIENDLY_NETWORK_ERROR,
+  type AgentTarget,
+} from '@/services/agent'
+import {
+  hasOvilaActionBlock,
+  extractOvilaAction,
+  cleanOvilaActionContent,
+  proposeOvilaAction,
+} from '@/lib/ovila-gate'
 import type { AgentActionProposal } from '@/lib/ovila-types'
 import { ActionProposalCard } from '@/components/assistant/action-proposal-card'
 import {
@@ -53,6 +63,10 @@ export function RotinaGuia({ metrics, scenario, onEtapaToggle }: Props) {
   const [proposal, setProposal] = useState<AgentActionProposal | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const dicaKeyRef = useRef<string>('')
+  // O gate de gravação (fence o-vila-acao → propose-action → execute-action)
+  // só existe no agente 'o-vila' (Operacional). O Atendimento é só-leitura:
+  // nunca mostra o card de confirmação.
+  const currentAgentRef = useRef<AgentTarget>('operacional')
 
   const etapas = useMemo(() => buildRotinaDoDia(scenario, metrics), [scenario, metrics])
   const total = etapas.length
@@ -109,10 +123,28 @@ export function RotinaGuia({ metrics, scenario, onEtapaToggle }: Props) {
         })
         if (dicaKeyRef.current !== key) return
         let finalText = res.content ?? ''
-        if (hasOvilaActionBlock(finalText)) {
-          const action = extractOvilaAction(finalText)
-          if (action && !proposal) setProposal(action)
+        if (hasOvilaActionBlock(finalText) && currentAgentRef.current === 'operacional') {
+          // Gate (Fase 1.1): registra a proposta no backend e mostra o card
+          // Confirmar/Cancelar (mesmo fluxo do AssistenteVila). O objeto do
+          // fence NÃO é um AgentActionProposal — precisa do proposal_id que
+          // só /o-vila/propose-action devolve.
+          const gateAction = extractOvilaAction(finalText)
           finalText = cleanOvilaActionContent(finalText)
+          if (gateAction) {
+            try {
+              const proposal = await proposeOvilaAction({
+                action: gateAction.action,
+                payload: gateAction.payload,
+                summary: gateAction.summary,
+                conversationId: res?.conversationId || null,
+                userMessage: etapa.promptOvila,
+                userId: user?.id,
+              })
+              if (dicaKeyRef.current === key) setProposal(proposal)
+            } catch (gateErr) {
+              console.warn('[RotinaGuia] Falha ao registrar proposta do gate:', gateErr)
+            }
+          }
         }
         setDica(finalText)
       } catch (err) {
@@ -174,10 +206,24 @@ export function RotinaGuia({ metrics, scenario, onEtapaToggle }: Props) {
         })
         if (dicaKeyRef.current !== key) return
         let finalText = res.content ?? ''
-        if (hasOvilaActionBlock(finalText)) {
-          const action = extractOvilaAction(finalText)
-          if (action) setProposal(action)
+        if (hasOvilaActionBlock(finalText) && currentAgentRef.current === 'operacional') {
+          const gateAction = extractOvilaAction(finalText)
           finalText = cleanOvilaActionContent(finalText)
+          if (gateAction) {
+            try {
+              const proposal = await proposeOvilaAction({
+                action: gateAction.action,
+                payload: gateAction.payload,
+                summary: gateAction.summary,
+                conversationId: res?.conversationId || null,
+                userMessage: msg,
+                userId: user?.id,
+              })
+              if (dicaKeyRef.current === key) setProposal(proposal)
+            } catch (gateErr) {
+              console.warn('[RotinaGuia] Falha ao registrar proposta do gate:', gateErr)
+            }
+          }
         }
         setDica(finalText)
       } catch (err) {
@@ -333,7 +379,7 @@ export function RotinaGuia({ metrics, scenario, onEtapaToggle }: Props) {
                               <div className="mt-2">
                                 <ActionProposalCard
                                   proposal={proposal}
-                                  onNavigate={(rota) => navigate(rota)}
+                                  onResolved={() => setProposal(null)}
                                 />
                               </div>
                             )}
