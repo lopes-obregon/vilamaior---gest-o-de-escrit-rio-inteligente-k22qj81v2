@@ -43,12 +43,10 @@ export async function loadVistaMetrics(): Promise<VistaMetrics> {
       })
       .catch(() => {
         // Fallback sem filtro de status (base sem 'em_atraso' aplicado).
-        return pb
-          .collection('invoices')
-          .getFullList({
-            filter: "paid_date = '' || paid_date = null",
-            fields: 'id,amount,due_date',
-          })
+        return pb.collection('invoices').getFullList({
+          filter: "paid_date = '' || paid_date = null",
+          fields: 'id,amount,due_date',
+        })
       }),
     // Contratos ativos.
     pb.collection('contracts').getFullList({

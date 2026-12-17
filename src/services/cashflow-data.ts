@@ -19,11 +19,18 @@ const FIELDS =
  *  - is_active = true (ou vazio, para registros antigos sem o campo)
  *  - paid_date != '' OU type = 'entrada' (receitas de baixa de fatura são
  *    gravadas com date = data do pagamento e paid_date vazio pelo hook
- *    /backend/v1/billing/invoices/{id}/pay)
+ *    /backend/v1/billing/invoices/{id}/pay) OU type = 'saida' (contas fixas
+ *    e despesas avulsas NÃO têm paid_date — o filtro antigo as excluía e o
+ *    Fluxo de Caixa mostrava despesas R$ 0 enquanto o Resumo Geral mostrava
+ *    as saídas reais do mês; pedido do usuário 17/12/2026, item 2)
  *  - date (competência) dentro da janela de 90 dias
  *
  * Substitui o getFullList() sem filtro que estourava o timeout de ~30s do
  * backend (HTTP 400) e deixava o Fluxo de Caixa zerado.
+ * 17/12/2026: inclui TODAS as saídas (type = 'saida'), com ou sem paid_date —
+ * contas fixas geradas pela rotina ficam com paid_date vazio até a baixa, e
+ * é exatamente o mês corrente (o que o Resumo Geral mostra) que precisa
+ * aparecer no fluxo.
  */
 export async function fetchCashFlowTransactions(
   days = 90,
@@ -40,7 +47,7 @@ export async function fetchCashFlowTransactions(
   const filter =
     `(is_active = true || is_active = null) && ` +
     `date >= '${startIso}' && date < '${endExclusive}' && ` +
-    `(paid_date != '' || type = 'entrada')`
+    `(paid_date != '' || type = 'entrada' || type = 'saida')`
 
   const out: Transaction[] = []
   let skipped = 0
