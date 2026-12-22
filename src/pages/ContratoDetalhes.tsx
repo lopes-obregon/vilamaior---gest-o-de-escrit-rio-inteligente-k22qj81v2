@@ -81,6 +81,7 @@ import {
   updateContractTemplate,
   extractContractWithAI,
   renderContractTemplate,
+  detectUnfilledPlaceholders,
   type ContractTemplateItem,
 } from '@/services/contract-templates'
 import {
@@ -329,9 +330,12 @@ export default function ContratoDetalhes() {
           })
           setTemplateContent(resolved)
         } else {
+          const razaoSocialContratada =
+            escritorioToTemplateOffice(officeData)?.office_name?.trim() ||
+            'VILAMAIOR CONTABILIDADE E ASSESSORIA LTDA'
           const defaultMinuta = `# CONTRATO DE PRESTAÇÃO DE SERVIÇOS CONTÁBEIS\n\n## 1. DAS PARTES\n**CONTRATANTE:** ${
             activeClient?.name || '[Nome do Cliente]'
-          }\n**CONTRATADA:** [Razão Social do Escritório Contábil]\n\n## 2. DO OBJETO\nO presente contrato tem por objeto a prestação contínua de serviços profissionais especializados de contabilidade, fiscal e departamento pessoal.\n\n## 3. DOS SERVIÇOS E HONORÁRIOS\nA Contratada prestará os serviços acordados mediante o valor total mensal acordado entre as partes, com vencimento no dia 10 de cada mês.\n\n## 4. DA VIGÊNCIA E RESCISÃO\nO presente instrumento vigorará pelo prazo de 12 (doze) meses, renovável automaticamente por iguais períodos, podendo ser rescindido por qualquer das partes mediante aviso prévio por escrito de 30 (trinta) dias.`
+          }\n**CONTRATADA:** ${razaoSocialContratada}\n\n## 2. DO OBJETO\nO presente contrato tem por objeto a prestação contínua de serviços profissionais especializados de contabilidade, fiscal e departamento pessoal.\n\n## 3. DOS SERVIÇOS E HONORÁRIOS\nA Contratada prestará os serviços acordados mediante o valor total mensal acordado entre as partes, com vencimento no dia 10 de cada mês.\n\n## 4. DA VIGÊNCIA E RESCISÃO\nO presente instrumento vigorará pelo prazo de 12 (doze) meses, renovável automaticamente por iguais períodos, podendo ser rescindido por qualquer das partes mediante aviso prévio por escrito de 30 (trinta) dias.`
           setTemplateContent(defaultMinuta)
           setRawTemplateBase(defaultMinuta)
         }
@@ -594,14 +598,35 @@ export default function ContratoDetalhes() {
     resolvedContractor,
   ])
 
+  // Bloqueio P10 (item 2 do mapa): impressão/download exige minuta sem
+  // {{placeholders}} não preenchidos — a mensagem diz QUAL variável falta.
+  const unfilledPlaceholders = useMemo(
+    () => detectUnfilledPlaceholders(templateContent || ''),
+    [templateContent],
+  )
+
+  const checkPlaceholdersBeforeDocument = (): boolean => {
+    if (unfilledPlaceholders.length === 0) return true
+    toast.error(
+      `Impressão/download bloqueado: a minuta contém variável(veis) não preenchida(s): ${unfilledPlaceholders
+        .map((p) => `{{${p}}}`)
+        .join(
+          ', ',
+        )}. Preencha os dados faltantes (Reatualizar dados do cliente ou edição manual) antes de gerar o documento.`,
+    )
+    return false
+  }
+
   // Direct Print handler
   const handleDirectPrint = () => {
+    if (!checkPlaceholdersBeforeDocument()) return
     printContractDocument(documentData)
     toast.success('Abrindo visualização de impressão...')
   }
 
   // Direct Download handler
   const handleDirectDownload = () => {
+    if (!checkPlaceholdersBeforeDocument()) return
     downloadContractDocument(documentData)
     toast.success('Download do documento do contrato iniciado!')
   }

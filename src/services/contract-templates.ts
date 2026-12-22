@@ -376,9 +376,12 @@ export function renderContractTemplate(
     repCpfFmt = `${cleanRepCpf.slice(0, 3)}.${cleanRepCpf.slice(3, 6)}.${cleanRepCpf.slice(6, 9)}-${cleanRepCpf.slice(9)}`
   }
 
-  // Garantir que cliente_cpf_cnpj contenha apenas o CPF ou CNPJ formatado do cliente
-  let clientTaxIdFmt = (params.client.tax_id || '').trim() || '-'
-  const cleanTax = clientTaxIdFmt.replace(/\D/g, '')
+  // Garantir que cliente_cpf_cnpj contenha apenas o CPF ou CNPJ formatado do cliente.
+  // BLINDAGEM LGPD/QUALIDADE: tax_id gravado sujo (ex.: "49.811.004 ROGERIO MARINHO DA SILVA")
+  // NUNCA é ecoado cru — se não tem 11 nem 14 dígitos, a variável fica vazia
+  // (detectUnfilledPlaceholders marca como não preenchida e o bloqueio de impressão avisa).
+  const cleanTax = (params.client.tax_id || '').replace(/\D/g, '')
+  let clientTaxIdFmt = ''
   if (cleanTax.length === 11) {
     clientTaxIdFmt = `${cleanTax.slice(0, 3)}.${cleanTax.slice(3, 6)}.${cleanTax.slice(6, 9)}-${cleanTax.slice(9)}`
   } else if (cleanTax.length === 14) {

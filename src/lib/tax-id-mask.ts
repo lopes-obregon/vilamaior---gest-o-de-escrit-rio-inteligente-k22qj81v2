@@ -8,7 +8,7 @@
  * - Cada revelação grava trilha de auditoria (quem, qual documento, quando);
  * - A minuta de contrato IMPRESSA NUNCA é mascarada (documento precisa completo).
  */
-import { onlyDigits, formatCpf, formatCnpj } from './document-validator'
+import { onlyDigits, formatCpf, formatCnpj } from './tax-id'
 import { auditService } from '@/services/audit'
 
 /** Últimos 4 dígitos visíveis (padrão de mercado para CPF/CNPJ mascarado). */

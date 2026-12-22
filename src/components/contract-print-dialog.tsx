@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 import { OFFICE_TIMEZONE } from '@/lib/timezone'
 import { OfficeSettingsDialog } from '@/components/office-settings-dialog'
 import { getEscritorioTaxId, type Escritorio } from '@/services/escritorios'
+import { detectUnfilledPlaceholders } from '@/services/contract-templates'
 
 interface ContractPrintDialogProps {
   open: boolean
@@ -63,7 +64,21 @@ export function ContractPrintDialog({
     }
   }
 
+  // Bloqueio P10 (item 2 do mapa): minuta com {{placeholders}} não preenchidos
+  // NUNCA sai do sistema — avisa em português QUAL variável falta.
+  const unfilled = detectUnfilledPlaceholders(contractData.templateContent || '')
+  const checkPlaceholdersBeforeDocument = (): boolean => {
+    if (unfilled.length === 0) return true
+    toast.error(
+      `Impressão/download bloqueado: a minuta contém variável(veis) não preenchida(s): ${unfilled
+        .map((p) => `{{${p}}}`)
+        .join(', ')}. Preencha os dados faltantes antes de gerar o documento.`,
+    )
+    return false
+  }
+
   const handlePrint = () => {
+    if (!checkPlaceholdersBeforeDocument()) return
     try {
       printContractDocument(contractData)
       toast.success('Janela de impressão aberta! Você pode imprimir ou "Salvar como PDF".')
@@ -73,6 +88,7 @@ export function ContractPrintDialog({
   }
 
   const handleDownload = () => {
+    if (!checkPlaceholdersBeforeDocument()) return
     try {
       setDownloading(true)
       downloadContractDocument(contractData)

@@ -65,6 +65,8 @@ import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { exportToCsv, exportToPrint, ExportColumn } from '@/lib/export-utils'
 import { formatBRDate, formatBRDateTime } from '@/lib/date-utils'
 import { ErrorBoundary } from '@/components/error-boundary'
+import { TaxIdCell } from '@/components/TaxIdCell'
+import { maskTaxId } from '@/lib/tax-id-mask'
 
 const roleLabel: Record<string, string> = {
   admin: 'Gestor (Admin)',
@@ -324,7 +326,13 @@ export default function Usuarios() {
       format: (u) => (u.email && !isPlaceholderEmail(u.email) ? u.email : '-'),
     },
     { header: 'Telefone', format: (u) => u.phone || '-' },
-    { header: 'CPF/CNPJ', format: (u) => u.tax_id || '-' },
+    // LGPD: exportação sempre com documento mascarado (revelação é ação
+    // explícita na tela, com trilha em audit_logs).
+    { header: 'CPF/CNPJ', format: (u) => maskTaxId(u.tax_id) || '-' },
+    {
+      header: 'CPF do Representante (mascarado)',
+      format: (u) => maskTaxId(u.representative_cpf) || '-',
+    },
     {
       header: 'Honorário Atual',
       format: (u) =>
@@ -343,10 +351,6 @@ export default function Usuarios() {
         u.representative_name
           ? `${u.representative_name}${u.representative_position ? ` (${u.representative_position})` : ''}`
           : '-',
-    },
-    {
-      header: 'CPF do Representante',
-      format: (u) => u.representative_cpf || '-',
     },
   ]
 
@@ -575,7 +579,12 @@ export default function Usuarios() {
                             </TableCell>
 
                             <TableCell className="text-slate-600 text-xs font-mono">
-                              {u.tax_id || '—'}
+                              <TaxIdCell
+                                value={u.tax_id}
+                                entityType="cliente"
+                                entityId={u.id}
+                                entityName={u.name}
+                              />
                             </TableCell>
 
                             <TableCell>

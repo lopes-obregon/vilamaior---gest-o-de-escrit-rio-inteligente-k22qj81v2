@@ -4,7 +4,7 @@ export interface AuditLog {
   id: string
   collection_name: string
   record_id: string
-  action: 'create' | 'update' | 'delete' | 'system_alert'
+  action: 'create' | 'update' | 'delete' | 'system_alert' | 'view'
   actor_id?: string
   actor_name?: string
   origin?: 'web' | 'app' | 'ai_agent' | 'api' | 'webhook' | 'system'
@@ -75,26 +75,24 @@ export const auditService = {
   async logCustomAudit(params: {
     collectionName: string
     recordId: string
-    action: 'create' | 'update' | 'delete' | 'system_alert'
+    action: 'create' | 'update' | 'delete' | 'system_alert' | 'view'
     origin?: 'web' | 'app' | 'ai_agent' | 'api' | 'webhook' | 'system'
     changes?: Record<string, any>
     details: string
   }) {
-    try {
-      const user = pb.authStore.model
-      return await pb.collection('audit_logs').create({
-        collection_name: params.collectionName,
-        record_id: params.recordId,
-        action: params.action,
-        actor_id: user?.id || 'system',
-        actor_name: user?.email || user?.name || (user ? 'Usuário' : 'Sistema (rotina)'),
-        origin: params.origin || (user ? 'web' : 'app'),
-        changes: params.changes || {},
-        details: params.details,
-      })
-    } catch (err) {
-      console.warn('[auditService] Erro ao gravar log de auditoria customizado:', err)
-      return null
-    }
+    const user = pb.authStore.model
+    // LGPD (item 10): a revelação de documento fiscal (action='view') PRECISA
+    // gravar a trilha — engolir o erro deixaria o "Revelar" sem auditoria.
+    // Propaga a falha para o chamador decidir (tax-id-mask bloqueia a revelação).
+    return await pb.collection('audit_logs').create({
+      collection_name: params.collectionName,
+      record_id: params.recordId,
+      action: params.action,
+      actor_id: user?.id || 'system',
+      actor_name: user?.email || user?.name || (user ? 'Usuário' : 'Sistema (rotina)'),
+      origin: params.origin || (user ? 'web' : 'app'),
+      changes: params.changes || {},
+      details: params.details,
+    })
   },
 }

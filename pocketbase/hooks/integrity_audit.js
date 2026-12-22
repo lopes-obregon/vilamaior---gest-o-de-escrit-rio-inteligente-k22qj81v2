@@ -236,6 +236,79 @@ globalThis.__runIntegrityAudit = function () {
     console.log('[integrity_audit] erro ao checar contract_value negativo:', err)
   }
 
+  // ================================================================
+  // 3b. SALDO DIVERGENTE (item 6 do mapa): transações PJ pagas/efetivadas
+  // vs. entradas registradas — usa a MESMA fonte do Fluxo de Caixa
+  // (front-end cashflow-data.ts): PJ, ativas, com paid_date preenchido OU
+  // type='entrada' (baixa de fatura) OU type='saida' (conta fixa),
+  // competência dentro da janela de 90 dias. O front-end soma por data;
+  // aqui comparamos o que está efetivado (com movimentação real de caixa)
+  // contra o que está pendente de baixa, sinalizando quando a conta PJ tem
+  // valor pendente acumulado muito acima do saldo do próprio mês — indício
+  // clássico de divergência de saldo que o usuário já relatou.
+  // ================================================================
+  try {
+    const nowDate = new Date()
+    const startIso = new Date(nowDate.getTime() - 90 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+    const endExclusive = new Date(nowDate.getTime() + 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10)
+    const cfFilter =
+      "(is_active = true || is_active = null) && account_type = 'pj' && " +
+      "date >= '" +
+      startIso +
+      "' && date < '" +
+      endExclusive +
+      "' && " +
+      "(paid_date != '' || type = 'entrada' || type = 'saida')"
+    const cfTx = $app.findRecordsByFilter('transactions', cfFilter, '', 10000, 0)
+    let entradas = 0
+    let saidas = 0
+    let semBaixa = 0
+    let valorSemBaixa = 0
+    for (const t of cfTx) {
+      const amt = t.getFloat('amount')
+      const tipo = t.getString('type')
+      if (tipo === 'entrada') {
+        entradas += amt
+      } else {
+        saidas += amt
+        if (!t.getString('paid_date')) {
+          semBaixa++
+          valorSemBaixa += amt
+        }
+      }
+    }
+    const saldoPJ = entradas - saidas
+    // Sinaliza quando as saídas PJ sem baixa acumulam valor relevante — é a
+    // divergência que o usuário vê entre "saldo do mês" e o caixa real.
+    if (semBaixa > 0 && valorSemBaixa >= 1000) {
+      alerts.push({
+        type: 'saldo_pj_divergente',
+        severity: 'media',
+        message:
+          `Saldo PJ (fonte única Fluxo de Caixa, janela 90 dias): entradas R$ ` +
+          entradas.toFixed(2) +
+          ', saídas R$ ' +
+          saidas.toFixed(2) +
+          ', saldo R$ ' +
+          saldoPJ.toFixed(2) +
+          '. Há ' +
+          semBaixa +
+          ' saída(s) PJ ainda SEM baixa ' +
+          '(paid_date vazio) somando R$ ' +
+          valorSemBaixa.toFixed(2) +
+          ' — mesma conta vista no Fluxo de Caixa. Conferir baixas em aberto se o ' +
+          'saldo exibido divergir do esperado pelo escritório.',
+        ids: [],
+      })
+    }
+  } catch (err) {
+    console.log('[integrity_audit] erro ao checar saldo PJ (fonte cashflow):', err)
+  }
+
   // Valor negativo em contracts (defensivo: value e monthly_fee)
   try {
     const contratosNeg = $app.findRecordsByFilter(
@@ -378,7 +451,11 @@ globalThis.__runIntegrityAudit = function () {
 
   for (const a of alerts) {
     const idsKey = (a.ids || []).filter(Boolean).slice(0, 20).join(',')
-    if (!idsKey) continue // sem ids não há dedupe possível — não grava
+    // saldo_pj_divergente é agregado (sem ids de registro): dedupe por
+    // tipo+bucket do mês — rodar 2× no mesmo mês não duplica o alerta.
+    const isSaldoAgg = a.type === 'saldo_pj_divergente'
+    if (!idsKey && !isSaldoAgg) continue // sem ids não há dedupe possível — não grava
+    if (isSaldoAgg && !idsKey) idsKey = '90d'
 
     // GUARDS dos campos obrigatórios (causa raiz do "cannot be blank"):
     // type, message e título SEMPRE string não-vazia, com fallback legível.

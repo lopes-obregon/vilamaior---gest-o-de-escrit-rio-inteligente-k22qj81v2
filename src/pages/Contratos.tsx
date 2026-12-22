@@ -67,6 +67,8 @@ import { formatBRDate } from '@/lib/date-utils'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ContractTemplatesManager } from '@/components/contract-templates-manager'
 import { ContractVariablesManager } from '@/components/contract-variables-manager'
+import { maskTaxId } from '@/lib/tax-id-mask'
+import { TaxIdCell } from '@/components/TaxIdCell'
 
 export default function Contratos() {
   const navigate = useNavigate()
@@ -261,7 +263,9 @@ export default function Contratos() {
   const exportColumns: ExportColumn<Contract>[] = [
     { header: 'Título', format: (c) => c.title || 'Contrato de Prestação de Serviços' },
     { header: 'Cliente', format: (c) => c.expand?.client_id?.name || 'Não informado' },
-    { header: 'CPF/CNPJ', format: (c) => c.expand?.client_id?.tax_id || '-' },
+    // LGPD: exportação sempre com documento mascarado (revelação é ação
+    // explícita na tela, com trilha em audit_logs).
+    { header: 'CPF/CNPJ', format: (c) => maskTaxId(c.expand?.client_id?.tax_id) || '-' },
     {
       header: 'Valor',
       format: (c) =>
