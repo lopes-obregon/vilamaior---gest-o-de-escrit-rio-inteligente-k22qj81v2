@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T19:12:19.397Z",
+  "generatedAt": "2026-12-22T19:40:19.604Z",
   "collections": [
     {
       "name": "users",
@@ -4045,6 +4045,151 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_bank_mov_source_hash ON bank_movements (escritorio_id, source_hash)",
         "CREATE INDEX idx_bank_mov_status ON bank_movements (escritorio_id, status)"
+      ]
+    },
+    {
+      "name": "ordens_servico",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && escritorio_id = @request.auth.escritorio_id",
+        "view": "@request.auth.id != '' && escritorio_id = @request.auth.escritorio_id",
+        "create": "@request.auth.id != '' && escritorio_id = @request.auth.escritorio_id",
+        "update": "@request.auth.id != '' && escritorio_id = @request.auth.escritorio_id",
+        "delete": "@request.auth.id != '' && escritorio_id = @request.auth.escritorio_id"
+      },
+      "fields": [
+        {
+          "name": "numero_os",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "empresa_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "escritorios"
+        },
+        {
+          "name": "escritorio_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "escritorios"
+        },
+        {
+          "name": "cliente_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "tecnico_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "descricao",
+          "type": "editor",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": [
+            "aberta",
+            "em_andamento",
+            "aguardando_1a_conferencia",
+            "aguardando_2a_conferencia",
+            "concluida",
+            "cancelada"
+          ]
+        },
+        {
+          "name": "valor_previsto",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "valor_real",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "credito_bloqueado_confirmado",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "conferencia_1_feita",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conferencia_1_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conferencia_2_em",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conferencia_1_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "conferencia_2_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_os_empresa_numero ON ordens_servico (empresa_id, numero_os)"
       ]
     }
   ]

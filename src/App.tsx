@@ -42,6 +42,7 @@ import Usuarios from './pages/Usuarios'
 import Portal from './pages/Portal'
 import Financeiro from './pages/Financeiro'
 import Contratos from './pages/Contratos'
+import OrdensServico from './pages/OrdensServico'
 import ContratoDetalhes from './pages/ContratoDetalhes'
 import Integracoes from './pages/Integracoes'
 import WhatsAppPage from './pages/WhatsApp'
@@ -317,6 +318,19 @@ const App = () => (
                       >
                         <ErrorBoundary fallbackTitle="Erro no Contrato">
                           <ContratoDetalhes />
+                        </ErrorBoundary>
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/ordens-servico"
+                    element={
+                      <ProtectedRoute
+                        forbiddenRoles={['ovila_marketing', 'ovila_operacional', 'client']}
+                        fallbackTo="/"
+                      >
+                        <ErrorBoundary fallbackTitle="Erro em Ordens de Serviço">
+                          <OrdensServico />
                         </ErrorBoundary>
                       </ProtectedRoute>
                     }

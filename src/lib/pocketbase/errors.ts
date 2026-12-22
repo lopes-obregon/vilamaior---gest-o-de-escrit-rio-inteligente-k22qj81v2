@@ -27,3 +27,14 @@ export function getErrorMessage(error: unknown): string {
   const msgs = Object.values(extractFieldErrors(error))
   return msgs.length > 0 ? msgs.join(' ') : error.message || 'An unexpected error occurred.'
 }
+
+/** Erro de unicidade (índice UNIQUE do PocketBase) → mensagem PT-BR amigável. */
+export function isUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof ClientResponseError)) return false
+  if (error.status !== 400) return false
+  const fieldErrors = extractFieldErrors(error)
+  const fieldMsgs = Object.values(fieldErrors)
+  const temUniqueEmCampo = fieldMsgs.length > 0 && fieldMsgs.every((m) => /unique/i.test(m))
+  const uniqueNoCorpo = /unique/i.test(error.response?.message || '')
+  return temUniqueEmCampo || (!fieldMsgs.length && uniqueNoCorpo)
+}
