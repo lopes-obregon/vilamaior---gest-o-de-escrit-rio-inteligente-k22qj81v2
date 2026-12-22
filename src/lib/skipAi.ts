@@ -2,12 +2,6 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
-// Gate Ô Vila (Fase 1.1): reexport obrigatório — o tipo vive em ovila-types.ts
-// (histórico de regressão 8×) e os imports existentes apontam para cá.
-// NÃO REMOVER.
-export type { AgentActionProposal } from '@/lib/ovila-types'
-import type { AgentActionProposal } from '@/lib/ovila-types'
-
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -53,9 +47,6 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  // Gate Ô Vila: pedido de documento feito pelo assistente (STRING — texto
-  // do pedido, não boolean). NÃO REMOVER (regressão histórica 8×).
-  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -81,7 +72,10 @@ interface SseBlock {
   data: string
 }
 
-async function* readSseBlocks(response: Response, signal?: AbortSignal): AsyncGenerator<SseBlock> {
+async function* readSseBlocks(
+  response: Response,
+  signal?: AbortSignal,
+): AsyncGenerator<SseBlock> {
   if (!response.body) return
   const reader = response.body.getReader()
   // Wire abort directly into the reader. reader.cancel(reason) makes
@@ -265,9 +259,6 @@ export interface StreamAgentChatHandlers {
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
   onError?: (message: string) => void
-  // Gate Ô Vila: proposta de ação de gravação aguardando decisão humana.
-  // NÃO REMOVER (regressão histórica 8×).
-  onActionProposal?: (proposal: AgentActionProposal) => void
   signal?: AbortSignal
 }
 
