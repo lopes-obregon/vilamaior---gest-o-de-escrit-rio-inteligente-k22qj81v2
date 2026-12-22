@@ -1,6 +1,6 @@
 // Utilitário do gate do Ô Vila (Fase 1.1) — detecção e extração de propostas de ação
 // em mensagens do assistente (fence ```o-vila-acao ... ```).
-import type { AgentActionProposal } from '@/lib/skipAi'
+import type { AgentActionProposal } from '@/lib/ovila-types'
 import pb from '@/lib/pocketbase/client'
 
 // Fence obrigatório que o backend injeta na resposta quando detecta intenção de gravação:

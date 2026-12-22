@@ -186,12 +186,6 @@ export default function Layout() {
       roles: ['admin', 'desenvolvedor', 'contador', 'assistente', 'staff', 'employee'],
     },
     {
-      name: 'Ordens de Serviço',
-      href: '/ordens-servico',
-      icon: ClipboardCheck,
-      roles: ['admin', 'desenvolvedor', 'contador', 'assistente', 'staff', 'employee'],
-    },
-    {
       name: 'Contratos',
       href: '/contratos',
       icon: FileText,
