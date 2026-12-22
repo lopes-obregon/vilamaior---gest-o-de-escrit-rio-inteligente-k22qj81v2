@@ -45,7 +45,7 @@ export interface MinutaIssue {
   where: 'Dados do Escritório' | 'Cadastro do cliente' | 'Minuta do contrato'
 }
 
-const PLACEHOLDER_RE = /\[([^\[\]]{3,80})\]/g
+const PLACEHOLDER_RE = /\[([^[\]]{3,80})\]/g
 
 /** Lista placeholders sem valor, ex.: "[Razão Social do Escritório Contábil]". */
 export function findUnfilledVariables(text?: string | null): string[] {
@@ -137,7 +137,7 @@ export function sanitizeMinutaForPrint(
   }
 
   // Documento cru seguido/precedido de texto ("49.811.004 ROGERIO..." → formatado quando completo)
-  out = out.replace(/(\d[\d.\/-]{8,17}\d)/g, (raw) => {
+  out = out.replace(/(\d[\d./-]{8,17}\d)/g, (raw) => {
     const formatted = formatTaxIdSmart(raw)
     return formatted || raw
   })
