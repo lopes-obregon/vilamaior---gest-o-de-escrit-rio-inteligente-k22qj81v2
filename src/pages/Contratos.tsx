@@ -68,7 +68,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ContractTemplatesManager } from '@/components/contract-templates-manager'
 import { ContractVariablesManager } from '@/components/contract-variables-manager'
 import { maskTaxId } from '@/lib/tax-id-mask'
-import { TaxIdCell } from '@/components/TaxIdCell'
 
 export default function Contratos() {
   const navigate = useNavigate()
