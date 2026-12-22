@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T20:27:41.890Z",
+  "generatedAt": "2026-12-22T20:41:01.199Z",
   "collections": [
     {
       "name": "users",
@@ -2367,7 +2367,15 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": ["create", "update", "delete", "system_alert", "liquidate", "unliquidate"]
+          "selectValues": [
+            "create",
+            "update",
+            "delete",
+            "system_alert",
+            "liquidate",
+            "unliquidate",
+            "view"
+          ]
         },
         {
           "name": "actor_id",
