@@ -13,6 +13,10 @@ export interface OpenAIChatResult {
   usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number }
 }
 
+import type { AgentActionProposal } from '@/lib/ovila-types'
+
+export type { AgentActionProposal }
+
 export interface AgentCitation {
   n: number
   chunk_id: string
@@ -47,6 +51,9 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  // Texto do pedido de documento extraído do gate do Ô Vila — STRING
+  // (não boolean): é o corpo do pedido que o usuário enviou.
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -255,6 +262,7 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
+  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
