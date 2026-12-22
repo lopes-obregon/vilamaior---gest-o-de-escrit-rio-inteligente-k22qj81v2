@@ -452,6 +452,9 @@ export default function AssistenteVila() {
         content: typeof m?.content === 'string' ? m.content : String(m?.content ?? ''),
         created: m?.created,
         citations: Array.isArray(m?.citations) ? m.citations : undefined,
+        // docRequest é STRING (texto do pedido de documento), não boolean —
+        // contrato de DisplayMessage em skipAi.ts (reincidências 24-27).
+        docRequest: undefined as string | undefined,
       }))
       .filter((m) => m.content.trim().length > 0)
     // Respostas longas são gravadas em 2+ blocos consecutivos do assistente
