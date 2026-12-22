@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Table,
   TableBody,
@@ -21,7 +22,6 @@ import {
 import {
   getInvoices,
   payInvoice,
-  cancelInvoice,
   parseItems,
   updateInvoice,
   type Invoice,
@@ -78,6 +78,10 @@ interface Props {
   onNavigateToNfseReports?: () => void
 }
 
+// Item 8 (doc 16/12): fatura paga ou cancelada é fechada — nenhuma ação de
+// cobrança ou NFS-e nova pode ser oferecida.
+const isClosedStatus = (status?: string) => status === 'pago' || status === 'cancelado'
+
 // Status styling strictly following reference image specifications:
 // Pendente (Orange), Pago (Green), Em Atraso (Red), Cancelado (Gray)
 const statusConfig: Record<string, { label: string; className: string }> = {
@@ -116,6 +120,13 @@ export function InvoicesSection({
   const [internalError, setInternalError] = useState<string | null>(null)
   const [paying, setPaying] = useState<string | null>(null)
   const [detailInv, setDetailInv] = useState<Invoice | null>(null)
+
+  // Item 8 (doc 16/12): status nunca muda com um clique na lista — passa
+  // sempre pelo diálogo de confirmação, com motivo obrigatório no cancelamento.
+  const [statusChangeInv, setStatusChangeInv] = useState<Invoice | null>(null)
+  const [statusChangeTarget, setStatusChangeTarget] = useState<string>('')
+  const [statusChangeReason, setStatusChangeReason] = useState('')
+  const [statusChanging, setStatusChanging] = useState(false)
   const [editInv, setEditInv] = useState<Invoice | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [showReconciliation, setShowReconciliation] = useState(false)
@@ -257,24 +268,33 @@ export function InvoicesSection({
     }
   }
 
-  const handleCancel = async (id: string) => {
-    try {
-      await cancelInvoice(id)
-      toast.success('Fatura cancelada')
-      load()
-      // O status da fatura mudou — o backend sincroniza a transação de receita
-      // vinculada (ativa/inativa), então recarregamos as transações para o
-      // dashboard refletir o novo estado imediatamente.
-      onReload()
-    } catch {
-      toast.error('Erro ao cancelar fatura')
-    }
+  // Item 8 (doc 16/12): confirmação + motivo obrigatório no cancelamento.
+  // O atalho "Cancelar Fatura" na lista abre o MESMO diálogo — cancelamento
+  // direto sem motivo não existe mais.
+  const handleCancel = (inv: Invoice) => {
+    setStatusChangeInv(inv)
+    setStatusChangeTarget('cancelado')
+    setStatusChangeReason('')
   }
 
-  const handleStatusChange = async (id: string, status: string) => {
+  // Item 8 (doc 16/12): confirmação + motivo obrigatório no cancelamento.
+  const confirmStatusChange = async () => {
+    if (!statusChangeInv || !statusChangeTarget) return
+    if (statusChangeTarget === 'cancelado' && !statusChangeReason.trim()) {
+      toast.error('Informe o motivo do cancelamento')
+      return
+    }
+    setStatusChanging(true)
     try {
-      await updateInvoice(id, { status } as Partial<Invoice>)
+      const data: Partial<Invoice> = { status: statusChangeTarget } as Partial<Invoice>
+      if (statusChangeTarget === 'cancelado') {
+        ;(data as Record<string, unknown>).cancel_reason = statusChangeReason.trim()
+      }
+      await updateInvoice(statusChangeInv.id, data)
       toast.success('Status da fatura atualizado')
+      setStatusChangeInv(null)
+      setStatusChangeTarget('')
+      setStatusChangeReason('')
       load()
       // Mudar o status (pago <-> pendente/em_atraso/cancelado) ativa ou
       // desativa a transação de receita vinculada no backend; recarregamos as
@@ -282,6 +302,8 @@ export function InvoicesSection({
       onReload()
     } catch {
       toast.error('Erro ao atualizar status')
+    } finally {
+      setStatusChanging(false)
     }
   }
 
@@ -889,26 +911,23 @@ export function InvoicesSection({
                         )}
                       </TableCell>
                       <TableCell>
-                        <Select
-                          value={inv.status || 'pendente'}
-                          onValueChange={(v) => handleStatusChange(inv.id, v)}
+                        <Button
+                          variant="ghost"
+                          className="h-7 p-0 px-1 hover:bg-transparent"
+                          title="Mudar status (com confirmação)"
+                          onClick={() => {
+                            setStatusChangeInv(inv)
+                            setStatusChangeTarget(inv.status || 'pendente')
+                            setStatusChangeReason('')
+                          }}
                         >
-                          <SelectTrigger className="h-7 border-0 p-0 shadow-none focus:ring-0 w-auto">
-                            <Badge
-                              variant="outline"
-                              className={statusConfig[inv.status]?.className || ''}
-                            >
-                              {statusConfig[inv.status]?.label || inv.status}
-                            </Badge>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="pendente">Pendente</SelectItem>
-                            <SelectItem value="pago">Pago</SelectItem>
-                            <SelectItem value="em_atraso">Em Atraso</SelectItem>
-                            <SelectItem value="parcial">Parcial</SelectItem>
-                            <SelectItem value="cancelado">Cancelado</SelectItem>
-                          </SelectContent>
-                        </Select>
+                          <Badge
+                            variant="outline"
+                            className={statusConfig[inv.status]?.className || ''}
+                          >
+                            {statusConfig[inv.status]?.label || inv.status}
+                          </Badge>
+                        </Button>
                       </TableCell>
                       <TableCell className="text-center">
                         <div className="flex justify-center items-center gap-1">
@@ -921,40 +940,43 @@ export function InvoicesSection({
                             <Eye className="w-3.5 h-3.5 mr-1 text-slate-500" /> Ver Fatura
                           </Button>
 
-                          {/* Botão de Registro Manual de NFS-e com Tooltip */}
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className={`h-7 text-xs px-2 transition-colors ${
-                                    inv.nfse_numero
-                                      ? inv.nfse_status === 'cancelada'
-                                        ? 'border-rose-300 text-rose-800 bg-rose-50/70 hover:bg-rose-100'
-                                        : 'border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100'
-                                      : 'border-teal-300 text-teal-800 bg-teal-50/40 hover:bg-teal-100'
-                                  }`}
-                                  onClick={() => handleOpenNfse(inv)}
-                                >
-                                  {inv.nfse_status === 'cancelada' ? (
-                                    <FileX2 className="w-3.5 h-3.5 mr-1 text-rose-600" />
-                                  ) : (
-                                    <FileCheck2 className="w-3.5 h-3.5 mr-1 text-teal-600" />
-                                  )}
-                                  {inv.nfse_numero ? 'Ver/Editar NFS-e' : 'Registrar NFS-e'}
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs text-xs">
-                                {inv.nfse_numero
-                                  ? `NFS-e Nº ${inv.nfse_numero} vinculada (${inv.nfse_status || 'emitida'}). Clique para visualizar ou editar os dados fiscais.`
-                                  : 'A emissão de NFS-e hoje é feita fora do sistema (portal da prefeitura). Clique para registrar manualmente os dados da nota fiscal emitida nesta fatura.'}
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
+                          {/* Item 8: fatura paga ou cancelada não registra NFS-e nova
+                              (ver/editar de nota já emitida continua disponível) */}
+                          {(inv.nfse_numero || !isClosedStatus(inv.status)) && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className={`h-7 text-xs px-2 transition-colors ${
+                                      inv.nfse_numero
+                                        ? inv.nfse_status === 'cancelada'
+                                          ? 'border-rose-300 text-rose-800 bg-rose-50/70 hover:bg-rose-100'
+                                          : 'border-emerald-300 text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100'
+                                        : 'border-teal-300 text-teal-800 bg-teal-50/40 hover:bg-teal-100'
+                                    }`}
+                                    onClick={() => handleOpenNfse(inv)}
+                                  >
+                                    {inv.nfse_status === 'cancelada' ? (
+                                      <FileX2 className="w-3.5 h-3.5 mr-1 text-rose-600" />
+                                    ) : (
+                                      <FileCheck2 className="w-3.5 h-3.5 mr-1 text-teal-600" />
+                                    )}
+                                    {inv.nfse_numero ? 'Ver/Editar NFS-e' : 'Registrar NFS-e'}
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                  {inv.nfse_numero
+                                    ? `NFS-e Nº ${inv.nfse_numero} vinculada (${inv.nfse_status || 'emitida'}). Clique para visualizar ou editar os dados fiscais.`
+                                    : 'A emissão de NFS-e hoje é feita fora do sistema (portal da prefeitura). Clique para registrar manualmente os dados da nota fiscal emitida nesta fatura.'}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
 
-                          {/* U8: fatura cancelada não oferece cobrança */}
-                          {inv.status !== 'cancelado' && (
+                          {/* Item 8: cobrança (Inter/Asaas) só em fatura em aberto */}
+                          {!isClosedStatus(inv.status) && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -981,7 +1003,7 @@ export function InvoicesSection({
                             </Button>
                           )}
 
-                          {hasPayment && (
+                          {hasPayment && !isClosedStatus(inv.status) && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -1029,8 +1051,8 @@ export function InvoicesSection({
                                 size="icon"
                                 variant="ghost"
                                 className="h-7 w-7 text-red-500 hover:bg-red-50"
-                                title="Cancelar Fatura"
-                                onClick={() => handleCancel(inv.id)}
+                                title="Cancelar Fatura (com confirmação e motivo)"
+                                onClick={() => handleCancel(inv)}
                               >
                                 <Ban className="w-3.5 h-3.5" />
                               </Button>
@@ -1322,6 +1344,155 @@ export function InvoicesSection({
           onReload()
         }}
       />
+
+      {/* Item 8 (doc 16/12): mudança de status só passa por aqui — confirmação,
+          motivo obrigatório no cancelamento (cancel_reason, migration 0134). */}
+      <Dialog
+        open={!!statusChangeInv}
+        onOpenChange={(v) => {
+          if (!v) {
+            setStatusChangeInv(null)
+            setStatusChangeTarget('')
+            setStatusChangeReason('')
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-slate-800">
+              <CheckCircle2 className="w-5 h-5 text-teal-600" />
+              Confirmar mudança de status
+            </DialogTitle>
+          </DialogHeader>
+          {statusChangeInv && (
+            <div className="space-y-4 py-1">
+              <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200 text-xs space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Fatura:</span>
+                  <span className="font-mono font-bold text-slate-800">
+                    {statusChangeInv.invoice_number ||
+                      (statusChangeInv.id ? `#${statusChangeInv.id.slice(0, 8)}` : '—')}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Cliente:</span>
+                  <span className="font-semibold text-slate-800">
+                    {statusChangeInv.expand?.client_id?.name || 'Cliente Geral'}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500">Status atual:</span>
+                  <Badge
+                    variant="outline"
+                    className={statusConfig[statusChangeInv.status]?.className || ''}
+                  >
+                    {statusConfig[statusChangeInv.status]?.label || statusChangeInv.status}
+                  </Badge>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-500">Novo status:</span>
+                  <Badge
+                    variant="outline"
+                    className={statusConfig[statusChangeTarget]?.className || ''}
+                  >
+                    {statusConfig[statusChangeTarget]?.label || statusChangeTarget}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="status-change-target"
+                  className="text-xs font-semibold text-slate-700"
+                >
+                  Novo status *
+                </Label>
+                <Select value={statusChangeTarget} onValueChange={(v) => setStatusChangeTarget(v)}>
+                  <SelectTrigger id="status-change-target" className="h-9 text-xs">
+                    <SelectValue placeholder="Selecione o novo status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pendente">Pendente</SelectItem>
+                    <SelectItem value="em_atraso">Em Atraso</SelectItem>
+                    <SelectItem value="parcial">Parcial</SelectItem>
+                    <SelectItem value="pago">Pago</SelectItem>
+                    <SelectItem value="cancelado">Cancelado</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {statusChangeTarget === 'cancelado' && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label
+                      htmlFor="status-change-reason"
+                      className="text-xs font-semibold text-slate-700"
+                    >
+                      Motivo do cancelamento *
+                    </Label>
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        statusChangeReason.trim() ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      obrigatório
+                    </span>
+                  </div>
+                  <Textarea
+                    id="status-change-reason"
+                    value={statusChangeReason}
+                    onChange={(e) => setStatusChangeReason(e.target.value)}
+                    placeholder="Ex.: cliente rescindiu o contrato; fatura emitida em duplicidade..."
+                    className="h-20 text-xs"
+                    maxLength={500}
+                  />
+                  {statusChangeTarget === 'cancelado' && !statusChangeReason.trim() && (
+                    <p className="text-[11px] text-amber-700">
+                      O motivo fica gravado no campo cancel_reason da fatura.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setStatusChangeInv(null)
+                    setStatusChangeTarget('')
+                    setStatusChangeReason('')
+                  }}
+                  disabled={statusChanging}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-teal-600 hover:bg-teal-700 text-white"
+                  onClick={confirmStatusChange}
+                  disabled={
+                    statusChanging ||
+                    !statusChangeTarget ||
+                    (statusChangeTarget === 'cancelado' && !statusChangeReason.trim())
+                  }
+                >
+                  {statusChanging ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                      Aplicando...
+                    </>
+                  ) : (
+                    'Confirmar novo status'
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal de confirmação de pagamento com multa por atraso */}
       <Dialog open={!!payConfirmInv} onOpenChange={(v) => !v && setPayConfirmInv(null)}>

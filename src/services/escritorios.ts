@@ -122,12 +122,18 @@ export function escritorioToTemplateOffice(e?: Escritorio | null): {
   }
 }
 
-/** Busca o escritório do usuário logado (1 requisição por tela, em cache). */
+/** Busca o escritório do usuário logado (1 requisição por tela, em cache).
+ * Sempre prefere o escritório vinculado ao usuário autenticado (auth.escritorio_id):
+ * sem esse filtro o `sort: -created` podia devolver um outro registro de escritório
+ * (ex.: o duplicado inativo), quebrando regras create por escritorio_id e as minutas. */
 export async function getMeuEscritorio(): Promise<Escritorio | null> {
   return dedupeRequest('escritorios:meu', async () =>
     withRetry(async () => {
       try {
+        const authModel = pb.authStore.model as { escritorio_id?: string } | null
+        const authEscritorioId = authModel?.escritorio_id || ''
         const recs = await pb.collection('escritorios').getList<Escritorio>(1, 1, {
+          filter: authEscritorioId ? `id = '${authEscritorioId}'` : '',
           sort: '-created',
           requestKey: null,
         })

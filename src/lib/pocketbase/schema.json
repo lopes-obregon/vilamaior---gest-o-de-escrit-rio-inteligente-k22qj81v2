@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T19:19:46.381Z",
+  "generatedAt": "2026-12-22T18:09:02.555Z",
   "collections": [
     {
       "name": "users",
@@ -1680,6 +1680,12 @@
           "required": false,
           "system": false,
           "collectionRef": "escritorios"
+        },
+        {
+          "name": "cancel_reason",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [

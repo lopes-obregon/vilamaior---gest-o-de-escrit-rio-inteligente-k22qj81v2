@@ -41,14 +41,36 @@ export interface ImportSummary {
   total: number
 }
 
-const ESCRITORIO_FALLBACK = '9vhts9eic1xrjjv'
-
+/** Resolve o escritório: primeiro o vinculado ao usuário (auth.escritorio_id —
+ * mesma fonte das regras create), depois o cadastro ativo. Sem fallback fixo:
+ * um id errado aqui derruba TODA a importação com 400 (bug de 22/12). */
 async function resolveEscritorioId(): Promise<string> {
+  const authModel = pb.authStore.model as { escritorio_id?: string; id?: string } | null
+  if (authModel?.escritorio_id) return authModel.escritorio_id
   const esc = await getMeuEscritorio()
-  return esc?.id || ESCRITORIO_FALLBACK
+  if (esc?.id) return esc.id
+  throw new Error(
+    'Escritório não vinculado ao seu usuário. Abra Dados do Escritório e salve o cadastro antes de importar o extrato.',
+  )
 }
 
-/** Idempotente: tenta criar; 400 por hash duplicado é contado, não lançado. */
+/** Extrai erros de validação campo a campo da resposta 400 do PocketBase. */
+function describeCreateError(err: unknown): string {
+  const resp = (
+    err as { response?: { message?: string; data?: Record<string, { message?: string }> } }
+  )?.response
+  const fieldErrors = Object.entries(resp?.data || {})
+    .map(([field, v]) => `${field}: ${v?.message || 'inválido'}`)
+    .join('; ')
+  return (
+    resp?.message ||
+    fieldErrors ||
+    String((err as { message?: string })?.message || 'erro desconhecido')
+  )
+}
+
+/** Idempotente: tenta criar; rejeição pelo índice UNIQUE de source_hash é contada
+ * como duplicata; qualquer outro 400 é lançado com o motivo (não disfarçar). */
 export async function importBankMovements(
   movements: ParsedBankMovement[],
   opts: { bankName?: string; fileName?: string; userId?: string } = {},
@@ -62,7 +84,7 @@ export async function importBankMovements(
       await withRetry(() =>
         pb.collection('bank_movements').create({
           escritorio_id: escritorioId,
-          movement_date: `${mv.date} 00:00:00`,
+          movement_date: `${mv.date} 00:00:00.000Z`,
           description: mv.description,
           amount: mv.amount,
           direction: mv.direction,
@@ -77,10 +99,16 @@ export async function importBankMovements(
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status
       const msg = String((err as { message?: string })?.message || '')
-      // 400 = violação do índice UNIQUE (já importada) — idempotente.
-      if (status === 400 || /unique/i.test(msg)) {
+      // UNIQUE de source_hash (escritorio_id + hash) = movimentação já importada — idempotente.
+      if (/unique/i.test(msg) || /UNIQUE constraint failed/i.test(describeCreateError(err))) {
         duplicates++
         continue
+      }
+      // 400 por validação/regra (o bug de 22/12) NÃO é duplicata: lança com o motivo.
+      if (status === 400) {
+        throw new Error(
+          `Falha ao gravar movimentação "${mv.description}": ${describeCreateError(err)}`,
+        )
       }
       throw err
     }
