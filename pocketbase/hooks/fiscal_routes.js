@@ -43,14 +43,14 @@ globalThis.__fiscalDocJson = function (doc) {
 }
 
 // =============================================================================
-// helper: resolve o id do documento a partir de pathParams ou query ?id=
+// helper: resolve o id do documento a partir do path param ou da query ?id=
 // =============================================================================
 
 globalThis.__fiscalResolveDocId = function (e) {
   let id = ''
+  // path param correto no JSVM: e.request.pathValue('id') — request.pathParams não existe
   try {
-    const pp = e.request && e.request.pathParams
-    if (pp && pp.id) id = String(pp.id)
+    id = String(e.request.pathValue('id') || '').trim()
   } catch (_) {}
   if (!id) {
     try {
@@ -182,8 +182,9 @@ routerAdd('POST', '/backend/v1/fiscal/emit', (e) => {
   }
 
   // fatura paga ou cancelada não permite emitir (mesma regra do registro manual)
+  // status da fatura neste app: pendente / pago / em_atraso / parcial / cancelado
   const invStatus = String(invoice.getString('status') || '').toLowerCase()
-  if (invStatus === 'paid' || invStatus === 'cancelled' || invStatus === 'canceled') {
+  if (invStatus === 'pago' || invStatus === 'cancelado') {
     return e.json(400, {
       success: false,
       message:
