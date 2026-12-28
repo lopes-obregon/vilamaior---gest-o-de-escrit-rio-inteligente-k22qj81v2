@@ -41,6 +41,7 @@ import {
   type NfseStatus,
 } from '@/services/nfse'
 import { formatBRDate, toISODate } from '@/lib/date-utils'
+import { EstimativaTributariaBloco } from '@/components/finance/estimativa-tributaria-bloco'
 
 interface NfseRegisterDialogProps {
   open: boolean
@@ -378,6 +379,11 @@ export function NfseRegisterDialog({
               </p>
             )}
           </div>
+
+          {/* Estimativa tributária (Reforma Tributária — CBS/IBS/IS) */}
+          {invoice && open && (
+            <EstimativaTributariaBloco valor={valor || String(invoice.amount || 0)} />
+          )}
 
           {/* Observações */}
           <div className="space-y-1.5">

@@ -1,22 +1,6 @@
 // Typed helpers for hooks proxying $ai.chat (OpenAI-shape) and
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
-//
-// GATE Ô VILA (reincidências históricas): DisplayMessage.docRequest (abaixo) e
-// os re-exports do gate vivem aqui — consumidores antigos importam de
-// '@/lib/skipAi'. NUNCA remover estes 3 exports antes do commit:
-// 1) docRequest?: string em DisplayMessage
-// 2) export type { AgentActionProposal } from '@/lib/ovila-types'
-// 3) re-export de hasOvilaActionBlock/extractOvilaAction/cleanOvilaActionContent/proposeOvilaAction
-
-export type { AgentActionProposal } from '@/lib/ovila-types'
-
-export {
-  hasOvilaActionBlock,
-  extractOvilaAction,
-  cleanOvilaActionContent,
-  proposeOvilaAction,
-} from '@/lib/ovila-gate'
 
 export interface OpenAIChatResult {
   id: string
@@ -62,11 +46,20 @@ export interface DisplayMessage {
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
-  created: string
-  // Texto do pedido de documento que disparou a mensagem (frente "botões sob
-  // pedido" — assistant-document-intent.ts). STRING, não boolean.
+  // Gate do Ô Vila: URL da página a abrir quando a mensagem traz um bloco
+  // ```o-vila-acao``` (definida por quem cria a mensagem de exibição).
   docRequest?: string
+  created: string
 }
+
+// Gate do Ô Vila — reexportado para as telas de chat importarem tudo de skipAi.
+export type { AgentActionProposal } from '@/lib/ovila-types'
+export {
+  hasOvilaActionBlock,
+  extractOvilaAction,
+  cleanOvilaActionContent,
+  proposeOvilaAction,
+} from '@/lib/ovila-gate'
 
 export interface OpenAIChatStreamChunk {
   id?: string

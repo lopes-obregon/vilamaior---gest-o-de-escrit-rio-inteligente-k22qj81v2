@@ -31,6 +31,7 @@ import {
   SlidersHorizontal,
   FileCheck2,
   Landmark,
+  FileSearch,
 } from 'lucide-react'
 import {
   Dialog,
@@ -95,8 +96,10 @@ import {
 } from '@/services/finance-mapping'
 import { DuplicatesSection } from '@/components/finance/duplicates-section'
 import { Copy, Scale } from 'lucide-react'
+// Scale importado acima (lucide) — mantido para Parâmetros Legais.
 import LegalParametersSection from '@/components/finance/legal-parameters-section'
 import { ExtratoBancarioSection } from '@/components/finance/extrato-bancario-section'
+import { TaxConsultationSection } from '@/components/finance/tax-consultation-section'
 
 type NavSection =
   | 'resumo'
@@ -109,6 +112,7 @@ type NavSection =
   | 'contratos'
   | 'duplicatas'
   | 'parametros-legais'
+  | 'consulta-tributaria'
 
 const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category: string }> = [
   { id: 'resumo', label: 'Resumo Geral', icon: LayoutDashboard, category: 'Visão Geral' },
@@ -121,6 +125,12 @@ const ALL_NAV_ITEMS: Array<{ id: NavSection; label: string; icon: any; category:
   { id: 'contratos', label: 'Contratos & Receitas', icon: FileText, category: 'Contratos' },
   { id: 'duplicatas', label: 'Duplicatas', icon: Copy, category: 'Manutenção' },
   { id: 'parametros-legais', label: 'Parâmetros Legais', icon: Scale, category: 'Manutenção' },
+  {
+    id: 'consulta-tributaria',
+    label: 'Consulta Tributária',
+    icon: FileSearch,
+    category: 'Fiscal',
+  },
 ]
 
 export default function Financeiro() {
@@ -436,6 +446,12 @@ export default function Financeiro() {
             {activeSection === 'parametros-legais' && (
               <FinanceErrorBoundary>
                 <LegalParametersSection isVisible={activeSection === 'parametros-legais'} />
+              </FinanceErrorBoundary>
+            )}
+
+            {activeSection === 'consulta-tributaria' && (
+              <FinanceErrorBoundary>
+                <TaxConsultationSection />
               </FinanceErrorBoundary>
             )}
           </div>
