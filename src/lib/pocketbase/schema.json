@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T13:30:13.913Z",
+  "generatedAt": "2026-12-28T14:00:35.951Z",
   "collections": [
     {
       "name": "users",
@@ -2641,9 +2641,103 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "escritorio_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "escritorios"
+        },
+        {
+          "name": "invoice_id",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "invoices"
+        },
+        {
+          "name": "created_by",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "provedor",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pdf_url",
+          "type": "url",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "error_message",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "serie",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "verification_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ambiente",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["HOMOLOGATION", "PRODUCTION"]
+        },
+        {
+          "name": "raw_response",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "data_emissao",
+          "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "numero",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "valor",
+          "type": "number",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": ["CREATE INDEX idx_fiscal_client ON fiscal_documents (client_id, status)"]
+      "indexes": [
+        "CREATE INDEX idx_fiscal_client ON fiscal_documents (client_id, status)",
+        "CREATE INDEX `idx_fiscal_invoice_id` ON `fiscal_documents` (invoice_id)",
+        "CREATE INDEX `idx_fiscal_external_id` ON `fiscal_documents` (external_id)",
+        "CREATE INDEX `idx_fiscal_provedor_external` ON `fiscal_documents` (provedor, external_id)",
+        "CREATE INDEX `idx_fiscal_docs_escritorio` ON `fiscal_documents` (escritorio_id)"
+      ]
     },
     {
       "name": "learning_sources",
@@ -4053,6 +4147,123 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_bank_mov_source_hash ON bank_movements (escritorio_id, source_hash)",
         "CREATE INDEX idx_bank_mov_status ON bank_movements (escritorio_id, status)"
+      ]
+    },
+    {
+      "name": "fiscal_settings",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "create": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "update": "@request.auth.id != '' && @request.auth.role = 'admin'",
+        "delete": "@request.auth.id != '' && @request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "escritorio_id",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "escritorios"
+        },
+        {
+          "name": "provider",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["focus_nfe", "none"]
+        },
+        {
+          "name": "issuer_uf",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "municipio_ibge",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "ambiente",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["HOMOLOGATION", "PRODUCTION"]
+        },
+        {
+          "name": "enabled",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cnae_code",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "item_lista_servico",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "codigo_tributario_municipio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tax_rate",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "aliquota",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "iss_retido",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "descricao_padrao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "config",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_fiscal_settings_escritorio ON fiscal_settings (escritorio_id)"
       ]
     }
   ]

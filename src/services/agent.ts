@@ -4,8 +4,8 @@ import {
   displayableMessages,
   type DisplayMessage,
   type AgentMessage,
-  type AgentActionProposal,
 } from '@/lib/skipAi'
+import type { AgentActionProposal } from '@/lib/ovila-types'
 
 export interface AgentConversation {
   id: string

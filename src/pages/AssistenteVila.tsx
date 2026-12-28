@@ -35,7 +35,8 @@ import {
   type AgentConversation,
   type AgentTarget,
 } from '@/services/agent'
-import { type DisplayMessage, type AgentActionProposal } from '@/lib/skipAi'
+import { type DisplayMessage } from '@/lib/skipAi'
+import type { AgentActionProposal } from '@/lib/ovila-types'
 import { ActionProposalCard } from '@/components/assistant/action-proposal-card'
 import { ConversationHistory } from '@/components/assistant/ConversationHistory'
 import {
