@@ -13,8 +13,6 @@ export interface OpenAIChatResult {
   usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number }
 }
 
-import type { AgentActionProposal } from '@/lib/ovila-types'
-
 export interface AgentCitation {
   n: number
   chunk_id: string
@@ -43,15 +41,12 @@ export interface AgentMessage {
   created: string
 }
 
-export type { AgentActionProposal }
-
 export interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
   created: string
-  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
@@ -260,7 +255,6 @@ export interface StreamAgentChatHandlers {
   onToolCallStart?: (info: { id: string; name: string }) => void
   onToolCallDone?: (info: { id: string; ok: boolean }) => void
   onCitations?: (items: AgentCitation[]) => void
-  onActionProposal?: (proposal: AgentActionProposal) => void
   onError?: (message: string) => void
   signal?: AbortSignal
 }
