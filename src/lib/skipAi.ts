@@ -2,6 +2,14 @@
 // $ai.agent(slug).chat (Skip-shape). Don't hand-roll the SSE reader —
 // past attempts shipped "undefinedundefined…" and "[object Object]…".
 
+// Gate do Ô Vila: reexport canônico do tipo que vive em ovila-types.ts
+// (import type + export type nomeado). Regressão histórica: este export sumia
+// e quebrava o build de AssistenteVila/agent.ts. Antes de TODO commit, conferir
+// os 3 pontos do gate: (1) AgentActionProposal reexportado aqui, (2) docRequest
+// string em DisplayMessage, (3) onActionProposal opcional em agent.ts.
+import type { AgentActionProposal } from '@/lib/ovila-types'
+export type { AgentActionProposal }
+
 export interface OpenAIChatResult {
   id: string
   model: string
@@ -47,6 +55,8 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  /** Texto do pedido de documento que habilita os botões de export (string, nunca boolean). */
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
