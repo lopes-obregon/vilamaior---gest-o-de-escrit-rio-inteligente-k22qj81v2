@@ -47,7 +47,26 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  /**
+   * Texto do pedido de documento que disparou a resposta (botões de export).
+   * É STRING (não boolean) — contrato mantido desde as reincidências 24-29;
+   * AssistenteVila.tsx grava/lê este campo no merge das respostas longas.
+   */
+  docRequest?: string
 }
+
+// ── Gate do Ô Vila (Fase 1.1) ────────────────────────────────────────────────
+// Pontos do gate que NUNCA podem sair deste arquivo (reincidências históricas):
+// 1) `docRequest?: string` em DisplayMessage (acima);
+// 2) reexport do tipo AgentActionProposal (fonte: @/lib/ovila-types);
+// 3) reexport dos utilitários do fence ```o-vila-acao``` (@/lib/ovila-gate).
+export type { AgentActionProposal } from '@/lib/ovila-types'
+export {
+  hasOvilaActionBlock,
+  extractOvilaAction,
+  cleanOvilaActionContent,
+  proposeOvilaAction,
+} from '@/lib/ovila-gate'
 
 export interface OpenAIChatStreamChunk {
   id?: string
