@@ -873,6 +873,12 @@ export function Integracoes() {
 
   // handler movido para src/components/integracoes/ProviderSelector.tsx
 
+  // Status da conexão WhatsApp para a aba de configuração
+  const waProvider = (waForm.provider || 'none') as 'none' | 'meta_cloud' | 'gateway'
+  const waHasMetaCreds =
+    (waForm.phone_number_id || '').trim() !== '' && (waForm.api_token || '').trim() !== ''
+  const waIsConnected = waProvider === 'meta_cloud' && waHasMetaCreds
+
   if (!isAdmin) {
     return (
       <div className="p-8 max-w-4xl mx-auto text-center">
@@ -2191,6 +2197,36 @@ export function Integracoes() {
             fallbackMessage="Ocorreu uma falha ao renderizar as configurações do WhatsApp."
             onReset={loadData}
           >
+            {/* Banner de status: mostra exatamente o que falta para conectar o WhatsApp */}
+            <div
+              className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
+                waIsConnected
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : waProvider === 'gateway'
+                    ? 'bg-blue-50 border-blue-200 text-blue-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+              }`}
+            >
+              {waIsConnected ? (
+                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              )}
+              <div className="space-y-1">
+                <p className="font-bold">
+                  {waIsConnected
+                    ? 'WhatsApp (Meta Cloud API) configurado — use "Testar Conexão" para validar o token com a Meta.'
+                    : waProvider === 'gateway'
+                      ? 'Provedor "Gateway" selecionado (estrutura experimental). O envio oficial do sistema usa a Meta Cloud API: preencha Phone Number ID e Token abaixo, troque o Provedor para "Meta Cloud API" e salve para conectar de verdade.'
+                      : 'WhatsApp ainda não conectado. Para conectar: 1) selecione o provedor "Meta Cloud API"; 2) informe o Phone Number ID e o Token de acesso permanente do painel Meta for Developers; 3) cadastre a URL do webhook (ao lado) no painel da Meta com o Verify Token; 4) salve e use "Testar Conexão".'}
+                </p>
+                {waProvider === 'meta_cloud' && !waHasMetaCreds && (
+                  <p className="text-[11px]">
+                    Faltam credenciais: Phone Number ID e/ou Token de Acesso estão vazios.
+                  </p>
+                )}
+              </div>
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-6">
                 <Card className="border-slate-200 shadow-xs bg-white">
@@ -2314,6 +2350,20 @@ export function Integracoes() {
                                   setWaForm((f) => ({ ...f, instance_name: e.target.value }))
                                 }
                                 placeholder="vilamaior"
+                                className="font-mono text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1 sm:col-span-2">
+                              <Label className="text-xs font-semibold text-slate-800">
+                                API Key do Gateway (header apikey)
+                              </Label>
+                              <Input
+                                type="password"
+                                value={waForm.api_token || ''}
+                                onChange={(e) =>
+                                  setWaForm((f) => ({ ...f, api_token: e.target.value }))
+                                }
+                                placeholder="Token usado pelo 'Testar Conexão' no gateway"
                                 className="font-mono text-xs"
                               />
                             </div>
