@@ -43,6 +43,14 @@ import { SendInvoiceDialog } from '@/components/finance/send-invoice-dialog'
 import { BulkSendInvoiceDialog } from '@/components/finance/bulk-send-invoice-dialog'
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { NfseRegisterDialog } from '@/components/finance/nfse-register-dialog'
+import { NfseCancelDialog } from '@/components/finance/nfse-cancel-dialog'
+import {
+  emitirNfse,
+  consultarStatusNfse,
+  cancelarNfse,
+  resolveFiscalEscritorioId,
+  type FiscalDocument,
+} from '@/services/fiscal'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import {
@@ -63,6 +71,7 @@ import {
   QrCode,
   FileCheck2,
   FileX2,
+  RefreshCw,
 } from 'lucide-react'
 import { SavedFiltersMenu } from '@/components/saved-filters-menu'
 import { ExportDropdown } from '@/components/export-dropdown'
@@ -149,6 +158,13 @@ export function InvoicesSection({
   // NFS-e Dialog
   const [nfseModalInv, setNfseModalInv] = useState<Invoice | null>(null)
   const [nfseModalOpen, setNfseModalOpen] = useState(false)
+
+  // NFS-e via provedor (módulo fiscal): emitir / consultar / cancelar.
+  const [nfseBusy, setNfseBusy] = useState<string | null>(null) // `${invId}:${acao}`
+  const [cancelDocInv, setCancelDocInv] = useState<Invoice | null>(null)
+  const [cancelDocId, setCancelDocId] = useState<string | null>(null)
+  const [cancelDocNumero, setCancelDocNumero] = useState<string | undefined>(undefined)
+  const [cancelSubmitting, setCancelSubmitting] = useState(false)
 
   // Envio individual e em lote de cobrança
   const [sendDialogOpen, setSendDialogOpen] = useState(false)
@@ -325,6 +341,94 @@ export function InvoicesSection({
   const handleOpenNfse = (inv: Invoice) => {
     setNfseModalInv(inv)
     setNfseModalOpen(true)
+  }
+
+  // ===== Módulo fiscal (provedor NFS-e) — handlers =====
+  const getFiscalDocFromInvoice = (inv: Invoice): FiscalDocument | null => {
+    const doc = (inv as unknown as { fiscal_document?: FiscalDocument | null })?.fiscal_document
+    if (doc && typeof doc === 'object' && doc.id) return doc
+    return null
+  }
+
+  const fiscalDocIdFor = (inv: Invoice): string | null => {
+    const doc = getFiscalDocFromInvoice(inv)
+    if (doc?.id) return doc.id
+    // fallback: documento fiscal localizado por invoice_id na coleção fiscal_documents
+    if (inv.nfse_document_id) return inv.nfse_document_id
+    return null
+  }
+
+  const extractFiscalMessage = (res: unknown): string => {
+    const r = res as { message?: string }
+    return typeof r?.message === 'string' && r.message ? r.message : 'Operação concluída.'
+  }
+
+  const fiscalErrorDetail = (err: unknown, fallback: string): string => {
+    const e = err as { response?: { message?: string } }
+    const msg = e?.response?.message
+    return (typeof msg === 'string' && msg) || (err instanceof Error ? err.message : fallback)
+  }
+
+  const handleEmitirNfse = async (inv: Invoice) => {
+    setNfseBusy(`${inv.id}:emitir`)
+    try {
+      await resolveFiscalEscritorioId()
+      const res = await emitirNfse(inv.id)
+      toast.success(extractFiscalMessage(res))
+      load()
+      onReload()
+    } catch (err) {
+      toast.error(fiscalErrorDetail(err, 'Falha ao emitir a NFS-e.'))
+    } finally {
+      setNfseBusy(null)
+    }
+  }
+
+  const handleConsultarNfse = async (inv: Invoice) => {
+    const docId = fiscalDocIdFor(inv)
+    if (!docId) {
+      toast.error('Nenhuma nota fiscal deste provedor encontrada nesta fatura.')
+      return
+    }
+    setNfseBusy(`${inv.id}:consultar`)
+    try {
+      const res = await consultarStatusNfse(docId)
+      toast.success(extractFiscalMessage(res))
+      load()
+      onReload()
+    } catch (err) {
+      toast.error(fiscalErrorDetail(err, 'Falha ao consultar o status da NFS-e.'))
+    } finally {
+      setNfseBusy(null)
+    }
+  }
+
+  const handleOpenCancelarNfse = (inv: Invoice) => {
+    const docId = fiscalDocIdFor(inv)
+    if (!docId) {
+      toast.error('Nenhuma nota fiscal deste provedor encontrada nesta fatura.')
+      return
+    }
+    setCancelDocInv(inv)
+    setCancelDocId(docId)
+    setCancelDocNumero(inv.nfse_numero || undefined)
+  }
+
+  const handleConfirmCancelarNfse = async (justificativa: string) => {
+    if (!cancelDocId) return
+    setCancelSubmitting(true)
+    try {
+      const res = await cancelarNfse(cancelDocId, justificativa)
+      toast.success(extractFiscalMessage(res))
+      setCancelDocInv(null)
+      setCancelDocId(null)
+      load()
+      onReload()
+    } catch (err) {
+      toast.error(fiscalErrorDetail(err, 'Falha ao cancelar a NFS-e.'))
+    } finally {
+      setCancelSubmitting(false)
+    }
   }
 
   const handleToggleSelectAll = () => {
@@ -868,34 +972,80 @@ export function InvoicesSection({
                       </TableCell>
                       {/* Coluna NFS-e */}
                       <TableCell>
-                        {inv.nfse_numero ? (
-                          <div className="flex flex-col gap-1 items-start">
-                            <Badge
-                              variant="outline"
-                              className={`text-[10px] font-mono gap-1 ${
-                                inv.nfse_status === 'cancelada'
-                                  ? 'bg-rose-50 text-rose-800 border-rose-300'
-                                  : 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                              }`}
-                            >
-                              {inv.nfse_status === 'cancelada' ? (
-                                <FileX2 className="w-3 h-3 text-rose-600" />
-                              ) : (
-                                <FileCheck2 className="w-3 h-3 text-emerald-600" />
-                              )}
-                              {inv.nfse_status === 'cancelada'
-                                ? `NFS-e ${inv.nfse_numero} (Cancelada)`
-                                : `NFS-e ${inv.nfse_numero}`}
-                            </Badge>
-                            {inv.nfse_data_emissao && (
-                              <span className="text-[10px] text-slate-500">
-                                Emissão: {formatBRDate(inv.nfse_data_emissao)}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 italic">Sem NFS-e</span>
-                        )}
+                        {(() => {
+                          const fiscalDoc = getFiscalDocFromInvoice(inv)
+                          const fiscalStatus = String(fiscalDoc?.status || '')
+                          if (
+                            inv.nfse_numero ||
+                            (fiscalDoc &&
+                              (fiscalStatus === 'processando' || fiscalStatus === 'rejeitada'))
+                          ) {
+                            return (
+                              <div className="flex flex-col gap-1 items-start">
+                                {fiscalStatus === 'processando' && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] font-mono gap-1 bg-amber-50 text-amber-800 border-amber-300"
+                                  >
+                                    <Loader2 className="w-3 h-3 animate-spin text-amber-600" />
+                                    NFS-e em processamento
+                                  </Badge>
+                                )}
+                                {fiscalStatus === 'rejeitada' && (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[10px] font-mono gap-1 bg-rose-50 text-rose-800 border-rose-300"
+                                  >
+                                    <FileX2 className="w-3 h-3 text-rose-600" />
+                                    NFS-e rejeitada
+                                  </Badge>
+                                )}
+                                {fiscalDoc?.error_message && (
+                                  <span
+                                    className="text-[10px] text-rose-700 max-w-[180px] truncate"
+                                    title={fiscalDoc.error_message}
+                                  >
+                                    {fiscalDoc.error_message}
+                                  </span>
+                                )}
+                                {inv.nfse_numero ? (
+                                  <div className="flex flex-col gap-1 items-start">
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[10px] font-mono gap-1 ${
+                                        inv.nfse_status === 'cancelada'
+                                          ? 'bg-rose-50 text-rose-800 border-rose-300'
+                                          : 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                      }`}
+                                    >
+                                      {inv.nfse_status === 'cancelada' ? (
+                                        <FileX2 className="w-3 h-3 text-rose-600" />
+                                      ) : (
+                                        <FileCheck2 className="w-3 h-3 text-emerald-600" />
+                                      )}
+                                      {inv.nfse_status === 'cancelada'
+                                        ? `NFS-e ${inv.nfse_numero} (Cancelada)`
+                                        : `NFS-e ${inv.nfse_numero}`}
+                                    </Badge>
+                                    {inv.nfse_data_emissao && (
+                                      <span className="text-[10px] text-slate-500">
+                                        Emissão: {formatBRDate(inv.nfse_data_emissao)}
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : null}
+                              </div>
+                            )
+                          }
+                          return null
+                        })()}
+                        {!inv.nfse_numero &&
+                          !(
+                            getFiscalDocFromInvoice(inv) &&
+                            ['processando', 'rejeitada', 'autorizada'].includes(
+                              String(getFiscalDocFromInvoice(inv)?.status || ''),
+                            )
+                          ) && <span className="text-[11px] text-slate-400 italic">Sem NFS-e</span>}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="font-bold text-slate-800">{fmt(inv.amount)}</div>
@@ -970,6 +1120,89 @@ export function InvoicesSection({
                                   {inv.nfse_numero
                                     ? `NFS-e Nº ${inv.nfse_numero} vinculada (${inv.nfse_status || 'emitida'}). Clique para visualizar ou editar os dados fiscais.`
                                     : 'A emissão de NFS-e hoje é feita fora do sistema (portal da prefeitura). Clique para registrar manualmente os dados da nota fiscal emitida nesta fatura.'}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+
+                          {/* Módulo fiscal: emissão/consulta/cancelamento via provedor NFS-e.
+                              Fatura paga ou cancelada não oferece emitir (Item 8). */}
+                          {!isClosedStatus(inv.status) && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs px-2 border-violet-300 text-violet-800 bg-violet-50/60 hover:bg-violet-100"
+                                    disabled={nfseBusy === `${inv.id}:emitir`}
+                                    onClick={() => handleEmitirNfse(inv)}
+                                  >
+                                    {nfseBusy === `${inv.id}:emitir` ? (
+                                      <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin text-violet-600" />
+                                    ) : (
+                                      <Zap className="w-3.5 h-3.5 mr-1 text-violet-600" />
+                                    )}
+                                    {nfseBusy === `${inv.id}:emitir`
+                                      ? 'Enviando...'
+                                      : 'Emitir NFS-e'}
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                  Emite a NFS-e desta fatura no provedor configurado (ex.: Focus
+                                  NFe). Requer Configurações Fiscais ativas.
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+
+                          {(fiscalDocIdFor(inv) || inv.nfse_numero) && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs px-2 border-sky-300 text-sky-800 bg-sky-50/60 hover:bg-sky-100"
+                                    disabled={nfseBusy === `${inv.id}:consultar`}
+                                    onClick={() => handleConsultarNfse(inv)}
+                                  >
+                                    {nfseBusy === `${inv.id}:consultar` ? (
+                                      <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin text-sky-600" />
+                                    ) : (
+                                      <RefreshCw className="w-3.5 h-3.5 mr-1 text-sky-600" />
+                                    )}
+                                    {nfseBusy === `${inv.id}:consultar`
+                                      ? 'Consultando...'
+                                      : 'Consultar status'}
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                  Consulta o status da NFS-e no provedor. O sistema também atualiza
+                                  automaticamente a cada 15 minutos.
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+
+                          {(fiscalDocIdFor(inv) || inv.nfse_numero) && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs px-2 border-rose-300 text-rose-800 bg-rose-50/60 hover:bg-rose-100"
+                                    disabled={nfseBusy !== null || cancelSubmitting}
+                                    onClick={() => handleOpenCancelarNfse(inv)}
+                                  >
+                                    <Ban className="w-3.5 h-3.5 mr-1 text-rose-600" />
+                                    Cancelar NFS-e
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                  Cancela a NFS-e no provedor (justificativa obrigatória de 15 a 255
+                                  caracteres).
                                 </TooltipContent>
                               </Tooltip>
                             </TooltipProvider>
