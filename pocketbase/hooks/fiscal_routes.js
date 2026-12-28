@@ -73,6 +73,69 @@ globalThis.__fiscalUserCanAccess = function (auth, record) {
 }
 
 // =============================================================================
+// GET /backend/v1/fiscal/settings — configurações fiscais do escritório do
+// usuário, SEM a api_key (campo hidden): devolve apenas api_key_configured.
+// =============================================================================
+
+routerAdd('GET', '/backend/v1/fiscal/settings', (e) => {
+  const auth = e.auth
+  if (!auth || !auth.id) return e.unauthorizedError('Autenticação necessária')
+
+  const escritorioId = String((auth && auth.getString('escritorio_id')) || '').trim()
+  if (!escritorioId) {
+    return e.json(400, {
+      success: false,
+      message:
+        'Seu usuário não está vinculado a um escritório. Salve o cadastro em Dados do Escritório.',
+    })
+  }
+
+  let settings = null
+  try {
+    const found = $app.findRecordsByFilter(
+      'fiscal_settings',
+      'escritorio_id = {:esc}',
+      '-created',
+      1,
+      0,
+      { esc: escritorioId },
+    )
+    if (found && found.length > 0) settings = found[0]
+  } catch (findErr) {
+    return e.json(500, {
+      success: false,
+      message: 'Falha ao carregar as configurações fiscais: ' + String(findErr),
+    })
+  }
+
+  if (!settings) {
+    // primeira configuração: devolve vazio, sem erro
+    return e.json(200, { success: true, settings: null })
+  }
+
+  return e.json(200, {
+    success: true,
+    settings: {
+      id: String(settings.id || ''),
+      escritorio_id: String(settings.getString('escritorio_id') || ''),
+      provider: String(settings.getString('provider') || ''),
+      issuer_uf: String(settings.getString('issuer_uf') || ''),
+      municipio_ibge: String(settings.getString('municipio_ibge') || ''),
+      ambiente: String(settings.getString('ambiente') || ''),
+      // NUNCA ecoar api_key — apenas o indicador de configurada
+      api_key_configured: Boolean(String(settings.getString('api_key') || '').trim()),
+      enabled: Boolean(settings.getBool('enabled')),
+      cnae_code: String(settings.getString('cnae_code') || ''),
+      item_lista_servico: String(settings.getString('item_lista_servico') || ''),
+      codigo_tributario_municipio: String(settings.getString('codigo_tributario_municipio') || ''),
+      aliquota: settings.getFloat('aliquota'),
+      iss_retido: Boolean(settings.getBool('iss_retido')),
+      descricao_padrao: String(settings.getString('descricao_padrao') || ''),
+    },
+  })
+})
+
+// =============================================================================
 // POST /backend/v1/fiscal/emit — emite NFS-e da fatura via Focus NFe
 // =============================================================================
 
@@ -108,13 +171,23 @@ routerAdd('POST', '/backend/v1/fiscal/emit', (e) => {
   try {
     const cfg = globalThis.__fiscalLoadSettings(escritorioId)
     if (!cfg.ok) {
-      return e.json(cfg.statusHttp || 400, { success: false, message: cfg.error })
+      return e.json(400, { success: false, message: cfg.error })
     }
     settings = cfg.settings
   } catch (cfgErr) {
     return e.json(500, {
       success: false,
       message: 'Falha ao carregar a configuração fiscal do escritório: ' + String(cfgErr),
+    })
+  }
+
+  // fatura paga ou cancelada não permite emitir (mesma regra do registro manual)
+  const invStatus = String(invoice.getString('status') || '').toLowerCase()
+  if (invStatus === 'paid' || invStatus === 'cancelled' || invStatus === 'canceled') {
+    return e.json(400, {
+      success: false,
+      message:
+        'Fatura paga ou cancelada não permite emissão de NFS-e. Somente faturas em aberto podem ter nota emitida.',
     })
   }
 
