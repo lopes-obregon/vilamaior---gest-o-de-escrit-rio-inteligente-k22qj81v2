@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T21:30:02.233Z",
+  "generatedAt": "2026-12-28T22:07:28.950Z",
   "collections": [
     {
       "name": "users",
@@ -3716,18 +3716,6 @@
           "system": false
         },
         {
-          "name": "valid_from",
-          "type": "text",
-          "required": true,
-          "system": false
-        },
-        {
-          "name": "valid_to",
-          "type": "text",
-          "required": false,
-          "system": false
-        },
-        {
           "name": "notes",
           "type": "text",
           "required": false,
@@ -3759,6 +3747,18 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "valid_from",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "valid_to",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -4265,6 +4265,139 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_fiscal_settings_escritorio ON fiscal_settings (escritorio_id)"
       ]
+    },
+    {
+      "name": "tax_codes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "kind",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["cclasstrib", "cst", "ncm", "nbs"]
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "is_is",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "extra",
+          "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "inicio_vigencia",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "fim_vigencia",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX idx_tax_codes_kind_code_vig ON tax_codes (kind, code, inicio_vigencia)",
+        "CREATE INDEX idx_tax_codes_kind ON tax_codes (kind)"
+      ]
+    },
+    {
+      "name": "tax_rates",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador' || @request.auth.role = 'staff' || @request.auth.role = 'employee')",
+        "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || @request.auth.role = 'contador')",
+        "delete": "@request.auth.role = 'admin'"
+      },
+      "fields": [
+        {
+          "name": "tributo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["CBS", "IBS_ESTADUAL", "IBS_MUNICIPAL", "IS"]
+        },
+        {
+          "name": "ano",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "valor",
+          "type": "number",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "origem",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "norma",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_tax_rates_tributo_ano ON tax_rates (tributo, ano)"]
     }
   ]
 }

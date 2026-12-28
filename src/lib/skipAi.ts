@@ -46,20 +46,12 @@ export interface DisplayMessage {
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
-  // Gate do Ô Vila: URL da página a abrir quando a mensagem traz um bloco
-  // ```o-vila-acao``` (definida por quem cria a mensagem de exibição).
-  docRequest?: string
   created: string
+  // Gate do Ô Vila — texto do pedido de documento que disparou a intenção
+  // (STRING, não boolean; reincidências 24-27). Preenchido na renderização
+  // pelo AssistenteVila para mostrar os botões de export sob a mensagem.
+  docRequest?: string
 }
-
-// Gate do Ô Vila — reexportado para as telas de chat importarem tudo de skipAi.
-export type { AgentActionProposal } from '@/lib/ovila-types'
-export {
-  hasOvilaActionBlock,
-  extractOvilaAction,
-  cleanOvilaActionContent,
-  proposeOvilaAction,
-} from '@/lib/ovila-gate'
 
 export interface OpenAIChatStreamChunk {
   id?: string
@@ -361,3 +353,15 @@ export async function streamAgentChat(
 
   return { content, conversation_id: conversationId, message_id: messageId, citations, toolCalls }
 }
+
+// ===== Gate do Ô Vila — re-exports (histórico de regressão 8×) =====
+// AgentActionProposal vive em ovila-types.ts; ovila-gate.ts carrega a extração
+// do fence ```o-vila-acao```. skipAi.ts reexporta para manter os imports
+// existentes de agent.ts / AssistenteVila.tsx / rotina-guia.tsx funcionando.
+export type { AgentActionProposal } from '@/lib/ovila-types'
+export {
+  hasOvilaActionBlock,
+  extractOvilaAction,
+  cleanOvilaActionContent,
+  proposeOvilaAction,
+} from '@/lib/ovila-gate'

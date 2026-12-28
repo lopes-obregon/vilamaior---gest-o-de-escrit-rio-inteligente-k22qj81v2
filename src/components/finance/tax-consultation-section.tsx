@@ -3,7 +3,7 @@
 // Busca única com normalização de acentos e de código (mesma regra do HTML de origem).
 
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 import { Search, Scale } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
 import { Landmark } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 import {
   ALIQUOTAS_FUNDACAO,
   aliquotasParaAno,

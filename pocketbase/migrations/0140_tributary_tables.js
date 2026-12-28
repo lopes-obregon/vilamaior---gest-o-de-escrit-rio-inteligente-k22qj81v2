@@ -202,6 +202,25 @@ migrate(
 
     // ---------- 5. legal_parameters: mesmos parâmetros de alíquota ----------
     const legalParamsCol = app.findCollectionByNameOrId('legal_parameters')
+
+    // 5a. Defeito corrigido aqui (a migration quebrava com
+    // 'valid_from: Invalid value format.'): em 0106 os campos valid_from/
+    // valid_to nasceram como TEXT com maxSize 7 e pattern ^\d{4}-\d{2}$ —
+    // o PocketBase trata o pattern como formato de valor e REJEITA inclusive
+    // o valor canônico 'YYYY-MM' em Record.set. Sem registros na coleção
+    // (confirmado em consulta direta), os campos são trocados por TEXT
+    // simples — o valor 'YYYY-MM' é texto válido para o PocketBase.
+    ;['valid_from', 'valid_to'].forEach((fieldName) => {
+      const field = legalParamsCol.fields.getByName(fieldName)
+      if (field && field.pattern) {
+        legalParamsCol.fields.removeByName(fieldName)
+        legalParamsCol.fields.add(
+          new TextField({ name: fieldName, max: 7, required: fieldName === 'valid_from' }),
+        )
+      }
+    })
+    app.save(legalParamsCol)
+
     const params = [
       {
         name: 'CBS — alíquota geral',
@@ -239,13 +258,19 @@ migrate(
       },
     ]
 
+    // valid_from/valid_to são TEXT simples (YYYY-MM, sem pattern) após o
+    // ajuste 5a — 'YYYY-MM' grava e busca com igualdade exata.
     params.forEach((row) => {
       let rec = null
       try {
-        rec = app.findFirstRecordByFilter(legalParamsCol, 'name = {:n} && valid_from = {:v}', {
-          n: row.name,
-          v: row.valid_from,
-        })
+        rec = app.findFirstRecordByFilter(
+          legalParamsCol,
+          "name = {:n} && param_type = 'aliquota' && valid_from = {:v}",
+          {
+            n: row.name,
+            v: row.valid_from,
+          },
+        )
       } catch (_) {
         rec = null
       }
@@ -255,7 +280,7 @@ migrate(
       rec.set('param_value', row.param_value)
       rec.set('param_unit', row.param_unit)
       rec.set('valid_from', row.valid_from)
-      rec.set('valid_to', row.valid_to)
+      rec.set('valid_to', row.valid_to || '')
       rec.set('notes', row.notes)
       rec.set('is_active', true)
       app.save(rec)
@@ -275,7 +300,7 @@ migrate(
       const legalParamsCol = app.findCollectionByNameOrId('legal_parameters')
       const seeded = app.findRecordsByFilter(
         legalParamsCol,
-        "param_type = 'aliquota' && (name ~ 'CBS — alíquota' || name ~ 'IBS estadual — alíquota' || name ~ 'IBS municipal — alíquota')",
+        "param_type = 'aliquota' && (name ~ 'alíquota geral' || name ~ 'alíquota de referência')",
         '',
         500,
         0,
