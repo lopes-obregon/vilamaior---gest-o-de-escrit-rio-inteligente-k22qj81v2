@@ -13,6 +13,7 @@ import { ContractRevenues } from '@/components/finance/contract-revenues'
 import { FinancialDashboard } from '@/components/finance/financial-dashboard'
 import { InvoicesSection } from '@/components/finance/invoices-section'
 import { NfseReportsSection } from '@/components/finance/nfse-reports-section'
+import { FiscalSettingsDialog } from '@/components/finance/fiscal-settings-dialog'
 import { CapitalTransferDialog } from '@/components/finance/capital-transfer-dialog'
 import { PendingInvoicesAlert } from '@/components/finance/pending-invoices-alert'
 import { Button } from '@/components/ui/button'
@@ -143,6 +144,7 @@ export default function Financeiro() {
   const [resetOpen, setResetOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [fiscalSettingsOpen, setFiscalSettingsOpen] = useState(false)
   const [visibility, setVisibility] = useState<FinanceVisibility>(() => {
     const current = getVisibility()
     // Se o usuário veio direcionado para a aba movimentações, habilitamos para esta sessão
@@ -273,6 +275,14 @@ export default function Financeiro() {
             </Button>
             {user?.role === 'admin' && (
               <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFiscalSettingsOpen(true)}
+                  title="Provedor de NFS-e, município e ambiente de emissão"
+                >
+                  <FileCheck2 className="w-4 h-4 mr-1 text-slate-600" /> Configurações Fiscais
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -439,6 +449,7 @@ export default function Financeiro() {
           onTransferred={load}
         />
         <ResetDataDialog open={resetOpen} onOpenChange={setResetOpen} onReset={load} />
+        <FiscalSettingsDialog open={fiscalSettingsOpen} onOpenChange={setFiscalSettingsOpen} />
 
         <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
           <DialogContent>

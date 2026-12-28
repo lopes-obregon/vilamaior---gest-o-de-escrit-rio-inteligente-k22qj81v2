@@ -1566,6 +1566,20 @@ export function InvoicesSection({
         }}
       />
 
+      {/* Dialog de Cancelamento de NFS-e (provedor) — justificativa 15–255 */}
+      <NfseCancelDialog
+        open={!!cancelDocInv}
+        onOpenChange={(o) => {
+          if (!o) {
+            setCancelDocInv(null)
+            setCancelDocId(null)
+          }
+        }}
+        onConfirm={handleConfirmCancelarNfse}
+        documentoNumero={cancelDocNumero}
+        submitting={cancelSubmitting}
+      />
+
       {/* Dialog Envio em Lote de Cobranças */}
       <BulkSendInvoiceDialog
         open={bulkDialogOpen}

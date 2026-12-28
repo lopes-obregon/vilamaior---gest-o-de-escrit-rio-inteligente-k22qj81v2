@@ -1,6 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 import { withRetry, dedupeRequest } from '@/lib/pocketbase/retry'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import type { FiscalDocument } from '@/services/fiscal'
 
 export interface InvoiceItem {
   client_id: string
@@ -69,6 +70,12 @@ export interface Invoice {
   inter_txid?: string
   inter_created_at?: string
   inter_last_checked_at?: string
+
+  // Módulo fiscal (provedor NFS-e): id do documento fiscal (fiscal_documents)
+  // vinculado a esta fatura pelo backend (rotas /backend/v1/fiscal/*) e, quando
+  // a listagem vem com expand, o próprio documento — ver services/fiscal.ts.
+  nfse_document_id?: string
+  fiscal_document?: FiscalDocument | null
 
   // Campos de NFS-e (Nota Fiscal de Serviços Eletrônica)
   nfse_numero?: string
