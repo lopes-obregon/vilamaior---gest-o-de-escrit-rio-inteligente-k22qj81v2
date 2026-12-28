@@ -73,7 +73,6 @@ export const oVilaAgentService = {
       onToolCallStart,
       onToolCallDone,
       onCitations,
-      onActionProposal,
       agentTarget = 'operacional',
     } = options
 
@@ -107,12 +106,17 @@ export const oVilaAgentService = {
       throw new Error(FRIENDLY_NETWORK_ERROR)
     }
 
+    // onActionProposal NÃO é handler de stream: o tipo StreamAgentChatHandlers
+    // (skipAi.ts) não o declara porque parseAgentChatStream não emite evento
+    // de proposta — a proposta do gate do Ô Vila chega ao CALLER pelo fence
+    // ```o-vila-acao``` no conteúdo (hasOvilaActionBlock/proposeOvilaAction,
+    // já tratado em AssistenteVila.tsx e rotina-guia.tsx). A opção continua
+    // aceita em SendMessageOptions por compatibilidade com os callers.
     const streamResult = await streamAgentChat(res, {
       onChunk,
       onToolCallStart,
       onToolCallDone,
       onCitations,
-      onActionProposal,
       signal,
     })
 
