@@ -15,6 +15,7 @@ import { Loader2, FileText } from 'lucide-react'
 
 import { useNfseEmissao } from '@/hooks/use-nfse-emissao'
 import { Badge } from '@/components/ui/badge'
+import { CaixaAvisoPendencias } from './nfse-emissao-caixa-aviso'
 import type { Invoice } from '@/services/invoices'
 import { SecaoContexto, SecaoTomador, SecaoServico, SecaoRodape } from './nfse-emissao-sections'
 
@@ -54,10 +55,8 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
   }, [h.resultado?.tipo])
 
   const handlePreVisualizar = () => {
-    // Espelho da nota (pré-visualização) — próxima etapa.
-    h.setResultadoAviso(
-      'Pré-visualização (Espelho) ainda não implementada — a transmissão não é afetada.',
-    )
+    // A validação/guarda vive no hook (tentarAcao 'previsualizar').
+    h.tentarAcao('previsualizar')
   }
 
   return (
@@ -146,6 +145,14 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
             <Loader2 className="h-8 w-8 animate-spin text-violet-600" aria-hidden="true" />
           </div>
         )}
+
+        {/* Caixa de aviso (modal): campos obrigatórios / configuração ausente. */}
+        <CaixaAvisoPendencias
+          aberta={Boolean(h.caixaAviso?.aberta)}
+          titulo={h.caixaAviso?.titulo || ''}
+          mensagens={h.caixaAviso?.mensagens || []}
+          onFechar={h.fecharCaixaAviso}
+        />
       </DialogContent>
     </Dialog>
   )

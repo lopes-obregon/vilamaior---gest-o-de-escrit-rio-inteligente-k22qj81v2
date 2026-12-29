@@ -235,6 +235,8 @@ export interface PreFlightCtx {
 export interface PreFlight {
   blocking: string[]
   warnings: string[]
+  /** Campos com pendência de preenchimento/configuração (chaves do form). */
+  campos: string[]
 }
 
 /**
@@ -244,37 +246,93 @@ export interface PreFlight {
 export function validarPreVoo(ctx: PreFlightCtx): PreFlight {
   const blocking: string[] = []
   const warnings: string[] = []
+  const campos: string[] = []
 
-  if (!ctx.temEmitente) blocking.push('Selecione a empresa emitente (cliente).')
-  if (!ctx.certificado.ok) blocking.push(`Certificado A1: ${ctx.certificado.message}`)
+  if (!ctx.temEmitente) {
+    blocking.push('Selecione a empresa emitente (cliente).')
+    campos.push('emitente_id')
+  }
+  if (!ctx.certificado.ok) {
+    blocking.push(`Certificado A1: ${ctx.certificado.message}`)
+    campos.push('cert_a1')
+  }
   if (onlyDigits(ctx.ibgeEmitente).length !== 7) {
     blocking.push('Código IBGE do município do emitente ausente ou inválido (7 dígitos).')
+    campos.push('emitente_ibge')
   }
   if (onlyDigits(ctx.ibgePrestacao).length !== 7) {
     blocking.push('Código IBGE do município da prestação ausente ou inválido (7 dígitos).')
+    campos.push('local_prestacao_ibge')
   }
   if (!String(ctx.codigoLc116 || '').trim()) {
     blocking.push('Código de tributação/item da LC 116 não informado.')
+    campos.push('codigo_lc116')
   }
   if (!isCompetenciaValida(ctx.competencia)) {
     blocking.push('Competência contábil inválida — use o formato MM/AAAA.')
+    campos.push('competencia')
   } else if (isCompetenciaFutura(ctx.competencia)) {
     blocking.push(
       'Competência contábil é futura — não é possível emitir para um período que ainda não começou.',
     )
+    campos.push('competencia')
   } else if (ctx.competenciasFechadas.includes(ctx.competencia)) {
     blocking.push(
       `A competência ${ctx.competencia} está FECHADA na contabilidade — desbloqueie o período antes de emitir.`,
     )
+    campos.push('competencia')
   }
-  if (!onlyDigits(ctx.tomadorDoc)) blocking.push('Informe o CPF/CNPJ do destinatário/tomador.')
-  if (!String(ctx.tomadorNome || '').trim())
+  if (!onlyDigits(ctx.tomadorDoc)) {
+    blocking.push('Informe o CPF/CNPJ do destinatário/tomador.')
+    campos.push('tomador_doc')
+  }
+  if (!String(ctx.tomadorNome || '').trim()) {
     blocking.push('Informe o nome/razão social do destinatário/tomador.')
-  if (!String(ctx.descricao || '').trim())
+    campos.push('tomador_nome')
+  }
+  if (!String(ctx.descricao || '').trim()) {
     blocking.push('Informe a descrição/discriminação do serviço.')
-  if (!(ctx.valorServico > 0)) blocking.push('O valor do serviço deve ser maior que zero.')
+    campos.push('descricao')
+  }
+  if (!(ctx.valorServico > 0)) {
+    blocking.push('O valor do serviço deve ser maior que zero.')
+    campos.push('valor_servico')
+  }
 
-  return { blocking, warnings }
+  return { blocking, warnings, campos }
+}
+
+/** Chaves canônicas de campo destacado no formulário (PreFlight.campos). */
+export type NfseCampoChave =
+  | 'emitente_id'
+  | 'emitente_ibge'
+  | 'cert_a1'
+  | 'tomador_doc'
+  | 'tomador_nome'
+  | 'tomador_municipio_ibge'
+  | 'descricao'
+  | 'codigo_lc116'
+  | 'local_prestacao_ibge'
+  | 'competencia'
+  | 'valor_servico'
+  | 'api_key_gateway'
+
+/** Chaves de campo aceitas — filtra valores inesperados. */
+export function ehCampoConhecido(chave: string): chave is NfseCampoChave {
+  return [
+    'emitente_id',
+    'emitente_ibge',
+    'cert_a1',
+    'tomador_doc',
+    'tomador_nome',
+    'tomador_municipio_ibge',
+    'descricao',
+    'codigo_lc116',
+    'local_prestacao_ibge',
+    'competencia',
+    'valor_servico',
+    'api_key_gateway',
+  ].includes(chave)
 }
 
 /** Lista de competências fechadas vinda de fiscal_settings.config (json). */

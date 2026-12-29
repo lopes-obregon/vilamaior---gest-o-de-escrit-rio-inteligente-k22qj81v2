@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { UseNfseEmissao } from '@/hooks/use-nfse-emissao'
+import type { NfseCampoChave } from '@/lib/nfse-emissao-utils'
 import {
   CRT_LABELS,
   FORMAS_PAGAMENTO,
@@ -46,20 +47,39 @@ function Campo({
   hint,
   children,
   className,
+  erro,
 }: {
   id: string
   label: string
   hint?: string
   children: React.ReactNode
   className?: string
+  /** true quando o campo obrigatório está pendente (destaque vermelho). */
+  erro?: boolean
 }) {
   return (
     <div className={className || 'space-y-1.5'}>
-      <Label htmlFor={id} className="text-xs font-medium text-slate-700">
+      <Label
+        htmlFor={id}
+        className={`text-xs font-medium ${erro ? 'text-rose-700 font-semibold' : 'text-slate-700'}`}
+      >
         {label}
+        {erro && (
+          <span className="ml-1 rounded bg-rose-100 px-1 py-px text-[10px] text-rose-800 border border-rose-300 align-middle">
+            obrigatório pendente
+          </span>
+        )}
       </Label>
       {children}
-      {hint ? <p className="text-[11px] text-slate-500">{hint}</p> : null}
+      {hint ? (
+        <p className={`text-[11px] ${erro ? 'text-rose-700 font-medium' : 'text-slate-500'}`}>
+          {hint}
+        </p>
+      ) : erro ? (
+        <p className="text-[11px] text-rose-700 font-medium">
+          Campo obrigatório pendente — preencha para continuar.
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -70,12 +90,14 @@ function MoneyInput({
   onChange,
   disabled,
   className,
+  erro,
 }: {
   id: string
   value: string
   onChange: (v: string) => void
   disabled?: boolean
   className?: string
+  erro?: boolean
 }) {
   return (
     <Input
@@ -85,7 +107,8 @@ function MoneyInput({
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}
-      className={className || 'max-w-[16ch]'}
+      aria-invalid={erro || undefined}
+      className={`${className || 'max-w-[16ch]'} ${erro ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200 focus-visible:ring-rose-300' : ''}`}
     />
   )
 }
@@ -143,6 +166,10 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
   const emitente = h.emitentes.find((e) => e.id === h.form.emitente_id)
   const cert = statusCertificadoA1(emitente?.cert_a1_validade)
   const competFechada = h.competenciasFechadas.includes(h.form.competencia)
+  const errEmitente = h.errosAtivos.has('emitente_id')
+  const errCert = h.errosAtivos.has('cert_a1')
+  const errEmitenteIbge = h.errosAtivos.has('emitente_ibge')
+  const errCompetencia = h.errosAtivos.has('competencia')
 
   return (
     <section aria-labelledby={`${idp}-titulo-contexto`} className="space-y-3">
@@ -153,6 +180,7 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
       <Campo
         id={`${idp}-emitente-busca`}
         label="Empresa Emitente (buscar por CNPJ ou Razão Social)"
+        erro={errEmitente}
       >
         <Input
           id={`${idp}-emitente-busca`}
@@ -163,9 +191,13 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
         />
       </Campo>
 
-      <Campo id={`${idp}-emitente`} label="Selecionar empresa emitente">
+      <Campo id={`${idp}-emitente`} label="Selecionar empresa emitente" erro={errEmitente}>
         <Select value={h.form.emitente_id} onValueChange={h.selecionarEmitente}>
-          <SelectTrigger id={`${idp}-emitente`} aria-invalid={!h.form.emitente_id}>
+          <SelectTrigger
+            id={`${idp}-emitente`}
+            aria-invalid={!h.form.emitente_id}
+            className={errEmitente ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
+          >
             <SelectValue
               placeholder={
                 h.emitentesLoading ? 'Buscando empresas…' : 'Selecione a empresa emitente'
@@ -197,10 +229,21 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
               <span className="font-semibold text-slate-800">{emitente?.fiscal_uf || '—'}</span>
             </div>
             <div>
-              <span className="block text-slate-500">Município (IBGE)</span>
-              <span className="font-semibold text-slate-800">
+              <span
+                className={`block ${errEmitenteIbge ? 'font-medium text-rose-700' : 'text-slate-500'}`}
+              >
+                Município (IBGE){errEmitenteIbge ? ' *' : ''}
+              </span>
+              <span
+                className={`font-semibold ${errEmitenteIbge ? 'text-rose-700' : 'text-slate-800'}`}
+              >
                 {emitente?.fiscal_municipio_ibge || '—'}
               </span>
+              {errEmitenteIbge && (
+                <span className="block text-[10px] text-rose-700">
+                  Cadastre o código IBGE do município no cadastro fiscal da empresa.
+                </span>
+              )}
             </div>
             <div>
               <span className="block text-slate-500">Inscrição Estadual</span>
@@ -219,7 +262,11 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
               </span>
             </div>
           </div>
-          <div className="mt-2 flex items-center gap-2">
+          <div
+            className={`mt-2 rounded border px-2 py-1.5 flex items-center gap-2 ${
+              errCert ? 'border-rose-300 bg-rose-50' : 'border-transparent'
+            }`}
+          >
             <Badge
               variant="outline"
               className={`text-[11px] ${
@@ -230,7 +277,12 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
             >
               Certificado A1: {cert.label}
             </Badge>
-            {!cert.ok && <span className="text-[11px] text-rose-700">{cert.message}</span>}
+            {!cert.ok && (
+              <span className="text-[11px] text-rose-700 font-medium">
+                {cert.message}
+                {errCert ? ' — pendência obrigatória para transmitir.' : ''}
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -285,10 +337,13 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
         <Campo
           id={`${idp}-competencia`}
           label="Competência Contábil (MM/AAAA)"
+          erro={errCompetencia}
           hint={
             competFechada
               ? '⚠ Esta competência está FECHADA na contabilidade.'
-              : 'Período ao qual a nota se refere.'
+              : errCompetencia
+                ? undefined
+                : 'Período ao qual a nota se refere.'
           }
         >
           <Input
@@ -298,8 +353,8 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
             autoComplete="off"
             value={h.form.competencia}
             onChange={(e) => h.setField('competencia', e.target.value)}
-            aria-invalid={competFechada}
-            className="max-w-[13ch]"
+            aria-invalid={competFechada || errCompetencia}
+            className={`max-w-[13ch] ${errCompetencia ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}`}
           />
         </Campo>
       </div>
@@ -351,6 +406,9 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
 // Seção 2 — Destinatário/Tomador
 // ============================================================================
 export function SecaoTomador({ h, idp }: SecoesProps) {
+  const errTomadorDoc = h.errosAtivos.has('tomador_doc')
+  const errTomadorNome = h.errosAtivos.has('tomador_nome')
+  const errTomadorIbge = h.errosAtivos.has('tomador_municipio_ibge')
   const selecionarCliente = (valor: string) => {
     if (valor === '__novo') {
       h.setField('tomador_id', '')
@@ -405,7 +463,7 @@ export function SecaoTomador({ h, idp }: SecoesProps) {
           </Select>
         </Campo>
 
-        <Campo id={`${idp}-tomador-doc`} label="CPF/CNPJ do tomador *">
+        <Campo id={`${idp}-tomador-doc`} label="CPF/CNPJ do tomador *" erro={errTomadorDoc}>
           <Input
             id={`${idp}-tomador-doc`}
             inputMode="numeric"
@@ -413,17 +471,21 @@ export function SecaoTomador({ h, idp }: SecoesProps) {
             placeholder="000.000.000-00 / 00.000.000/0000-00"
             value={h.form.tomador_doc}
             onChange={(e) => h.setField('tomador_doc', maskCpfCnpj(e.target.value))}
+            aria-invalid={errTomadorDoc}
+            className={errTomadorDoc ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
           />
         </Campo>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Campo id={`${idp}-tomador-nome`} label="Nome/Razão Social *">
+        <Campo id={`${idp}-tomador-nome`} label="Nome/Razão Social *" erro={errTomadorNome}>
           <Input
             id={`${idp}-tomador-nome`}
             autoComplete="off"
             value={h.form.tomador_nome}
             onChange={(e) => h.setField('tomador_nome', e.target.value)}
+            aria-invalid={errTomadorNome}
+            className={errTomadorNome ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
           />
         </Campo>
         <Campo id={`${idp}-tomador-email`} label="E-mail para envio do XML/PDF">
@@ -489,14 +551,20 @@ export function SecaoTomador({ h, idp }: SecoesProps) {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Campo id={`${idp}-tomador-ibge`} label="Município — código IBGE *" hint="7 dígitos.">
+        <Campo
+          id={`${idp}-tomador-ibge`}
+          label="Município — código IBGE *"
+          hint="7 dígitos."
+          erro={errTomadorIbge}
+        >
           <Input
             id={`${idp}-tomador-ibge`}
             inputMode="numeric"
             autoComplete="off"
             value={h.form.tomador_municipio_ibge}
             onChange={(e) => h.setField('tomador_municipio_ibge', onlyDigits(e.target.value))}
-            className="max-w-[13ch]"
+            className={`max-w-[13ch] ${errTomadorIbge ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}`}
+            aria-invalid={errTomadorIbge}
           />
         </Campo>
         <Campo id={`${idp}-tomador-municipio`} label="Município — nome">
@@ -560,6 +628,11 @@ export function SecaoTomador({ h, idp }: SecoesProps) {
 // no seletor de tipo com o aviso "próxima etapa".
 // ============================================================================
 export function SecaoServico({ h, idp }: SecoesProps) {
+  const errDescricao = h.errosAtivos.has('descricao')
+  const errCodigoLc116 = h.errosAtivos.has('codigo_lc116')
+  const errLocalIbge = h.errosAtivos.has('local_prestacao_ibge')
+  const errValor = h.errosAtivos.has('valor_servico')
+  const errApiKey = h.errosAtivos.has('api_key_gateway')
   return (
     <section aria-labelledby={`${idp}-titulo-servico`} className="space-y-3">
       <h3 id={`${idp}-titulo-servico`} className="text-sm font-semibold text-slate-800">
@@ -593,24 +666,29 @@ export function SecaoServico({ h, idp }: SecoesProps) {
       <Campo
         id={`${idp}-descricao`}
         label="Descrição/Discriminação do serviço *"
-        hint="Variáveis disponíveis: [COMPETENCIA] (ex.: “Honorários de contabilidade — [COMPETENCIA]”)."
+        erro={errDescricao}
+        hint="Variáveis disponíveis: [COMPETENCIA] (ex.: “Honorários de contabilidade — [COMPETENCIA])."
       >
         <Textarea
           id={`${idp}-descricao`}
           value={h.form.descricao}
           onChange={(e) => h.setField('descricao', e.target.value)}
+          aria-invalid={errDescricao}
+          className={errDescricao ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : undefined}
           rows={3}
         />
       </Campo>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Campo id={`${idp}-lc116`} label="Item LC 116 *">
+        <Campo id={`${idp}-lc116`} label="Item LC 116 *" erro={errCodigoLc116}>
           <Input
             id={`${idp}-lc116`}
             inputMode="numeric"
             autoComplete="off"
             value={h.form.codigo_lc116}
             onChange={(e) => h.setField('codigo_lc116', e.target.value)}
+            aria-invalid={errCodigoLc116}
+            className={errCodigoLc116 ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
           />
         </Campo>
         <Campo id={`${idp}-cod-municipal`} label="Código municipal de serviço">

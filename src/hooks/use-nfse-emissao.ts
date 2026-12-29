@@ -20,10 +20,12 @@ import {
   aplicarVariaveis,
   calcularResumo,
   competenciaAtual,
+  ehCampoConhecido,
   extrairCompetenciasFechadas,
   statusCertificadoA1,
   sugerirNumeracao,
   validarPreVoo,
+  type NfseCampoChave,
   type NfseValoresForm,
   type PreFlight,
 } from '@/lib/nfse-emissao-utils'
@@ -150,6 +152,13 @@ export interface UseNfseEmissao {
   salvando: 'rascunho' | 'emitir' | null
   resultado: { tipo: 'ok' | 'erro' | 'aviso'; mensagem: string; raw?: string } | null
   setResultadoAviso: (mensagem: string) => void
+  /** Caixa de aviso (modal): mensagens + campos destacados, aberta pelos botões. */
+  caixaAviso: { aberta: boolean; titulo: string; mensagens: string[] } | null
+  fecharCaixaAviso: () => void
+  /** Pendências de preenchimento/configuração em destaque (chaves do form). */
+  errosAtivos: Set<NfseCampoChave>
+  /** Ponto de entrada dos 3 botões: valida e abre a caixa quando falta algo. */
+  tentarAcao: (acao: 'rascunho' | 'previsualizar' | 'emitir') => void
   salvarRascunho: () => Promise<void>
   emitir: () => Promise<void>
   recarregarNumeracao: () => void
@@ -170,6 +179,8 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
   const [isAdmin, setIsAdmin] = useState(false)
   const [salvando, setSalvando] = useState<'rascunho' | 'emitir' | null>(null)
   const [resultado, setResultado] = useState<UseNfseEmissao['resultado']>(null)
+  const [caixaAviso, setCaixaAviso] = useState<UseNfseEmissao['caixaAviso']>(null)
+  const [mostrarErros, setMostrarErros] = useState(false)
   const [numeracaoKey, setNumeracaoKey] = useState(0)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -185,6 +196,8 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
   useEffect(() => {
     if (!open) return
     setResultado(null)
+    setCaixaAviso(null)
+    setMostrarErros(false)
     let alive = true
     ;(async () => {
       try {
@@ -522,6 +535,72 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
 
   const recarregarNumeracao = useCallback(() => setNumeracaoKey((k) => k + 1), [])
 
+  // ---- guarda dos botões: valida e abre a caixa de aviso ------------------
+  const tentarAcao = useCallback(
+    (acao: 'rascunho' | 'previsualizar' | 'emitir') => {
+      if (salvando !== null) return
+      setResultado(null)
+
+      // 1) pré-requisitos de emissão (configuração) — só bloqueia "emitir".
+      if (acao === 'emitir') {
+        const erros: string[] = []
+        if (!settings?.api_key_configured) {
+          erros.push(
+            'Chave de API (api_key) do gateway fiscal não configurada — cadastre-a em Configurações Fiscais antes de transmitir.',
+          )
+        }
+        if (!settings?.provider || settings.provider === 'none') {
+          erros.push('Provedor de NFS-e não selecionado — configure-o em Configurações Fiscais.')
+        }
+        if (erros.length > 0) {
+          setMostrarErros(true)
+          setCaixaAviso({
+            aberta: true,
+            titulo: 'Não é possível transmitir — configuração ausente',
+            mensagens: erros,
+          })
+          return
+        }
+      }
+
+      // 2) campos obrigatórios do formulário (pré-voo).
+      if (preVoo.blocking.length > 0) {
+        setMostrarErros(true)
+        setCaixaAviso({
+          aberta: true,
+          titulo:
+            acao === 'emitir'
+              ? 'Não é possível transmitir — campos obrigatórios pendentes'
+              : 'Atenção — campos obrigatórios pendentes',
+          mensagens: preVoo.blocking,
+        })
+        return
+      }
+
+      // 3) tudo válido — segue o fluxo normal da ação.
+      if (acao === 'rascunho') void salvarRascunho()
+      else if (acao === 'emitir') void emitir()
+      else
+        setResultadoAviso(
+          'Pré-visualização (Espelho) ainda não implementada — a transmissão não é afetada.',
+        )
+    },
+    [settings, preVoo, salvando, salvarRascunho, emitir, setResultadoAviso],
+  )
+
+  /** Pendências ativas: do pré-voo + configuração, quando o destaque está ligado. */
+  const errosAtivos = useMemo(() => {
+    const set = new Set<NfseCampoChave>()
+    if (!mostrarErros) return set
+    for (const c of preVoo.campos) if (ehCampoConhecido(c)) set.add(c)
+    if (settings && !settings.api_key_configured) set.add('api_key_gateway')
+    return set
+  }, [mostrarErros, preVoo.campos, settings])
+
+  const fecharCaixaAviso = useCallback(() => {
+    setCaixaAviso(null)
+  }, [])
+
   return {
     form,
     setField,
@@ -545,6 +624,10 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     salvando,
     resultado,
     setResultadoAviso,
+    caixaAviso,
+    fecharCaixaAviso,
+    errosAtivos,
+    tentarAcao,
     salvarRascunho,
     emitir,
     recarregarNumeracao,
