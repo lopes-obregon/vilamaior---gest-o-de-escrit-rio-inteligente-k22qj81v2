@@ -639,6 +639,16 @@ export function SecaoServico({ h, idp }: SecoesProps) {
         3. NFS-e (Serviço)
       </h3>
 
+      {errApiKey && (
+        <p
+          role="alert"
+          className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800"
+        >
+          Configuração ausente: chave de API (api_key) do gateway fiscal não configurada —
+          cadastre-a em Configurações Fiscais antes de transmitir.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Campo
           id={`${idp}-modelo`}
@@ -712,14 +722,20 @@ export function SecaoServico({ h, idp }: SecoesProps) {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Campo id={`${idp}-local-ibge`} label="Local da Prestação — IBGE *" hint="7 dígitos.">
+        <Campo
+          id={`${idp}-local-ibge`}
+          label="Local da Prestação — IBGE *"
+          hint="7 dígitos."
+          erro={errLocalIbge}
+        >
           <Input
             id={`${idp}-local-ibge`}
             inputMode="numeric"
             autoComplete="off"
             value={h.form.local_prestacao_ibge}
             onChange={(e) => h.setField('local_prestacao_ibge', onlyDigits(e.target.value))}
-            className="max-w-[13ch]"
+            aria-invalid={errLocalIbge}
+            className={`max-w-[13ch] ${errLocalIbge ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}`}
           />
         </Campo>
         <Campo id={`${idp}-local-uf`} label="Local da Prestação — UF">
@@ -739,11 +755,12 @@ export function SecaoServico({ h, idp }: SecoesProps) {
             </SelectContent>
           </Select>
         </Campo>
-        <Campo id={`${idp}-valor-servico`} label="Valor do serviço (R$) *">
+        <Campo id={`${idp}-valor-servico`} label="Valor do serviço (R$) *" erro={errValor}>
           <MoneyInput
             id={`${idp}-valor-servico`}
             value={h.form.valores.valor_servico}
             onChange={(v) => h.setValorField('valor_servico', v)}
+            erro={errValor}
           />
         </Campo>
         <Campo id={`${idp}-aliquota-iss`} label="Alíquota de ISS (%)">
@@ -903,17 +920,25 @@ export function SecaoRodape({ h, idp, onPreVisualizar }: SecoesProps) {
       </div>
 
       <div className="flex flex-wrap justify-end gap-2">
+        {/* Os 3 botões passam pela guarda tentarAcao: com pendências, abre a
+            caixa de aviso (modal) e destaca os campos — sem tocar no fluxo. */}
         <Button
           type="button"
           variant="outline"
           size="sm"
           disabled={h.salvando !== null}
-          onClick={() => void h.salvarRascunho()}
+          onClick={() => h.tentarAcao('rascunho')}
         >
           {h.salvando === 'rascunho' && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
           Salvar Rascunho
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onPreVisualizar}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={h.salvando !== null}
+          onClick={onPreVisualizar}
+        >
           Pré-visualizar (Espelho)
         </Button>
         <Button
@@ -921,7 +946,7 @@ export function SecaoRodape({ h, idp, onPreVisualizar }: SecoesProps) {
           size="sm"
           className="bg-violet-600 text-white hover:bg-violet-700"
           disabled={h.salvando !== null}
-          onClick={() => void h.emitir()}
+          onClick={() => h.tentarAcao('emitir')}
         >
           {h.salvando === 'emitir' && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
           Emitir e Transmitir

@@ -45,6 +45,8 @@ export interface DisplayMessage {
   id: string
   role: 'user' | 'assistant'
   content: string
+  /** Pedido de documento reconhecido pelo gate Ô Vila (usado em AssistenteVila.tsx). */
+  docRequest?: string
   citations?: AgentCitation[]
   created: string
 }
