@@ -46,7 +46,7 @@ export interface DisplayMessage {
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
-  /** Texto do pedido/ação sugerida pelo Ô Vila (fence ```o-vila-acao```), quando houver. */
+  /** Texto do pedido de documento (gate Ô Vila) — uso em AssistenteVila.tsx:481. */
   docRequest?: string
   created: string
 }
