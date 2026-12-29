@@ -760,41 +760,45 @@ export function SecaoServico({ h, idp }: SecoesProps) {
 // ============================================================================
 export function SecaoRodape({ h, idp, onPreVisualizar }: SecoesProps) {
   return (
-    <section aria-labelledby={`${idp}-titulo-rodape`} className="space-y-3">
+    <section aria-labelledby={`${idp}-titulo-rodape`} className="space-y-2.5">
       <h3 id={`${idp}-titulo-rodape`} className="sr-only">
         4. Pagamento, resumo e transmissão
       </h3>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Campo id={`${idp}-forma-pagamento`} label="Forma de pagamento">
-          <Select
-            value={h.form.forma_pagamento}
-            onValueChange={(v) => h.setField('forma_pagamento', v)}
-          >
-            <SelectTrigger id={`${idp}-forma-pagamento`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {FORMAS_PAGAMENTO.map((f) => (
-                <SelectItem key={f.value} value={f.value}>
-                  {f.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Campo>
-        <Campo
-          id={`${idp}-valor-pagamento`}
-          label="Valor do pagamento (R$)"
-          hint="Vazio = total da nota."
-        >
-          <MoneyInput
-            id={`${idp}-valor-pagamento`}
-            value={h.form.valor_pagamento}
-            onChange={(v) => h.setField('valor_pagamento', v)}
-          />
-        </Campo>
-        <div className="flex items-end pb-1">
+      {/* Layout compacto: pagamento/observações à esquerda, resumo financeiro
+          fixo à direita — menos altura para o rodapé, mais espaço para o form. */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-2.5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Campo id={`${idp}-forma-pagamento`} label="Forma de pagamento">
+              <Select
+                value={h.form.forma_pagamento}
+                onValueChange={(v) => h.setField('forma_pagamento', v)}
+              >
+                <SelectTrigger id={`${idp}-forma-pagamento`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FORMAS_PAGAMENTO.map((f) => (
+                    <SelectItem key={f.value} value={f.value}>
+                      {f.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Campo>
+            <Campo
+              id={`${idp}-valor-pagamento`}
+              label="Valor do pagamento (R$)"
+              hint="Vazio = total da nota."
+            >
+              <MoneyInput
+                id={`${idp}-valor-pagamento`}
+                value={h.form.valor_pagamento}
+                onChange={(v) => h.setField('valor_pagamento', v)}
+              />
+            </Campo>
+          </div>
           <div className="flex items-center gap-2">
             <Checkbox
               id={`${idp}-enviar-email`}
@@ -805,19 +809,20 @@ export function SecaoRodape({ h, idp, onPreVisualizar }: SecoesProps) {
               Enviar XML e PDF por e-mail ao autorizar
             </Label>
           </div>
+          <Campo id={`${idp}-info-compl`} label="Informações Complementares">
+            <Textarea
+              id={`${idp}-info-compl`}
+              value={h.form.info_complementares}
+              onChange={(e) => h.setField('info_complementares', e.target.value)}
+              rows={2}
+            />
+          </Campo>
+        </div>
+
+        <div className="lg:justify-self-end">
+          <ResumoFinanceiro resumo={h.resumo} idp={idp} />
         </div>
       </div>
-
-      <ResumoFinanceiro resumo={h.resumo} idp={idp} />
-
-      <Campo id={`${idp}-info-compl`} label="Informações Complementares">
-        <Textarea
-          id={`${idp}-info-compl`}
-          value={h.form.info_complementares}
-          onChange={(e) => h.setField('info_complementares', e.target.value)}
-          rows={2}
-        />
-      </Campo>
 
       <div className="flex flex-wrap justify-end gap-2">
         <Button

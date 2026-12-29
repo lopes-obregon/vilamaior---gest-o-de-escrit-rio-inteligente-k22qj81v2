@@ -56,10 +56,13 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
-        <div className="flex items-center gap-2 px-6 py-4 border-b">
-          <FileText className="h-5 w-5 text-violet-600" aria-hidden="true" />
-          <h2 className="text-lg font-semibold">
+      {/* Largura quase total e altura quase total: formulário longo precisa de
+          espaço. Cabeçalho/rodapé fixos (shrink-0) e corpo com min-h-0 para o
+          scroll interno funcionar dentro do flex column. */}
+      <DialogContent className="flex w-[96vw] max-w-5xl flex-col gap-0 overflow-hidden p-0 max-h-[95dvh]">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 py-3 pr-12 border-b">
+          <FileText className="h-5 w-5 shrink-0 text-violet-600" aria-hidden="true" />
+          <h2 className="text-base font-semibold sm:text-lg">
             {invoice?.invoice_number
               ? `Emitir NFS-e — Fatura ${invoice.invoice_number}`
               : 'Emitir NFS-e'}
@@ -76,7 +79,7 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
         </div>
 
         {(h.settingsErro || h.resultado) && (
-          <div className="px-6 pt-3 space-y-2">
+          <div className="shrink-0 px-5 pt-3 space-y-2">
             {h.settingsErro && (
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
                 Configurações fiscais: {h.settingsErro}
@@ -105,7 +108,7 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
         )}
 
         {/* Seções 1, 2 e 3 na área rolável; seção 4 é o rodapé fixo. */}
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3 space-y-5">
           {h.preVoo.blocking.length > 0 && (
             <div
               role="alert"
@@ -125,7 +128,7 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
         </div>
 
         {/* Rodapé fixo (seção 4) */}
-        <div className="border-t bg-slate-50 px-6 py-4">
+        <div className="shrink-0 border-t bg-slate-50 px-5 py-3">
           <SecaoRodape h={h} idp={idp} onPreVisualizar={handlePreVisualizar} />
         </div>
 

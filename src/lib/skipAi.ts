@@ -46,9 +46,9 @@ export interface DisplayMessage {
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
-  /** Texto do pedido de documento (gate Ô Vila) — não remover: já reincidiu 7×. */
-  docRequest?: string
   created: string
+  /** Texto do pedido de documento que disparou a intenção de exportação. */
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
