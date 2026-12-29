@@ -44,13 +44,8 @@ import { BulkSendInvoiceDialog } from '@/components/finance/bulk-send-invoice-di
 import { StickyTableContainer } from '@/components/finance/sticky-table-container'
 import { NfseRegisterDialog } from '@/components/finance/nfse-register-dialog'
 import { NfseCancelDialog } from '@/components/finance/nfse-cancel-dialog'
-import {
-  emitirNfse,
-  consultarStatusNfse,
-  cancelarNfse,
-  resolveFiscalEscritorioId,
-  type FiscalDocument,
-} from '@/services/fiscal'
+import { NfseEmissaoDialog } from '@/components/finance/nfse-emissao-dialog'
+import { consultarStatusNfse, cancelarNfse, type FiscalDocument } from '@/services/fiscal'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from 'sonner'
 import {
@@ -161,6 +156,8 @@ export function InvoicesSection({
 
   // NFS-e via provedor (módulo fiscal): emitir / consultar / cancelar.
   const [nfseBusy, setNfseBusy] = useState<string | null>(null) // `${invId}:${acao}`
+  const [emissaoOpen, setEmissaoOpen] = useState(false)
+  const [emissaoInv, setEmissaoInv] = useState<Invoice | null>(null)
   const [cancelDocInv, setCancelDocInv] = useState<Invoice | null>(null)
   const [cancelDocId, setCancelDocId] = useState<string | null>(null)
   const [cancelDocNumero, setCancelDocNumero] = useState<string | undefined>(undefined)
@@ -369,19 +366,11 @@ export function InvoicesSection({
     return (typeof msg === 'string' && msg) || (err instanceof Error ? err.message : fallback)
   }
 
-  const handleEmitirNfse = async (inv: Invoice) => {
-    setNfseBusy(`${inv.id}:emitir`)
-    try {
-      await resolveFiscalEscritorioId()
-      const res = await emitirNfse(inv.id)
-      toast.success(extractFiscalMessage(res))
-      load()
-      onReload()
-    } catch (err) {
-      toast.error(fiscalErrorDetail(err, 'Falha ao emitir a NFS-e.'))
-    } finally {
-      setNfseBusy(null)
-    }
+  // A emissão de NFS-e abre o diálogo completo (4 seções da spec) — o botão
+  // nunca emite direto. handleEmitirNfse removido (fluxo direto descontinuado).
+  const handleOpenEmissaoNfse = (inv: Invoice) => {
+    setEmissaoInv(inv)
+    setEmissaoOpen(true)
   }
 
   const handleConsultarNfse = async (inv: Invoice) => {
@@ -1135,22 +1124,16 @@ export function InvoicesSection({
                                     size="sm"
                                     variant="outline"
                                     className="h-7 text-xs px-2 border-violet-300 text-violet-800 bg-violet-50/60 hover:bg-violet-100"
-                                    disabled={nfseBusy === `${inv.id}:emitir`}
-                                    onClick={() => handleEmitirNfse(inv)}
+                                    disabled={nfseBusy !== null}
+                                    onClick={() => handleOpenEmissaoNfse(inv)}
                                   >
-                                    {nfseBusy === `${inv.id}:emitir` ? (
-                                      <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin text-violet-600" />
-                                    ) : (
-                                      <Zap className="w-3.5 h-3.5 mr-1 text-violet-600" />
-                                    )}
-                                    {nfseBusy === `${inv.id}:emitir`
-                                      ? 'Enviando...'
-                                      : 'Emitir NFS-e'}
+                                    <Zap className="w-3.5 h-3.5 mr-1 text-violet-600" />
+                                    Emitir NFS-e
                                   </Button>
                                 </TooltipTrigger>
                                 <TooltipContent className="max-w-xs text-xs">
-                                  Emite a NFS-e desta fatura no provedor configurado (ex.: Focus
-                                  NFe). Requer Configurações Fiscais ativas.
+                                  Abre o formulário completo de emissão de NFS-e (emitente, tomador,
+                                  serviço e pagamento). Requer Configurações Fiscais ativas.
                                 </TooltipContent>
                               </Tooltip>
                             </TooltipProvider>
@@ -1561,6 +1544,17 @@ export function InvoicesSection({
         onOpenChange={setNfseModalOpen}
         invoice={nfseModalInv}
         onSaved={() => {
+          load()
+          onReload()
+        }}
+      />
+
+      {/* Dialog de Emissão de NFS-e — 4 seções da spec (rascunho/espelho/emitir) */}
+      <NfseEmissaoDialog
+        open={emissaoOpen}
+        onOpenChange={setEmissaoOpen}
+        invoice={emissaoInv}
+        onDone={() => {
           load()
           onReload()
         }}

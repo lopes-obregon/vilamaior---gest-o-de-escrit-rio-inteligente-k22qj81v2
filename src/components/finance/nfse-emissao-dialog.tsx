@@ -1,0 +1,140 @@
+/**
+ * NfseEmissaoDialog — diálogo de emissão de NFS-e com as 4 seções da
+ * especificação. Todo o estado/regras vive no hook useNfseEmissao;
+ * as seções (componentes de apresentação) ficam em nfse-emissao-sections.tsx.
+ */
+import { useEffect } from 'react'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Loader2, FileText } from 'lucide-react'
+
+import { useNfseEmissao } from '@/hooks/use-nfse-emissao'
+import { Badge } from '@/components/ui/badge'
+import type { Invoice } from '@/services/invoices'
+import { SecaoContexto, SecaoTomador, SecaoServico, SecaoRodape } from './nfse-emissao-sections'
+
+interface NfseEmissaoDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Fatura de origem, quando o diálogo é aberto sobre uma fatura existente. */
+  invoice?: Invoice | null
+  /** Recarregar as listas (faturas) após emitir ou salvar rascunho. */
+  onDone?: () => void
+}
+
+export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseEmissaoDialogProps) {
+  const h = useNfseEmissao(open, onOpenChange)
+  const idp = 'nfse-emissao'
+
+  // Pré-preenche tomador e valor a partir da fatura, na primeira abertura.
+  useEffect(() => {
+    if (!open || !invoice) return
+    const cliente = invoice.expand?.client_id
+    if (cliente && !h.form.tomador_id && !h.form.tomador_doc && !h.form.tomador_nome) {
+      h.setField('tomador_id', cliente.id)
+      h.setField('tomador_doc', cliente.tax_id ? String(cliente.tax_id) : '')
+      h.setField('tomador_nome', cliente.name || '')
+      h.setField('tomador_email', cliente.email || '')
+    }
+    if (invoice.amount && !h.form.valores.valor_servico) {
+      h.setValorField('valor_servico', String(invoice.amount))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, invoice?.id])
+
+  // Recarrega as faturas após emitir ou salvar rascunho com sucesso.
+  useEffect(() => {
+    if (h.resultado?.tipo === 'ok') onDone?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h.resultado?.tipo])
+
+  const handlePreVisualizar = () => {
+    // Espelho da nota (pré-visualização) — próxima etapa.
+    h.setResultadoAviso(
+      'Pré-visualização (Espelho) ainda não implementada — a transmissão não é afetada.',
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden">
+        <div className="flex items-center gap-2 px-6 py-4 border-b">
+          <FileText className="h-5 w-5 text-violet-600" aria-hidden="true" />
+          <h2 className="text-lg font-semibold">
+            {invoice?.invoice_number
+              ? `Emitir NFS-e — Fatura ${invoice.invoice_number}`
+              : 'Emitir NFS-e'}
+          </h2>
+          {h.form.ambiente === 'PRODUCTION' ? (
+            <Badge className="bg-rose-100 text-rose-800 border border-rose-300 text-[11px]">
+              PRODUÇÃO
+            </Badge>
+          ) : (
+            <Badge className="bg-amber-100 text-amber-800 border border-amber-300 text-[11px]">
+              HOMOLOGAÇÃO
+            </Badge>
+          )}
+        </div>
+
+        {(h.settingsErro || h.resultado) && (
+          <div className="px-6 pt-3 space-y-2">
+            {h.settingsErro && (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                Configurações fiscais: {h.settingsErro}
+              </p>
+            )}
+            {h.resultado && (
+              <div
+                role="status"
+                className={`text-xs rounded px-3 py-2 border ${
+                  h.resultado.tipo === 'ok'
+                    ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                    : h.resultado.tipo === 'erro'
+                      ? 'text-rose-800 bg-rose-50 border-rose-200'
+                      : 'text-amber-800 bg-amber-50 border-amber-200'
+                }`}
+              >
+                <p className="whitespace-pre-line">{h.resultado.mensagem}</p>
+                {h.resultado.raw && (
+                  <pre className="mt-2 max-h-40 overflow-auto rounded bg-white/70 p-2 text-[10px] leading-snug">
+                    {h.resultado.raw}
+                  </pre>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Seções 1, 2 e 3 na área rolável; seção 4 é o rodapé fixo. */}
+        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-6">
+          {h.preVoo.blocking.length > 0 && (
+            <div
+              role="alert"
+              className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+            >
+              <p className="font-semibold">Validação pré-voo — corrija antes de transmitir:</p>
+              <ul className="mt-1 list-disc pl-4">
+                {h.preVoo.blocking.map((b) => (
+                  <li key={b}>{b}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <SecaoContexto h={h} idp={idp} />
+          <SecaoTomador h={h} idp={idp} />
+          <SecaoServico h={h} idp={idp} />
+        </div>
+
+        {/* Rodapé fixo (seção 4) */}
+        <div className="border-t bg-slate-50 px-6 py-4">
+          <SecaoRodape h={h} idp={idp} onPreVisualizar={handlePreVisualizar} />
+        </div>
+
+        {h.salvando === 'emitir' && (
+          <div className="absolute inset-0 bg-background/60 flex items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-violet-600" aria-hidden="true" />
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

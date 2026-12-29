@@ -149,6 +149,7 @@ export interface UseNfseEmissao {
   isAdmin: boolean
   salvando: 'rascunho' | 'emitir' | null
   resultado: { tipo: 'ok' | 'erro' | 'aviso'; mensagem: string; raw?: string } | null
+  setResultadoAviso: (mensagem: string) => void
   salvarRascunho: () => Promise<void>
   emitir: () => Promise<void>
   recarregarNumeracao: () => void
@@ -424,6 +425,11 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     setResultado(null)
   }, [])
 
+  /** Aviso simples exibido no rodapé do diálogo (ex.: pré-visualização). */
+  const setResultadoAviso = useCallback((mensagem: string) => {
+    setResultado({ tipo: 'aviso', mensagem })
+  }, [])
+
   const salvarRascunho = useCallback(async () => {
     setSalvando('rascunho')
     setResultado(null)
@@ -538,6 +544,7 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     isAdmin,
     salvando,
     resultado,
+    setResultadoAviso,
     salvarRascunho,
     emitir,
     recarregarNumeracao,
