@@ -47,6 +47,8 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  /** Texto do pedido de documento (intenção detectada) — string, não boolean. */
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {

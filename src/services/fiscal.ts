@@ -61,6 +61,8 @@ export interface FiscalDocument {
 export interface FiscalResult {
   success: boolean
   message: string
+  /** Texto de erro devolvido pelo backend em falhas de transmissão. */
+  error?: string
   document: FiscalDocument | null
 }
 

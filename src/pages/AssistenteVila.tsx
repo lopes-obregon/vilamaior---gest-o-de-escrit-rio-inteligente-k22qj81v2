@@ -478,14 +478,13 @@ export default function AssistenteVila() {
           // renderização, cobrindo também conversas antigas já gravadas.
           // docRequest é string (o texto do pedido que disparou a intenção),
           // conforme DisplayMessage em skipAi.ts.
-          docRequest:
-            m.role === 'user'
-              ? hasDocumentRequestIntent(m.content)
-                ? m.content
-                : undefined
-              : hasDocumentRequestIntent(lastUserText)
-                ? lastUserText
-                : undefined,
+          ...(m.role === 'user'
+            ? hasDocumentRequestIntent(m.content)
+              ? { docRequest: m.content }
+              : {}
+            : hasDocumentRequestIntent(lastUserText)
+              ? { docRequest: lastUserText }
+              : {}),
         })
       }
     }
