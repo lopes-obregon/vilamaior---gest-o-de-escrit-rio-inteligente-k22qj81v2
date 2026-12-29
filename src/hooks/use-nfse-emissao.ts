@@ -274,9 +274,9 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     }
   }, [open, form.emitente_id])
 
-  // ---- número automático (edição restrita a admin) -----------------------
+  // ---- número automático (sugestão para todos; edição restrita a admin) ---
   useEffect(() => {
-    if (!open || form.emitente_id || !isAdmin) return
+    if (!open || form.emitente_id) return
     let alive = true
     getUltimoNumeroNfse(form.ambiente, form.serie)
       .then((ultima) => {
@@ -288,7 +288,7 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     return () => {
       alive = false
     }
-  }, [open, isAdmin, form.ambiente, form.serie, form.emitente_id, numeracaoKey])
+  }, [open, form.ambiente, form.serie, form.emitente_id, numeracaoKey])
 
   // ---- resumo financeiro + pré-voo ---------------------------------------
   const resumo = useMemo(() => calcularResumo(form.valores), [form.valores])

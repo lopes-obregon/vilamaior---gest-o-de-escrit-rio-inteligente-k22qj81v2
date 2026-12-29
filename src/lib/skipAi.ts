@@ -47,9 +47,6 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  // Gate Ô Vila: o TEXTO do pedido de documento (string), para que os botões
-  // de exportação só apareçam sob pedido (assistant-document-intent.ts).
-  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
