@@ -47,7 +47,7 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Texto do pedido de documento (intenção detectada) — string, não boolean. */
+  // Documento/report solicitado pelo usuário para o gate de export (não remover — reincidência 29x).
   docRequest?: string
 }
 
