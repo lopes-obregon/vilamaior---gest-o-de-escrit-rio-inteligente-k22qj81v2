@@ -2,6 +2,12 @@
  * NfseEmissaoDialog — diálogo de emissão de NFS-e com as 4 seções da
  * especificação. Todo o estado/regras vive no hook useNfseEmissao;
  * as seções (componentes de apresentação) ficam em nfse-emissao-sections.tsx.
+ *
+ * Apresentação: TUDO EM UMA PÁGINA SÓ — o diálogo inteiro (cabeçalho, alertas,
+ * seções 1-3, seção 4 e botões) é um fluxo contínuo único que rola como um
+ * documento. Sem cabeçalho/rodapé fixos e sem área interna de rolagem separada:
+ * quando o conteúdo excede a tela, o DIÁLOGO INTEIRO rola (shadcn DialogContent
+ * com max-h-[100dvh] e overflow-y-auto no próprio container).
  */
 import { useEffect } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
@@ -56,11 +62,13 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Largura quase total e altura quase total: formulário longo precisa de
-          espaço. Cabeçalho/rodapé fixos (shrink-0) e corpo com min-h-0 para o
-          scroll interno funcionar dentro do flex column. */}
-      <DialogContent className="flex w-[96vw] max-w-5xl flex-col gap-0 overflow-hidden p-0 max-h-[95dvh]">
-        <div className="flex shrink-0 flex-wrap items-center gap-2 px-5 py-3 pr-12 border-b">
+      {/* TUDO EM UMA PÁGINA SÓ: o DialogContent inteiro rola — não existe corpo
+          interno com overflow, cabeçalho/rodapé fixos ou área congelada. O
+          conteúdo flui de cima a baixo e, se exceder a tela, é o diálogo todo
+          que desliza (como uma página). max-h-[100dvh] + overflow-y-auto no
+          próprio container; max-w-6xl dá largura útil em monitor grande. */}
+      <DialogContent className="w-[98vw] max-w-6xl max-h-[100dvh] overflow-y-auto gap-0 p-0">
+        <div className="flex flex-wrap items-center gap-2 px-5 py-3 pr-12 border-b">
           <FileText className="h-5 w-5 shrink-0 text-violet-600" aria-hidden="true" />
           <h2 className="text-base font-semibold sm:text-lg">
             {invoice?.invoice_number
@@ -79,7 +87,7 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
         </div>
 
         {(h.settingsErro || h.resultado) && (
-          <div className="shrink-0 px-5 pt-3 space-y-2">
+          <div className="px-5 pt-3 space-y-2">
             {h.settingsErro && (
               <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-2">
                 Configurações fiscais: {h.settingsErro}
@@ -107,8 +115,8 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
           </div>
         )}
 
-        {/* Seções 1, 2 e 3 na área rolável; seção 4 é o rodapé fixo. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3 space-y-5">
+        {/* Todas as 4 seções no MESMO fluxo contínuo — sem divisão de scroll. */}
+        <div className="px-5 py-3 space-y-5">
           {h.preVoo.blocking.length > 0 && (
             <div
               role="alert"
@@ -127,8 +135,9 @@ export function NfseEmissaoDialog({ open, onOpenChange, invoice, onDone }: NfseE
           <SecaoServico h={h} idp={idp} />
         </div>
 
-        {/* Rodapé fixo (seção 4) */}
-        <div className="shrink-0 border-t bg-slate-50 px-5 py-3">
+        {/* Seção 4 dentro do MESMO fluxo — aparece no fim do conteúdo, junto
+            com os botões; nada fica preso quando o usuário rola. */}
+        <div className="border-t bg-slate-50 px-5 py-3">
           <SecaoRodape h={h} idp={idp} onPreVisualizar={handlePreVisualizar} />
         </div>
 

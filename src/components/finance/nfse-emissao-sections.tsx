@@ -756,7 +756,7 @@ export function SecaoServico({ h, idp }: SecoesProps) {
 }
 
 // ============================================================================
-// Seção 4 — Rodapé fixo: pagamento, resumo, complementos e ações
+// Seção 4 — Pagamento, resumo, complementos e ações (fim do fluxo único)
 // ============================================================================
 export function SecaoRodape({ h, idp, onPreVisualizar }: SecoesProps) {
   return (
@@ -765,8 +765,8 @@ export function SecaoRodape({ h, idp, onPreVisualizar }: SecoesProps) {
         4. Pagamento, resumo e transmissão
       </h3>
 
-      {/* Layout compacto: pagamento/observações à esquerda, resumo financeiro
-          fixo à direita — menos altura para o rodapé, mais espaço para o form. */}
+      {/* Layout: pagamento/observações à esquerda, resumo financeiro à direita.
+          Roda dentro do fluxo contínuo do diálogo (sem scroll interno). */}
       <div className="grid grid-cols-1 gap-x-4 gap-y-2.5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-2.5">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

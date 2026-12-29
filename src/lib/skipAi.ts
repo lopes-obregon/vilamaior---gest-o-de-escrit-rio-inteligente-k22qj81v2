@@ -47,7 +47,7 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Texto do pedido de documento que disparou a intenção de exportação. */
+  /** Texto do pedido de documento que disparou a intenção (string, não boolean). */
   docRequest?: string
 }
 
