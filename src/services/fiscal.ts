@@ -259,6 +259,59 @@ export async function emitirNfse(invoiceId: string): Promise<FiscalResult> {
   }
 }
 
+export interface EmitenteFiscal {
+  id: string
+  name: string
+  tax_id: string
+  email: string
+  phone: string
+  role: string
+  classification: string
+  fiscal_uf: string
+  fiscal_municipio_ibge: string
+  fiscal_ie: string
+  fiscal_im: string
+  fiscal_crt: string
+  cert_a1_validade: string
+  certificado_valido: boolean
+}
+
+/**
+ * GET /backend/v1/fiscal/emitentes?q=... — busca empresas emitentes (coleção
+ * users do escritório do usuário) por CNPJ/CPF ou razão social, com os dados
+ * fiscais preenchidos automaticamente (UF, município IBGE, IE, IM, CRT, cert).
+ */
+export async function buscarEmitentes(q: string, limit = 25): Promise<EmitenteFiscal[]> {
+  try {
+    const res = await pb.send<{ success: boolean; emitentes: EmitenteFiscal[] }>(
+      `/backend/v1/fiscal/emitentes?limit=${limit}&q=${encodeURIComponent(q || '')}`,
+      { method: 'GET' },
+    )
+    return res?.emitentes || []
+  } catch (err: unknown) {
+    throw new Error(fiscalErrorMessage(err, 'Falha ao buscar as empresas emitentes.'))
+  }
+}
+
+/**
+ * GET /backend/v1/fiscal/last-numero — último número de NFS-e usado pelo
+ * escritório no ambiente+série (base para a numeração automática sugerida).
+ */
+export async function getUltimoNumeroNfse(
+  ambiente: 'HOMOLOGATION' | 'PRODUCTION',
+  serie: string,
+): Promise<string> {
+  try {
+    const res = await pb.send<{ success: boolean; ultima: string }>(
+      `/backend/v1/fiscal/last-numero?ambiente=${encodeURIComponent(ambiente)}&serie=${encodeURIComponent(serie)}`,
+      { method: 'GET' },
+    )
+    return String(res?.ultima || '')
+  } catch (err: unknown) {
+    throw new Error(fiscalErrorMessage(err, 'Falha ao consultar a numeração de NFS-e.'))
+  }
+}
+
 /** GET /backend/v1/fiscal/status/{id} — consulta/atualiza o status no provedor. */
 export async function consultarStatusNfse(documentId: string): Promise<FiscalResult> {
   try {
