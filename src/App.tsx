@@ -149,213 +149,223 @@ function AssistenteLazyFallback() {
 }
 
 const App = () => (
-  <RootRouteErrorBoundary>
-    <ErrorBoundary fallbackTitle="Erro inesperado na aplicação">
-      <AuthProvider>
-        <WhatsAppProvider>
-          <BrowserRouter>
-            <TooltipProvider>
-              <Toaster />
-              <Sonner position="top-right" />
-              <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route element={<Layout />}>
-                  <Route
-                    path="/"
-                    element={
-                      <RootRouteErrorBoundary>
-                        <Index />
-                      </RootRouteErrorBoundary>
-                    }
-                  />
-                  <Route
-                    path="/portal"
-                    element={
-                      <ErrorBoundary fallbackTitle="Erro no Portal">
-                        <Portal />
+  // ATENÇÃO: este wrapper externo NÃO é o boundary da home — cobre o app inteiro
+  // (providers + router). Um crash aqui derruba TODAS as rotas e o diagnóstico
+  // da plataforma o reporta como "rota / no RootRouteErrorBoundary" mesmo sem
+  // a home ter quebrado. O boundary exclusivo da home é o interno (abaixo, no
+  // element da rota "/"). Trocado para ErrorBoundary com kind próprio para não
+  // mascarar a origem do crash.
+  <ErrorBoundary fallbackTitle="Erro inesperado na aplicação">
+    <AuthProvider>
+      <WhatsAppProvider>
+        <BrowserRouter>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner position="top-right" />
+            <Routes>
+              <Route path="/login" element={<Login />} />
+              <Route element={<Layout />}>
+                <Route
+                  path="/"
+                  element={
+                    // Boundary EXCLUSIVO da home — este é o único
+                    // RootRouteErrorBoundary da árvore; o wrapper externo do
+                    // app agora é ErrorBoundary genérico (kind 'error-boundary').
+                    <RootRouteErrorBoundary>
+                      <Index />
+                    </RootRouteErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/portal"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro no Portal">
+                      <Portal />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/agenda"
+                  element={
+                    <ErrorBoundary fallbackTitle="Erro na Agenda">
+                      <Agenda />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/documentos"
+                  element={
+                    <ProtectedRoute
+                      forbiddenRoles={['ovila_marketing', 'desenvolvedor', 'ovila_operacional']}
+                      fallbackTo="/"
+                    >
+                      <ErrorBoundary fallbackTitle="Erro em Documentos">
+                        <Documentos />
                       </ErrorBoundary>
-                    }
-                  />
-                  <Route
-                    path="/agenda"
-                    element={
-                      <ErrorBoundary fallbackTitle="Erro na Agenda">
-                        <Agenda />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/tarefas"
+                  element={
+                    <ProtectedRoute forbiddenRoles={['ovila_marketing']} fallbackTo="/assistente">
+                      <ErrorBoundary fallbackTitle="Erro em Tarefas">
+                        <Tarefas />
                       </ErrorBoundary>
-                    }
-                  />
-                  <Route
-                    path="/documentos"
-                    element={
-                      <ProtectedRoute
-                        forbiddenRoles={['ovila_marketing', 'desenvolvedor', 'ovila_operacional']}
-                        fallbackTo="/"
-                      >
-                        <ErrorBoundary fallbackTitle="Erro em Documentos">
-                          <Documentos />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/tarefas"
-                    element={
-                      <ProtectedRoute forbiddenRoles={['ovila_marketing']} fallbackTo="/assistente">
-                        <ErrorBoundary fallbackTitle="Erro em Tarefas">
-                          <Tarefas />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/checklist-gestor"
-                    element={
-                      <ProtectedRoute allowedRoles={['admin']} fallbackTo="/">
-                        <ErrorBoundary fallbackTitle="Erro no Checklist do Gestor">
-                          <ChecklistGestor />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/resultados"
-                    element={
-                      <ProtectedRoute allowedRoles={['admin', 'contador']} fallbackTo="/">
-                        <ErrorBoundary fallbackTitle="Erro em Resultados">
-                          <Resultados />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/auditoria"
-                    element={
-                      <ProtectedRoute
-                        allowedRoles={['admin', 'desenvolvedor', 'contador']}
-                        fallbackTo="/"
-                      >
-                        <ErrorBoundary fallbackTitle="Erro em Auditoria">
-                          <Auditoria />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/usuarios"
-                    element={
-                      <ProtectedRoute
-                        forbiddenRoles={['ovila_marketing', 'ovila_operacional', 'client']}
-                        fallbackTo="/"
-                      >
-                        <ErrorBoundary fallbackTitle="Erro em Usuários">
-                          <Usuarios />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route path="/conhecimento" element={<Navigate to="/assistente" replace />} />
-                  <Route
-                    path="/assistente"
-                    element={
-                      <AssistenteRouteErrorBoundary>
-                        <Suspense fallback={<AssistenteLazyFallback />}>
-                          <AssistenteVila />
-                        </Suspense>
-                      </AssistenteRouteErrorBoundary>
-                    }
-                  />
-                  <Route path="/chat" element={<Navigate to="/assistente" replace />} />
-                  <Route
-                    path="/vista-explodida"
-                    element={
-                      <RootRouteErrorBoundary>
-                        <Suspense fallback={<VistaLazyFallback />}>
-                          <VistaExplodida />
-                        </Suspense>
-                      </RootRouteErrorBoundary>
-                    }
-                  />
-                  <Route path="/vista" element={<Navigate to="/vista-explodida" replace />} />
-                  <Route
-                    path="/financeiro"
-                    element={
-                      <ProtectedRoute
-                        allowedRoles={['admin', 'contador', 'assistente', 'staff', 'employee']}
-                        forbiddenRoles={[
-                          'desenvolvedor',
-                          'ovila_marketing',
-                          'ovila_operacional',
-                          'client',
-                        ]}
-                        fallbackTo="/"
-                      >
-                        <ErrorBoundary fallbackTitle="Erro no Financeiro">
-                          <Financeiro />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/contratos"
-                    element={
-                      <ProtectedRoute
-                        forbiddenRoles={['ovila_marketing', 'ovila_operacional']}
-                        fallbackTo="/"
-                      >
-                        <ErrorBoundary fallbackTitle="Erro em Contratos">
-                          <Contratos />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/contratos/:id"
-                    element={
-                      <ProtectedRoute
-                        forbiddenRoles={['ovila_marketing', 'ovila_operacional']}
-                        fallbackTo="/"
-                      >
-                        <ErrorBoundary fallbackTitle="Erro no Contrato">
-                          <ContratoDetalhes />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/whatsapp"
-                    element={
-                      <ProtectedRoute forbiddenRoles={['ovila_marketing']} fallbackTo="/assistente">
-                        <WhatsAppPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/integracoes"
-                    element={
-                      <ProtectedRoute
-                        allowedRoles={['admin', 'desenvolvedor']}
-                        forbiddenRoles={['ovila_marketing', 'ovila_operacional', 'client']}
-                        fallbackTo="/"
-                      >
-                        <ErrorBoundary fallbackTitle="Erro em Integrações">
-                          <Integracoes />
-                        </ErrorBoundary>
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/configuracoes/whatsapp"
-                    element={<Navigate to="/integracoes?tab=whatsapp" replace />}
-                  />
-                </Route>
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </TooltipProvider>
-          </BrowserRouter>
-        </WhatsAppProvider>
-      </AuthProvider>
-    </ErrorBoundary>
-  </RootRouteErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/checklist-gestor"
+                  element={
+                    <ProtectedRoute allowedRoles={['admin']} fallbackTo="/">
+                      <ErrorBoundary fallbackTitle="Erro no Checklist do Gestor">
+                        <ChecklistGestor />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/resultados"
+                  element={
+                    <ProtectedRoute allowedRoles={['admin', 'contador']} fallbackTo="/">
+                      <ErrorBoundary fallbackTitle="Erro em Resultados">
+                        <Resultados />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/auditoria"
+                  element={
+                    <ProtectedRoute
+                      allowedRoles={['admin', 'desenvolvedor', 'contador']}
+                      fallbackTo="/"
+                    >
+                      <ErrorBoundary fallbackTitle="Erro em Auditoria">
+                        <Auditoria />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/usuarios"
+                  element={
+                    <ProtectedRoute
+                      forbiddenRoles={['ovila_marketing', 'ovila_operacional', 'client']}
+                      fallbackTo="/"
+                    >
+                      <ErrorBoundary fallbackTitle="Erro em Usuários">
+                        <Usuarios />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="/conhecimento" element={<Navigate to="/assistente" replace />} />
+                <Route
+                  path="/assistente"
+                  element={
+                    <AssistenteRouteErrorBoundary>
+                      <Suspense fallback={<AssistenteLazyFallback />}>
+                        <AssistenteVila />
+                      </Suspense>
+                    </AssistenteRouteErrorBoundary>
+                  }
+                />
+                <Route path="/chat" element={<Navigate to="/assistente" replace />} />
+                <Route
+                  path="/vista-explodida"
+                  element={
+                    // Não reusar RootRouteErrorBoundary aqui: um crash nesta
+                    // rota seria reportado como crash da HOME (kind
+                    // 'root-boundary'), mascarando a origem.
+                    <ErrorBoundary fallbackTitle="Erro na Vista Explodida">
+                      <Suspense fallback={<VistaLazyFallback />}>
+                        <VistaExplodida />
+                      </Suspense>
+                    </ErrorBoundary>
+                  }
+                />
+                <Route path="/vista" element={<Navigate to="/vista-explodida" replace />} />
+                <Route
+                  path="/financeiro"
+                  element={
+                    <ProtectedRoute
+                      allowedRoles={['admin', 'contador', 'assistente', 'staff', 'employee']}
+                      forbiddenRoles={[
+                        'desenvolvedor',
+                        'ovila_marketing',
+                        'ovila_operacional',
+                        'client',
+                      ]}
+                      fallbackTo="/"
+                    >
+                      <ErrorBoundary fallbackTitle="Erro no Financeiro">
+                        <Financeiro />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/contratos"
+                  element={
+                    <ProtectedRoute
+                      forbiddenRoles={['ovila_marketing', 'ovila_operacional']}
+                      fallbackTo="/"
+                    >
+                      <ErrorBoundary fallbackTitle="Erro em Contratos">
+                        <Contratos />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/contratos/:id"
+                  element={
+                    <ProtectedRoute
+                      forbiddenRoles={['ovila_marketing', 'ovila_operacional']}
+                      fallbackTo="/"
+                    >
+                      <ErrorBoundary fallbackTitle="Erro no Contrato">
+                        <ContratoDetalhes />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/whatsapp"
+                  element={
+                    <ProtectedRoute forbiddenRoles={['ovila_marketing']} fallbackTo="/assistente">
+                      <WhatsAppPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/integracoes"
+                  element={
+                    <ProtectedRoute
+                      allowedRoles={['admin', 'desenvolvedor']}
+                      forbiddenRoles={['ovila_marketing', 'ovila_operacional', 'client']}
+                      fallbackTo="/"
+                    >
+                      <ErrorBoundary fallbackTitle="Erro em Integrações">
+                        <Integracoes />
+                      </ErrorBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/configuracoes/whatsapp"
+                  element={<Navigate to="/integracoes?tab=whatsapp" replace />}
+                />
+              </Route>
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </TooltipProvider>
+        </BrowserRouter>
+      </WhatsAppProvider>
+    </AuthProvider>
+  </ErrorBoundary>
 )
 
 export default App

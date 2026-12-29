@@ -47,7 +47,9 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  // Documento/report solicitado pelo usuário para o gate de export (não remover — reincidência 29x).
+  // Texto do pedido de documento que disparou a intenção (frente "botões sob
+  // pedido"). STRING opcional — reincidência 4x: este campo some em commits de
+  // fiscal/assistente e quebra o typecheck em AssistenteVila.tsx.
   docRequest?: string
 }
 

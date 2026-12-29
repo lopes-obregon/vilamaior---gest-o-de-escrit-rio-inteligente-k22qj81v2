@@ -27,6 +27,9 @@ interface Props {
 interface State {
   hasError: boolean
   message: string
+  /** Stack técnico completo (erro + component stack) — exibido só em DEV. */
+  stack: string
+  showStack: boolean
 }
 
 function extractMessage(error: unknown): string {
@@ -45,19 +48,31 @@ function extractMessage(error: unknown): string {
   return 'erro desconhecido'
 }
 
+/** Stack completo só em DEV/diagnóstico; em produção nunca vaza para a tela. */
+const SHOW_STACK = Boolean(import.meta.env.DEV)
+
 export class RootRouteErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props)
-    this.state = { hasError: false, message: '' }
+    this.state = { hasError: false, message: '', stack: '', showStack: false }
   }
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
-    return { hasError: true, message: extractMessage(error) }
+    return {
+      hasError: true,
+      message: extractMessage(error),
+      stack: SHOW_STACK
+        ? [error instanceof Error ? error.stack : String(error)].filter(Boolean).join('\n')
+        : '',
+      showStack: false,
+    }
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     // Mesmo mecanismo da casa (e da 0.0.310): POST /backend/v1/frontend-error-log
-    // com keepalive, componentStack junto do stack do erro.
+    // com keepalive, componentStack junto do stack do erro. ENVIADO SEMPRE (dev
+    // e produção): o crash da home nunca chegava a frontend_errors — garantir
+    // que o próximo crash nunca fique invisível como os de 22/11→16/12.
     const stack = [error?.stack, errorInfo?.componentStack]
       .filter(Boolean)
       .join('\n---component stack---\n')
@@ -75,7 +90,7 @@ export class RootRouteErrorBoundary extends Component<Props, State> {
 
   handleRetry = () => {
     // Reset do estado do boundary — remonta <Index /> sem recarregar a página.
-    this.setState({ hasError: false, message: '' })
+    this.setState({ hasError: false, message: '', stack: '', showStack: false })
   }
 
   render() {
@@ -91,12 +106,34 @@ export class RootRouteErrorBoundary extends Component<Props, State> {
                 Falha ao carregar o painel principal
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                O Dashboard não pôde ser exibido. Seus dados estão preservados. Causa real do erro:
+                O Dashboard não pôde ser exibido. Seus dados estão preservados.
+                {SHOW_STACK
+                  ? ' Causa real do erro:'
+                  : ' Tente recarregar a página; se persistir, o erro já foi registrado para a equipe.'}
               </p>
-              {/* Causa real na tela (message do erro) — caixa técnica */}
-              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 text-left font-mono text-xs text-rose-700 font-bold break-all">
-                {this.state.message || 'erro desconhecido'}
-              </div>
+              {/* DEV/diagnóstico: causa real (message) + stack completo
+                  expansível. Produção: mensagem genérica, nada de stack. */}
+              {SHOW_STACK && (
+                <div className="bg-slate-50 rounded-xl p-3 border border-slate-200 text-left font-mono text-xs text-rose-700 font-bold break-all">
+                  {this.state.message || 'erro desconhecido'}
+                </div>
+              )}
+              {SHOW_STACK && this.state.stack && (
+                <div className="text-left">
+                  <button
+                    type="button"
+                    onClick={() => this.setState((prev) => ({ showStack: !prev.showStack }))}
+                    className="text-[11px] text-blue-700 hover:text-blue-900 font-medium flex items-center gap-1"
+                  >
+                    {this.state.showStack ? 'Ocultar stack trace' : 'Ver stack trace completa'}
+                  </button>
+                  {this.state.showStack && (
+                    <pre className="mt-2 p-2.5 bg-slate-900 text-slate-100 rounded-lg text-[10px] font-mono max-h-56 overflow-y-auto whitespace-pre-wrap">
+                      {this.state.stack}
+                    </pre>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-center justify-center gap-3 pt-2">
               <Button
