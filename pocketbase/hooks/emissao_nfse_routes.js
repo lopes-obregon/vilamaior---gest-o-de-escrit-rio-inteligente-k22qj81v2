@@ -20,7 +20,7 @@
 //
 // JSVM: filtros com aspas SIMPLES + {:param} (aspas duplas falham em silêncio).
 
-function __nfseValidCertDate(raw) {
+globalThis.__nfseValidCertDate = function (raw) {
   if (!raw) return null
   var s = String(raw).trim()
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
@@ -37,7 +37,7 @@ function __nfseValidCertDate(raw) {
 
 globalThis.__nfseEmitenteJson = function (u) {
   var validade = String(u.getString('cert_a1_validade') || '').trim()
-  var dataValidade = __nfseValidCertDate(validade)
+  var dataValidade = globalThis.__nfseValidCertDate(validade)
   var valido = dataValidade ? dataValidade.getTime() > Date.now() : false
   return {
     id: String(u.id || ''),
@@ -57,7 +57,8 @@ globalThis.__nfseEmitenteJson = function (u) {
   }
 }
 
-function __nfseCargoOk(auth) {
+globalThis.__nfseCargoOk = function (auth) {
+  if (!auth) return false
   var cargo = String(auth.getString('role') || '')
   return ['admin', 'contador', 'desenvolvedor', 'assistente', 'staff'].indexOf(cargo) !== -1
 }
@@ -67,7 +68,7 @@ routerAdd('GET', '/backend/v1/fiscal/emitentes', function (e) {
   if (!auth || !auth.id) {
     return e.unauthorizedError('Faça login para buscar as empresas emitentes.')
   }
-  if (!__nfseCargoOk(auth)) {
+  if (!globalThis.__nfseCargoOk(auth)) {
     return e.json(403, {
       success: false,
       message: 'Seu perfil não tem acesso à emissão de notas fiscais.',
@@ -129,7 +130,7 @@ routerAdd('GET', '/backend/v1/fiscal/emitentes/{id}', function (e) {
   if (!auth || !auth.id) {
     return e.unauthorizedError('Faça login para carregar os dados da empresa emitente.')
   }
-  if (!__nfseCargoOk(auth)) {
+  if (!globalThis.__nfseCargoOk(auth)) {
     return e.json(403, {
       success: false,
       message: 'Seu perfil não tem acesso à emissão de notas fiscais.',
@@ -170,7 +171,7 @@ routerAdd('GET', '/backend/v1/fiscal/last-numero', function (e) {
   if (!auth || !auth.id) {
     return e.unauthorizedError('Faça login para consultar a numeração.')
   }
-  if (!__nfseCargoOk(auth)) {
+  if (!globalThis.__nfseCargoOk(auth)) {
     return e.json(403, {
       success: false,
       message: 'Seu perfil não tem acesso à emissão de notas fiscais.',
