@@ -47,8 +47,6 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
-  /** Texto do pedido de documento do usuário (intenção detectada na renderização) */
-  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {
