@@ -4,7 +4,7 @@
  * vive no hook useNfseEmissao (src/hooks/use-nfse-emissao.ts).
  */
 import { useId } from 'react'
-import { ChevronDown, Loader2 } from 'lucide-react'
+import { ChevronDown, Loader2, RefreshCw } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select'
 import type { UseNfseEmissao } from '@/hooks/use-nfse-emissao'
 import type { NfseCampoChave } from '@/lib/nfse-emissao-utils'
+import { EmitenteCombobox } from './combobox-emitente'
 import {
   CRT_LABELS,
   FORMAS_PAGAMENTO,
@@ -178,47 +179,19 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
       </h3>
 
       <Campo
-        id={`${idp}-emitente-busca`}
+        id={`${idp}-emitente`}
         label="Empresa Emitente (buscar por CNPJ ou Razão Social)"
         erro={errEmitente}
       >
-        <Input
-          id={`${idp}-emitente-busca`}
-          type="search"
-          placeholder="Digite o CNPJ ou a razão social…"
-          autoComplete="off"
-          onChange={(e) => h.buscarEmitentesDebounced(e.target.value)}
+        <EmitenteCombobox
+          idp={idp}
+          emitentes={h.emitentes}
+          valor={h.form.emitente_id}
+          loading={h.emitentesLoading}
+          erro={h.emitentesErro}
+          onSelecionar={h.selecionarEmitente}
+          onTentarNovamente={h.carregarEmitentes}
         />
-      </Campo>
-
-      <Campo id={`${idp}-emitente`} label="Selecionar empresa emitente" erro={errEmitente}>
-        <Select value={h.form.emitente_id} onValueChange={h.selecionarEmitente}>
-          <SelectTrigger
-            id={`${idp}-emitente`}
-            aria-invalid={!h.form.emitente_id}
-            className={errEmitente ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
-          >
-            <SelectValue
-              placeholder={
-                h.emitentesLoading ? 'Buscando empresas…' : 'Selecione a empresa emitente'
-              }
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {h.emitentes.length === 0 && !h.emitentesLoading && (
-              <div className="px-3 py-2 text-xs text-slate-500">
-                Nenhuma empresa encontrada. Verifique o cadastro de clientes (pessoa jurídica) e os
-                dados fiscais.
-              </div>
-            )}
-            {h.emitentes.map((e) => (
-              <SelectItem key={e.id} value={e.id}>
-                {e.name} — {e.tax_id || 'sem CNPJ/CPF'}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {h.emitentesErro && <p className="text-[11px] text-rose-700">{h.emitentesErro}</p>}
       </Campo>
 
       {h.form.emitente_id && (
@@ -374,20 +347,27 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
         <Campo
           id={`${idp}-numero`}
           label="Número"
-          hint={h.isAdmin ? undefined : 'Numeração automática (edição restrita a admin).'}
+          hint={
+            !h.form.emitente_id
+              ? 'Selecione a empresa emitente para exibir o próximo número.'
+              : h.isAdmin
+                ? undefined
+                : 'Numeração automática (edição restrita a admin).'
+          }
         >
           <Input
             id={`${idp}-numero`}
             inputMode="numeric"
             autoComplete="off"
-            value={h.form.numero}
-            disabled={!h.isAdmin}
+            value={h.form.emitente_id ? h.form.numero : ''}
+            placeholder={h.form.emitente_id ? undefined : 'Automático'}
+            disabled={!h.isAdmin || !h.form.emitente_id}
             onChange={(e) => h.setField('numero', e.target.value)}
             className="max-w-[16ch]"
           />
         </Campo>
       </div>
-      {!h.isAdmin && (
+      {!h.isAdmin && h.form.emitente_id && (
         <Button
           type="button"
           variant="ghost"
@@ -395,6 +375,7 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
           className="h-7 text-[11px] text-slate-500"
           onClick={h.recarregarNumeracao}
         >
+          <RefreshCw className="mr-1 h-3 w-3" aria-hidden="true" />
           Sugerir próximo número novamente
         </Button>
       )}

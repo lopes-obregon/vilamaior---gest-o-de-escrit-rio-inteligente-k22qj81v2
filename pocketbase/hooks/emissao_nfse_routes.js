@@ -18,64 +18,39 @@
 // roles admin/contador/desenvolvedor/assistente/staff — nunca expõe api_key nem
 // dados de outro escritório. Mensagens em português.
 //
-// JSVM: filtros com aspas SIMPLES + {:param} (aspas duplas falham em silêncio).
-
-globalThis.__nfseValidCertDate = function (raw) {
-  if (!raw) return null
-  var s = String(raw).trim()
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
-    var d = new Date(s.slice(0, 10) + 'T12:00:00Z')
-    return isNaN(d.getTime()) ? null : d
-  }
-  var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)
-  if (m) {
-    var d2 = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 12, 0, 0)
-    return isNaN(d2.getTime()) ? null : d2
-  }
-  return null
-}
-
-globalThis.__nfseEmitenteJson = function (u) {
-  var validade = String(u.getString('cert_a1_validade') || '').trim()
-  var dataValidade = globalThis.__nfseValidCertDate(validade)
-  var valido = dataValidade ? dataValidade.getTime() > Date.now() : false
-  return {
-    id: String(u.id || ''),
-    name: String(u.getString('name') || ''),
-    tax_id: String(u.getString('tax_id') || ''),
-    email: String(u.getString('email') || ''),
-    phone: String(u.getString('phone') || ''),
-    role: String(u.getString('role') || ''),
-    classification: String(u.getString('classification') || ''),
-    fiscal_uf: String(u.getString('fiscal_uf') || ''),
-    fiscal_municipio_ibge: String(u.getString('fiscal_municipio_ibge') || ''),
-    fiscal_ie: String(u.getString('fiscal_ie') || ''),
-    fiscal_im: String(u.getString('fiscal_im') || ''),
-    fiscal_crt: String(u.getString('fiscal_crt') || ''),
-    cert_a1_validade: validade,
-    certificado_valido: valido,
-  }
-}
-
-globalThis.__nfseCargoOk = function (auth) {
-  if (!auth) return false
-  var cargo = String(auth.getString('role') || '')
-  return ['admin', 'contador', 'desenvolvedor', 'assistente', 'staff'].indexOf(cargo) !== -1
-}
+// JSVM (regras do projeto):
+//  - aspas DUPLAS falham silenciosamente nos filtros — usar aspas simples no
+//    filtro e {:param} para valores dinâmicos.
+//  - declarações top-level e publicações em globalThis NÃO são visíveis dentro
+//    dos callbacks de rota (pool de VM separada — causa raiz do TypeError
+//    "__nfseCargoOk" na rota emitentes): TODA a lógica fica INLINE dentro de
+//    cada handler, sem funções auxiliares externas.
 
 routerAdd('GET', '/backend/v1/fiscal/emitentes', function (e) {
   var auth = e.auth
   if (!auth || !auth.id) {
     return e.unauthorizedError('Faça login para buscar as empresas emitentes.')
   }
-  if (!globalThis.__nfseCargoOk(auth)) {
+
+  var cargo = ''
+  try {
+    cargo = String(auth.getString('role') || '')
+  } catch (_) {
+    cargo = ''
+  }
+  if (['admin', 'contador', 'desenvolvedor', 'assistente', 'staff'].indexOf(cargo) === -1) {
     return e.json(403, {
       success: false,
       message: 'Seu perfil não tem acesso à emissão de notas fiscais.',
     })
   }
 
-  var escritorioId = String(auth.getString('escritorio_id') || '').trim()
+  var escritorioId = ''
+  try {
+    escritorioId = String(auth.getString('escritorio_id') || '').trim()
+  } catch (_) {
+    escritorioId = ''
+  }
   if (!escritorioId) {
     return e.json(400, {
       success: false,
@@ -120,7 +95,50 @@ routerAdd('GET', '/backend/v1/fiscal/emitentes', function (e) {
 
   var out = []
   for (var i = 0; i < lista.length; i++) {
-    out.push(globalThis.__nfseEmitenteJson(lista[i]))
+    var u = lista[i]
+    var validade = ''
+    try {
+      validade = String(u.getString('cert_a1_validade') || '').trim()
+    } catch (_) {
+      validade = ''
+    }
+    var dataValidade = null
+    if (validade) {
+      var s = validade
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        var d = new Date(s.slice(0, 10) + 'T12:00:00Z')
+        if (!isNaN(d.getTime())) dataValidade = d
+      } else {
+        var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)
+        if (m) {
+          var d2 = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 12, 0, 0)
+          if (!isNaN(d2.getTime())) dataValidade = d2
+        }
+      }
+    }
+    function campo(nome) {
+      try {
+        return String(u.getString(nome) || '')
+      } catch (_) {
+        return ''
+      }
+    }
+    out.push({
+      id: String(u.id || ''),
+      name: campo('name'),
+      tax_id: campo('tax_id'),
+      email: campo('email'),
+      phone: campo('phone'),
+      role: campo('role'),
+      classification: campo('classification'),
+      fiscal_uf: campo('fiscal_uf'),
+      fiscal_municipio_ibge: campo('fiscal_municipio_ibge'),
+      fiscal_ie: campo('fiscal_ie'),
+      fiscal_im: campo('fiscal_im'),
+      fiscal_crt: campo('fiscal_crt'),
+      cert_a1_validade: validade,
+      certificado_valido: dataValidade ? dataValidade.getTime() > Date.now() : false,
+    })
   }
   return e.json(200, { success: true, emitentes: out })
 })
@@ -130,7 +148,14 @@ routerAdd('GET', '/backend/v1/fiscal/emitentes/{id}', function (e) {
   if (!auth || !auth.id) {
     return e.unauthorizedError('Faça login para carregar os dados da empresa emitente.')
   }
-  if (!globalThis.__nfseCargoOk(auth)) {
+
+  var cargo = ''
+  try {
+    cargo = String(auth.getString('role') || '')
+  } catch (_) {
+    cargo = ''
+  }
+  if (['admin', 'contador', 'desenvolvedor', 'assistente', 'staff'].indexOf(cargo) === -1) {
     return e.json(403, {
       success: false,
       message: 'Seu perfil não tem acesso à emissão de notas fiscais.',
@@ -163,7 +188,53 @@ routerAdd('GET', '/backend/v1/fiscal/emitentes/{id}', function (e) {
     })
   }
 
-  return e.json(200, { success: true, emitente: globalThis.__nfseEmitenteJson(u) })
+  var validade = ''
+  try {
+    validade = String(u.getString('cert_a1_validade') || '').trim()
+  } catch (_) {
+    validade = ''
+  }
+  var dataValidade = null
+  if (validade) {
+    var s = validade
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+      var d = new Date(s.slice(0, 10) + 'T12:00:00Z')
+      if (!isNaN(d.getTime())) dataValidade = d
+    } else {
+      var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)
+      if (m) {
+        var d2 = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 12, 0, 0)
+        if (!isNaN(d2.getTime())) dataValidade = d2
+      }
+    }
+  }
+  function campo(nome) {
+    try {
+      return String(u.getString(nome) || '')
+    } catch (_) {
+      return ''
+    }
+  }
+
+  return e.json(200, {
+    success: true,
+    emitente: {
+      id: String(u.id || ''),
+      name: campo('name'),
+      tax_id: campo('tax_id'),
+      email: campo('email'),
+      phone: campo('phone'),
+      role: campo('role'),
+      classification: campo('classification'),
+      fiscal_uf: campo('fiscal_uf'),
+      fiscal_municipio_ibge: campo('fiscal_municipio_ibge'),
+      fiscal_ie: campo('fiscal_ie'),
+      fiscal_im: campo('fiscal_im'),
+      fiscal_crt: campo('fiscal_crt'),
+      cert_a1_validade: validade,
+      certificado_valido: dataValidade ? dataValidade.getTime() > Date.now() : false,
+    },
+  })
 })
 
 routerAdd('GET', '/backend/v1/fiscal/last-numero', function (e) {
@@ -171,7 +242,14 @@ routerAdd('GET', '/backend/v1/fiscal/last-numero', function (e) {
   if (!auth || !auth.id) {
     return e.unauthorizedError('Faça login para consultar a numeração.')
   }
-  if (!globalThis.__nfseCargoOk(auth)) {
+
+  var cargo = ''
+  try {
+    cargo = String(auth.getString('role') || '')
+  } catch (_) {
+    cargo = ''
+  }
+  if (['admin', 'contador', 'desenvolvedor', 'assistente', 'staff'].indexOf(cargo) === -1) {
     return e.json(403, {
       success: false,
       message: 'Seu perfil não tem acesso à emissão de notas fiscais.',

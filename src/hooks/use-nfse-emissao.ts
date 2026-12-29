@@ -73,7 +73,8 @@ export function formInicial(): NfseFormState {
   return {
     emitente_id: '',
     tipo_documento: 'nfse',
-    ambiente: 'PRODUCTION',
+    // Nunca inicia em Produção: cai para Homologação até a config carregar.
+    ambiente: 'HOMOLOGATION',
     competencia: competenciaAtual(),
     serie: '1',
     numero: '',
@@ -136,7 +137,10 @@ export interface UseNfseEmissao {
   emitentes: EmitenteFiscal[]
   emitentesLoading: boolean
   emitentesErro: string
-  buscarEmitentesDebounced: (q: string) => void
+  /** (Re)carrega a lista de empresas emitentes do escritório. */
+  carregarEmitentes: () => void
+  /** Marca um campo como tocado — o destaque de erro passa a valer para ele. */
+  tocarCampo: (campo: NfseCampoChave) => void
   selecionarEmitente: (id: string) => void
   clientes: ClientRecord[]
   clientesLoading: boolean
@@ -182,7 +186,8 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
   const [caixaAviso, setCaixaAviso] = useState<UseNfseEmissao['caixaAviso']>(null)
   const [mostrarErros, setMostrarErros] = useState(false)
   const [numeracaoKey, setNumeracaoKey] = useState(0)
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [camposTocados, setCamposTocados] = useState<Set<NfseCampoChave>>(new Set())
+  const emitentesCarregadasRef = useRef(false)
 
   const setField = useCallback(<K extends keyof NfseFormState>(key: K, value: NfseFormState[K]) => {
     setForm((f) => ({ ...f, [key]: value }))
@@ -192,10 +197,32 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     setForm((f) => ({ ...f, valores: { ...f.valores, [key]: value } }))
   }, [])
 
+  // ---- seção 1: empresas emitentes (lista do escritório p/ o combobox) ----
+  const carregarEmitentes = useCallback(() => {
+    setEmitentesLoading(true)
+    setEmitentesErro('')
+    buscarEmitentes('')
+      .then((lista) => {
+        emitentesCarregadasRef.current = true
+        setEmitentes(lista)
+      })
+      .catch((err: unknown) => {
+        emitentesCarregadasRef.current = false
+        setEmitentesErro(
+          err instanceof Error ? err.message : 'Falha ao buscar as empresas emitentes.',
+        )
+        setEmitentes([])
+      })
+      .finally(() => {
+        setEmitentesLoading(false)
+      })
+  }, [])
+
   // ---- dados de abertura ------------------------------------------------
   useEffect(() => {
     if (!open) return
     setResultado(null)
+    setCamposTocados(new Set())
     setCaixaAviso(null)
     setMostrarErros(false)
     let alive = true
@@ -206,9 +233,13 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
       } catch {
         setIsAdmin(false)
       }
+      // Ambiente inicial: configuração do sistema; sem configuração → Homologação.
       try {
         const s = await getFiscalSettings()
-        if (alive) setSettings(s)
+        if (alive) {
+          setSettings(s)
+          if (s?.ambiente) setField('ambiente', s.ambiente)
+        }
       } catch (err) {
         if (alive)
           setSettingsErro(
@@ -216,28 +247,11 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
           )
       }
     })()
+    carregarEmitentes()
     return () => {
       alive = false
     }
-  }, [open])
-
-  // ---- seção 1: busca de emitentes ---------------------------------------
-  const buscarEmitentesDebounced = useCallback((q: string) => {
-    if (searchTimer.current) clearTimeout(searchTimer.current)
-    searchTimer.current = setTimeout(async () => {
-      setEmitentesLoading(true)
-      setEmitentesErro('')
-      try {
-        const lista = await buscarEmitentes(q.trim())
-        setEmitentes(lista)
-      } catch (err) {
-        setEmitentesErro(err instanceof Error ? err.message : 'Falha ao buscar empresas emitentes.')
-        setEmitentes([])
-      } finally {
-        setEmitentesLoading(false)
-      }
-    }, 350)
-  }, [])
+  }, [open, carregarEmitentes, setField])
 
   // ---- seção 2: clientes cadastrados (tomador) ---------------------------
   useEffect(() => {
@@ -287,9 +301,14 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     }
   }, [open, form.emitente_id])
 
-  // ---- número automático (sugestão para todos; edição restrita a admin) ---
+  // ---- número automático: SOMENTE após selecionar a empresa emitente ------
   useEffect(() => {
-    if (!open || form.emitente_id) return
+    if (!open) return
+    // Sem emitente: campo Número vazio (placeholder "Automático" na UI).
+    if (!form.emitente_id) {
+      setForm((f) => (f.numero ? { ...f, numero: '' } : f))
+      return
+    }
     let alive = true
     getUltimoNumeroNfse(form.ambiente, form.serie)
       .then((ultima) => {
@@ -588,17 +607,33 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     [settings, preVoo, salvando, salvarRascunho, emitir, setResultadoAviso],
   )
 
-  /** Pendências ativas: do pré-voo + configuração, quando o destaque está ligado. */
+  /**
+   * Pendências ativas (destaque vermelho): só vale para campos JÁ tocados
+   * (onBlur) ou depois do primeiro clique num botão do rodapé (mostrarErros).
+   * Evita a validação prematura — nada de erro antes da interação.
+   */
   const errosAtivos = useMemo(() => {
     const set = new Set<NfseCampoChave>()
-    if (!mostrarErros) return set
-    for (const c of preVoo.campos) if (ehCampoConhecido(c)) set.add(c)
-    if (settings && !settings.api_key_configured) set.add('api_key_gateway')
+    if (mostrarErros) {
+      for (const c of preVoo.campos) if (ehCampoConhecido(c)) set.add(c)
+      if (settings && !settings.api_key_configured) set.add('api_key_gateway')
+      return set
+    }
+    for (const c of camposTocados) if (preVoo.campos.includes(c)) set.add(c)
     return set
-  }, [mostrarErros, preVoo.campos, settings])
+  }, [mostrarErros, camposTocados, preVoo.campos, settings])
 
   const fecharCaixaAviso = useCallback(() => {
     setCaixaAviso(null)
+  }, [])
+
+  const tocarCampo = useCallback((campo: NfseCampoChave) => {
+    setCamposTocados((prev) => {
+      if (prev.has(campo)) return prev
+      const next = new Set(prev)
+      next.add(campo)
+      return next
+    })
   }, [])
 
   return {
@@ -608,7 +643,8 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     emitentes,
     emitentesLoading,
     emitentesErro,
-    buscarEmitentesDebounced,
+    carregarEmitentes,
+    tocarCampo,
     selecionarEmitente,
     clientes,
     clientesLoading,
