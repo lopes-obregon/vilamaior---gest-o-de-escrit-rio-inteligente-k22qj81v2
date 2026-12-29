@@ -7,9 +7,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import pb from '@/lib/pocketbase/client'
 import {
   buscarEmitentes,
+  criarDocumentoFiscalForm,
+  emitirNfseFormulario,
   getFiscalSettings,
   getUltimoNumeroNfse,
   resolveFiscalEscritorioId,
+  salvarRascunhoNfse,
 } from '@/services/fiscal'
 import type { EmitenteFiscal, FiscalSettings } from '@/services/fiscal'
 import type { ClientRecord } from '@/types/nfse-emissao'
@@ -112,6 +115,18 @@ export function formInicial(): NfseFormState {
   }
 }
 
+/** Modelo de serviço padrão do cliente (coleção client_service_models, 0142). */
+export interface ModeloServicoFiscal {
+  id: string
+  nome: string
+  codigo_lc116: string
+  codigo_municipal: string
+  cnae: string
+  descricao_padrao: string
+  aliquota_iss: number | null
+  iss_retido: boolean
+}
+
 export interface UseNfseEmissao {
   form: NfseFormState
   setField: <K extends keyof NfseFormState>(key: K, value: NfseFormState[K]) => void
@@ -123,6 +138,8 @@ export interface UseNfseEmissao {
   selecionarEmitente: (id: string) => void
   clientes: ClientRecord[]
   clientesLoading: boolean
+  modelos: ModeloServicoFiscal[]
+  modelosLoading: boolean
   aplicarModeloServico: (modeloId: string) => void
   resumo: ReturnType<typeof calcularResumo>
   preVoo: PreFlight
@@ -145,6 +162,8 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
   const [emitentesErro, setEmitentesErro] = useState('')
   const [clientes, setClientes] = useState<ClientRecord[]>([])
   const [clientesLoading, setClientesLoading] = useState(false)
+  const [modelos, setModelos] = useState<ModeloServicoFiscal[]>([])
+  const [modelosLoading, setModelosLoading] = useState(false)
   const [settings, setSettings] = useState<FiscalSettings | null>(null)
   const [settingsErro, setSettingsErro] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
@@ -227,6 +246,33 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     }
   }, [open])
 
+  // ---- seção 3.1: modelos de serviço do emitente (client_service_models) --
+  useEffect(() => {
+    if (!open || !form.emitente_id) {
+      setModelos([])
+      return
+    }
+    let alive = true
+    setModelosLoading(true)
+    pb.collection('client_service_models')
+      .getFullList<ModeloServicoFiscal>({
+        filter: `company_id = '${form.emitente_id}'`,
+        sort: 'nome',
+      })
+      .then((lista) => {
+        if (alive) setModelos(lista)
+      })
+      .catch(() => {
+        if (alive) setModelos([])
+      })
+      .finally(() => {
+        if (alive) setModelosLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [open, form.emitente_id])
+
   // ---- número automático (edição restrita a admin) -----------------------
   useEffect(() => {
     if (!open || form.emitente_id || !isAdmin) return
@@ -306,7 +352,7 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
         },
       }))
     },
-    [setField],
+    [modelos, setField],
   )
 
   // ---- seção 4: salvar rascunho / emitir ---------------------------------
@@ -385,11 +431,26 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
       const payload = montarPayload('rascunho')
       if (!payload.company_id)
         throw new Error('Selecione a empresa emitente antes de salvar o rascunho.')
-      await pb.collection('fiscal_documents').create(payload)
+      const authModel = pb.authStore.model as { id?: string } | null
+      const emit = (payload.form_data as { emitente?: { nome?: string } | null })?.emitente
+      // fiscal_drafts (0142): fiscal_documents NÃO tem status 'rascunho'
+      await salvarRascunhoNfse({
+        escritorio_id: payload.escritorio_id,
+        company_id: payload.company_id,
+        tomador_id: payload.tomador_id || null,
+        created_by: String(authModel?.id || ''),
+        titulo: `Rascunho NFS-e — ${emit?.nome || 'empresa'} — ${payload.competencia}`,
+        tipo_documento: 'nfse',
+        ambiente: form.ambiente === 'PRODUCTION' ? 'PRODUCAO' : 'HOMOLOGACAO',
+        competencia: payload.competencia,
+        serie: payload.serie,
+        numero: payload.numero,
+        valor_total: resumo.valorServico,
+        form_data: payload.form_data,
+      })
       setResultado({
         tipo: 'ok',
-        mensagem:
-          'Rascunho salvo. Consulte em Notas Fiscais (Relatórios NFS-e) para continuar depois.',
+        mensagem: 'Rascunho salvo com sucesso. Consulte-o depois para continuar a emissão.',
       })
     } catch (err) {
       const e = err as { response?: { message?: string }; message?: string }
@@ -400,7 +461,7 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     } finally {
       setSalvando(null)
     }
-  }, [montarPayload])
+  }, [montarPayload, form.ambiente, resumo.valorServico])
 
   const emitir = useCallback(async () => {
     if (preVoo.blocking.length > 0) {
@@ -414,19 +475,18 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     setSalvando('emitir')
     setResultado(null)
     try {
-      // 1) grava o documento fiscal como pendente de envio
-      const doc = await pb.collection('fiscal_documents').create(montarPayload('pendente_envio'))
-      // 2) chama a rota de emissão existente (gate 0.0.297)
-      const res = await pb.send<{
-        success: boolean
-        message?: string
-        document?: Record<string, unknown>
-        error?: string
-      }>('/backend/v1/fiscal/emit', {
-        method: 'POST',
-        body: JSON.stringify({ fiscal_document_id: doc.id }),
-        headers: { 'Content-Type': 'application/json' },
-      })
+      // 1) grava o documento fiscal como pendente de envio (fiscal_documents)
+      const authModel = pb.authStore.model as { id?: string } | null
+      const docData = {
+        ...montarPayload('pendente_envio'),
+        type: 'NFS-e',
+        client_id: form.tomador_id || form.emitente_id,
+        created_by: String(authModel?.id || ''),
+      }
+      const docId = await criarDocumentoFiscalForm(docData)
+      if (!docId) throw new Error('Falha ao registrar o documento fiscal da NFS-e.')
+      // 2) transmite via rota do backend (gate 0.0.297)
+      const res = await emitirNfseFormulario(docId)
       if (res?.success) {
         setResultado({
           tipo: 'ok',
@@ -467,6 +527,8 @@ export function useNfseEmissao(open: boolean, onOpenChange: (o: boolean) => void
     selecionarEmitente,
     clientes,
     clientesLoading,
+    modelos,
+    modelosLoading,
     aplicarModeloServico,
     resumo,
     preVoo,
