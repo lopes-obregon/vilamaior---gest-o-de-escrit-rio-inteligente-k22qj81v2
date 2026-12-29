@@ -47,6 +47,12 @@ export interface DisplayMessage {
   content: string
   citations?: AgentCitation[]
   created: string
+  /**
+   * Texto do pedido de documento que disparou a intenção (Ô Vila — botões
+   * sob pedido). Campo do gate do Ô Vila — NÃO remover: reincidiu 10×+
+   * (0.0.334/341/342/348/352/353/358); AssistenteVila.tsx lê msg.docRequest.
+   */
+  docRequest?: string
 }
 
 export interface OpenAIChatStreamChunk {

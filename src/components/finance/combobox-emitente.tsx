@@ -1,5 +1,5 @@
 /**
- * ComboboxEmitente — único campo de empresa emitente do formulário de emissão
+ * EmitenteCombobox — único campo de empresa emitente do formulário de emissão
  * de NFS-e (substitui o par busca + Select). Combobox pesquisável (shadcn
  * Command + Popover) que filtra a lista de emitentes do escritório por CNPJ/
  * CPF (com ou sem máscara) e por razão social/nome, sem depender de rede.
@@ -24,8 +24,8 @@ import { cn } from '@/lib/utils'
 import type { EmitenteFiscal } from '@/services/fiscal'
 import { maskCpfCnpj, onlyDigits } from '@/lib/nfse-emissao-utils'
 
-interface ComboboxEmitenteProps {
-  id: string
+interface EmitenteComboboxProps {
+  idp: string
   emitentes: EmitenteFiscal[]
   loading: boolean
   erro: string
@@ -33,6 +33,8 @@ interface ComboboxEmitenteProps {
   /** Guarda selecionarEmitente do hook — pré-preenchimento permanece intacto. */
   onSelecionar: (id: string) => void
   onTentarNovamente?: () => void
+  /** Interação com o campo (abrir o popover) — habilita o destaque de erro. */
+  onTocar?: () => void
   invalido?: boolean
 }
 
@@ -50,16 +52,17 @@ function filtrarEmitentes(lista: EmitenteFiscal[], consulta: string): EmitenteFi
   })
 }
 
-export function ComboboxEmitente({
-  id,
+export function EmitenteCombobox({
+  idp,
   emitentes,
   loading,
   erro,
   valor,
   onSelecionar,
   onTentarNovamente,
+  onTocar,
   invalido,
-}: ComboboxEmitenteProps) {
+}: EmitenteComboboxProps) {
   const [aberto, setAberto] = useState(false)
   const [consulta, setConsulta] = useState('')
 
@@ -74,13 +77,19 @@ export function ComboboxEmitente({
     : ''
 
   return (
-    <Popover open={aberto} onOpenChange={setAberto}>
+    <Popover
+      open={aberto}
+      onOpenChange={(o) => {
+        if (o) onTocar?.()
+        setAberto(o)
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           type="button"
           variant="outline"
           role="combobox"
-          id={id}
+          id={`${idp}-emitente`}
           aria-expanded={aberto}
           aria-invalid={invalido || undefined}
           disabled={loading}

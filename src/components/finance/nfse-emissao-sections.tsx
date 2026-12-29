@@ -89,6 +89,7 @@ function MoneyInput({
   id,
   value,
   onChange,
+  onBlur,
   disabled,
   className,
   erro,
@@ -96,6 +97,7 @@ function MoneyInput({
   id: string
   value: string
   onChange: (v: string) => void
+  onBlur?: () => void
   disabled?: boolean
   className?: string
   erro?: boolean
@@ -107,6 +109,7 @@ function MoneyInput({
       autoComplete="off"
       value={value}
       disabled={disabled}
+      onBlur={onBlur}
       onChange={(e) => onChange(e.target.value)}
       aria-invalid={erro || undefined}
       className={`${className || 'max-w-[16ch]'} ${erro ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200 focus-visible:ring-rose-300' : ''}`}
@@ -191,6 +194,8 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
           erro={h.emitentesErro}
           onSelecionar={h.selecionarEmitente}
           onTentarNovamente={h.carregarEmitentes}
+          onTocar={() => h.tocarCampo('emitente_id')}
+          invalido={errEmitente}
         />
       </Campo>
 
@@ -326,6 +331,7 @@ export function SecaoContexto({ h, idp }: SecoesProps) {
             autoComplete="off"
             value={h.form.competencia}
             onChange={(e) => h.setField('competencia', e.target.value)}
+            onBlur={() => h.tocarCampo('competencia')}
             aria-invalid={competFechada || errCompetencia}
             className={`max-w-[13ch] ${errCompetencia ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}`}
           />
@@ -452,6 +458,7 @@ export function SecaoTomador({ h, idp }: SecoesProps) {
             placeholder="000.000.000-00 / 00.000.000/0000-00"
             value={h.form.tomador_doc}
             onChange={(e) => h.setField('tomador_doc', maskCpfCnpj(e.target.value))}
+            onBlur={() => h.tocarCampo('tomador_doc')}
             aria-invalid={errTomadorDoc}
             className={errTomadorDoc ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
           />
@@ -465,6 +472,7 @@ export function SecaoTomador({ h, idp }: SecoesProps) {
             autoComplete="off"
             value={h.form.tomador_nome}
             onChange={(e) => h.setField('tomador_nome', e.target.value)}
+            onBlur={() => h.tocarCampo('tomador_nome')}
             aria-invalid={errTomadorNome}
             className={errTomadorNome ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
           />
@@ -544,6 +552,7 @@ export function SecaoTomador({ h, idp }: SecoesProps) {
             autoComplete="off"
             value={h.form.tomador_municipio_ibge}
             onChange={(e) => h.setField('tomador_municipio_ibge', onlyDigits(e.target.value))}
+            onBlur={() => h.tocarCampo('tomador_municipio_ibge')}
             className={`max-w-[13ch] ${errTomadorIbge ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}`}
             aria-invalid={errTomadorIbge}
           />
@@ -664,6 +673,7 @@ export function SecaoServico({ h, idp }: SecoesProps) {
           id={`${idp}-descricao`}
           value={h.form.descricao}
           onChange={(e) => h.setField('descricao', e.target.value)}
+          onBlur={() => h.tocarCampo('descricao')}
           aria-invalid={errDescricao}
           className={errDescricao ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : undefined}
           rows={3}
@@ -678,6 +688,7 @@ export function SecaoServico({ h, idp }: SecoesProps) {
             autoComplete="off"
             value={h.form.codigo_lc116}
             onChange={(e) => h.setField('codigo_lc116', e.target.value)}
+            onBlur={() => h.tocarCampo('codigo_lc116')}
             aria-invalid={errCodigoLc116}
             className={errCodigoLc116 ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}
           />
@@ -715,6 +726,7 @@ export function SecaoServico({ h, idp }: SecoesProps) {
             autoComplete="off"
             value={h.form.local_prestacao_ibge}
             onChange={(e) => h.setField('local_prestacao_ibge', onlyDigits(e.target.value))}
+            onBlur={() => h.tocarCampo('local_prestacao_ibge')}
             aria-invalid={errLocalIbge}
             className={`max-w-[13ch] ${errLocalIbge ? 'border-rose-400 bg-rose-50 ring-1 ring-rose-200' : ''}`}
           />
@@ -741,6 +753,7 @@ export function SecaoServico({ h, idp }: SecoesProps) {
             id={`${idp}-valor-servico`}
             value={h.form.valores.valor_servico}
             onChange={(v) => h.setValorField('valor_servico', v)}
+            onBlur={() => h.tocarCampo('valor_servico')}
             erro={errValor}
           />
         </Campo>
