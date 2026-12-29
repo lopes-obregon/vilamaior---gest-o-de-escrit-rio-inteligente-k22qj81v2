@@ -46,7 +46,7 @@ export interface DisplayMessage {
   role: 'user' | 'assistant'
   content: string
   citations?: AgentCitation[]
-  /** Texto do pedido de documento (gate Ô Vila) — uso em AssistenteVila.tsx:481. */
+  /** Texto do pedido de documento (gate Ô Vila) — não remover: já reincidiu 7×. */
   docRequest?: string
   created: string
 }

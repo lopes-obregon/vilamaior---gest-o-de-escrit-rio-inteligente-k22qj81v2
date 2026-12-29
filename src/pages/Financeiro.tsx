@@ -13,6 +13,7 @@ import { ContractRevenues } from '@/components/finance/contract-revenues'
 import { FinancialDashboard } from '@/components/finance/financial-dashboard'
 import { InvoicesSection } from '@/components/finance/invoices-section'
 import { NfseReportsSection } from '@/components/finance/nfse-reports-section'
+import { NfseEmissaoDialog } from '@/components/finance/nfse-emissao-dialog'
 import { FiscalSettingsDialog } from '@/components/finance/fiscal-settings-dialog'
 import { CapitalTransferDialog } from '@/components/finance/capital-transfer-dialog'
 import { PendingInvoicesAlert } from '@/components/finance/pending-invoices-alert'
@@ -32,6 +33,7 @@ import {
   FileCheck2,
   Landmark,
   FileSearch,
+  FilePlus2,
 } from 'lucide-react'
 import {
   Dialog,
@@ -155,6 +157,7 @@ export default function Financeiro() {
   const [transferOpen, setTransferOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [fiscalSettingsOpen, setFiscalSettingsOpen] = useState(false)
+  const [nfseEmissaoOpen, setNfseEmissaoOpen] = useState(false)
   const [visibility, setVisibility] = useState<FinanceVisibility>(() => {
     const current = getVisibility()
     // Se o usuário veio direcionado para a aba movimentações, habilitamos para esta sessão
@@ -351,6 +354,18 @@ export default function Financeiro() {
                 )
               })}
             </nav>
+
+            {/* Ação destacada: emitir NFS-e sem precisar navegar até a aba */}
+            <div className="pt-3 mt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setNfseEmissaoOpen(true)}
+                className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-xl text-sm font-semibold bg-blue-900 text-white shadow-sm transition-all hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              >
+                <FilePlus2 className="w-4 h-4" aria-hidden="true" />
+                <span>Emitir NFS-e</span>
+              </button>
+            </div>
           </div>
 
           {/* Main Content Pane */}
@@ -466,6 +481,7 @@ export default function Financeiro() {
         />
         <ResetDataDialog open={resetOpen} onOpenChange={setResetOpen} onReset={load} />
         <FiscalSettingsDialog open={fiscalSettingsOpen} onOpenChange={setFiscalSettingsOpen} />
+        <NfseEmissaoDialog open={nfseEmissaoOpen} onOpenChange={setNfseEmissaoOpen} onDone={load} />
 
         <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
           <DialogContent>
