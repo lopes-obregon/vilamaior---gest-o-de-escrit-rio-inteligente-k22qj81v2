@@ -33,6 +33,8 @@ export interface FiscalSettings {
   aliquota: number
   iss_retido: boolean
   descricao_padrao: string
+  /** Bloco json livre da coleção fiscal_settings (ex.: competencias_fechadas). */
+  config: Record<string, unknown> | null
 }
 
 /** Documento fiscal (fiscal_documents) — payload das rotas /backend/v1/fiscal/*. */
@@ -120,7 +122,23 @@ function mapRecordToSettings(o: Record<string, unknown>): FiscalSettings {
     aliquota: Number(o.aliquota) || 0,
     iss_retido: Boolean(o.iss_retido ?? false),
     descricao_padrao: String(o.descricao_padrao || ''),
+    config: normalizarConfigJson(o.config),
   }
+}
+
+/** Aceita objeto já parseado ou string json — devolve objeto ou null. */
+function normalizarConfigJson(v: unknown): Record<string, unknown> | null {
+  if (!v) return null
+  if (typeof v === 'object') return v as Record<string, unknown>
+  if (typeof v === 'string') {
+    try {
+      const p = JSON.parse(v) as unknown
+      return p && typeof p === 'object' ? (p as Record<string, unknown>) : null
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 function fiscalErrorMessage(err: unknown, fallback: string): string {
@@ -346,5 +364,94 @@ export async function cancelarNfse(
     )
   } catch (err: unknown) {
     throw new Error(fiscalErrorMessage(err, 'Falha ao cancelar a NFS-e. Tente novamente.'))
+  }
+}
+
+// ============================================================================
+// Formulário de emissão de NFS-e (multi-empresa) — emitente por id, rascunho
+// em fiscal_drafts, documento fiscal e emissão via /backend/v1/fiscal/emit.
+// ============================================================================
+
+/**
+ * GET /backend/v1/fiscal/emitentes/{id} — dados completos de uma empresa
+ * emitente do escritório do usuário (inclui os campos fiscais 1:1).
+ */
+export async function getEmitenteFiscal(id: string): Promise<EmitenteFiscal> {
+  try {
+    const res = await pb.send<{ success: boolean; emitente: EmitenteFiscal }>(
+      `/backend/v1/fiscal/emitentes/${encodeURIComponent(id)}`,
+      { method: 'GET' },
+    )
+    if (!res?.emitente) throw new Error('Empresa emitente não encontrada.')
+    return res.emitente
+  } catch (err: unknown) {
+    throw new Error(fiscalErrorMessage(err, 'Falha ao carregar a empresa emitente.'))
+  }
+}
+
+export type RascunhoAmbiente = 'HOMOLOGACAO' | 'PRODUCAO'
+
+/** Payload da coleção fiscal_drafts (rascunho do formulário de emissão). */
+export interface RascunhoNfseInput {
+  escritorio_id: string
+  company_id: string
+  tomador_id?: string | null
+  created_by: string
+  titulo: string
+  tipo_documento: 'nfse' | 'nfe' | 'nfce'
+  ambiente: RascunhoAmbiente
+  competencia: string
+  serie: string
+  numero: string
+  valor_total: number
+  form_data: Record<string, unknown>
+}
+
+/** Grava o rascunho do formulário em fiscal_drafts. Devolve o id criado. */
+export async function salvarRascunhoNfse(input: RascunhoNfseInput): Promise<string> {
+  if (!input.escritorio_id) {
+    throw new Error('Escritório não vinculado — salve o cadastro em Dados do Escritório.')
+  }
+  if (!input.company_id) {
+    throw new Error('Selecione a empresa emitente antes de salvar o rascunho.')
+  }
+  if (!input.created_by) {
+    throw new Error('Sessão expirada — faça login novamente para salvar o rascunho.')
+  }
+  try {
+    const rec = (await withRetry(() =>
+      pb.collection('fiscal_drafts').create(input),
+    )) as unknown as { id?: string }
+    return String(rec?.id || '')
+  } catch (err: unknown) {
+    throw new Error(fiscalErrorMessage(err, 'Falha ao salvar o rascunho da NFS-e.'))
+  }
+}
+
+/** Cria o documento fiscal (fiscal_documents) a partir do formulário. */
+export async function criarDocumentoFiscalForm(data: Record<string, unknown>): Promise<string> {
+  try {
+    const rec = (await withRetry(() =>
+      pb.collection('fiscal_documents').create(data),
+    )) as unknown as { id?: string }
+    return String(rec?.id || '')
+  } catch (err: unknown) {
+    throw new Error(fiscalErrorMessage(err, 'Falha ao registrar o documento fiscal da NFS-e.'))
+  }
+}
+
+/**
+ * POST /backend/v1/fiscal/emit com fiscal_document_id — transmite a NFS-e do
+ * documento criado pelo formulário (sem fatura vinculada) no provedor.
+ */
+export async function emitirNfseFormulario(fiscalDocumentId: string): Promise<FiscalResult> {
+  try {
+    return await pb.send<FiscalResult>('/backend/v1/fiscal/emit', {
+      method: 'POST',
+      body: JSON.stringify({ fiscal_document_id: fiscalDocumentId }),
+      headers: { 'Content-Type': 'application/json' },
+    })
+  } catch (err: unknown) {
+    throw new Error(fiscalErrorMessage(err, 'Falha ao emitir a NFS-e. Tente novamente.'))
   }
 }
